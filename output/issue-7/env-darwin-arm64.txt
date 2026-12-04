@@ -1,0 +1,15 @@
+# 目标机环境实测：macOS / arm64（2026-12-04T16:33:59Z）
+$ uname -sm
+Darwin arm64
+$ sysctl -n machdep.cpu.brand_string
+Apple M3
+$ command -v go
+/opt/homebrew/bin/go
+$ go version
+go version go1.27.4 darwin/arm64
+$ command -v docker
+/usr/local/bin/docker
+$ docker version --format '{{.Server.Version}}'
+29.8.2
+$ docker info --format '{{.OSType}}/{{.Architecture}}'
+linux/aarch64

@@ -1,0 +1,4 @@
+# validate 好配置（darwin/arm64, 2026-12-04T16:33:50Z）
+$ dist/kline-prototype-darwin-arm64 validate --config prototypes/kline-bootstrap/config.example.json
+ok config=prototypes/kline-bootstrap/config.example.json
+rc=0

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "service": {
+    "name": "kline-prototype"
+  },
+  "logging": {
+    "level": "info",
+    "format": "text"
+  },
+  "shutdown_timeout_seconds": 10
+}

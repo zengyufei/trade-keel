@@ -1,0 +1,16 @@
+# 构建记录（2026-12-04T16:33:59Z）
+$ ./scripts/build-kline-prototype.sh
+version (git rev-parse --short=8 HEAD) = eec845a9
+command per target: CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -ldflags "-s -w -X main.version=eec845a9" -o dist/<name> ./cmd/kline-prototype
+
+## 产物
+dist/kline-prototype-darwin-arm64
+  bytes=1961362
+  2debdadf81ebfb4638563b63bfb802fa7bd7c6007df025ea2ccceb6f7d8cedd8  kline-prototype-darwin-arm64
+dist/kline-prototype-linux-amd64
+  bytes=1990816
+  d7c2e4afc8a41b2c6bea92efa74f38490ac781ea0738f90ca845a196d005a5de  kline-prototype-linux-amd64
+
+## 构建机
+os=Darwin arm64
+go=go version go1.27.4 darwin/arm64

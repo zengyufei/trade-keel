@@ -1,0 +1,8 @@
+# run 就绪与优雅退出（darwin/arm64, 2026-12-04T16:33:50Z）
+$ dist/kline-prototype-darwin-arm64 run --config prototypes/kline-bootstrap/config.example.json &
+$ kill -TERM <pid>
+
+stdout before signal: ready
+process alive after ready: yes
+stderr on shutdown: shutdown: received terminated, grace 10s, no listeners to drain
+rc=0

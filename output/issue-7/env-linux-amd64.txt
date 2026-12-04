@@ -1,0 +1,19 @@
+# 目标机环境实测：Linux / x86_64（2026-12-04T16:34:07Z）
+
+## 结论（对应 owner 条件 1 与条件 4）
+本票期内没有可用的真实 Linux x86_64 机器，无法在目标机上执行 command -v go / docker version，
+因此 Linux x86_64 二进制状态为「未验证」，容器结果只作补充证据，不替代目标机结论。
+
+## 补充证据（容器，不是目标机）
+容器运行时存在于本验证机（macOS arm64）：docker version 29.8.2，docker info = linux/aarch64。
+镜像：debian:stable-slim，拉取时 --platform linux/amd64（模拟 amd64 用户态）。
+
+$ docker run --rm --platform linux/amd64 -v <dist>:/dist:ro -v <proto>:/proto:ro debian:stable-slim sh -c '...'
+  Linux x86_64
+  command -v go: not-installed
+  command -v docker: not-installed
+  ok config=/proto/config.example.json
+  validate rc=0
+  bad-07 rc=2
+  坏配置 07 在容器内的 stderr（补记）：
+    config error: /proto/testdata/bad/07-syntax-missing-comma.json:3:3: : invalid JSON: invalid character '"' after object key:value pair
