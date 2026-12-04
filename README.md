@@ -33,6 +33,7 @@
 - [研发与多智能体协作规范](AGENTS.md)
 - [领域术语与命名词典](GLOSSARY.md)
 - [架构决策记录](docs/adr/README.md)
+- [需求清单（按交付顺序 / 按功能点）](docs/requirements/README.md)
 - [历史否决范围与非目标](.out-of-scope/README.md)
 - [交易系统技术实现方案](交易系统技术实现方案.md)
 - [交易策略与产品方案](交易策略与产品方案.md)
