@@ -74,7 +74,7 @@
 - **PR 返工熔断标签**：
   - `retry-1`：PR 首次被打回返工计数
   - `circuit-broken`：累计二次打回触发熔断，禁止继续返工与合并
-- **PR 合并与发布策略**：采用 Squash and Merge，合并后自动删除远程分支；支持人类直发 `[HOTFIX]` 快车道；合并主分支后可自动部署 Staging，Production 必须经人工确认后再打 Tag 发布。
+- **PR 合并与发布策略**：采用 Squash and Merge；合并后由合并者手工删除远程分支；支持人类直发 `[HOTFIX]` 快车道。CI/CD 与 Staging/Production 部署暂未配置。
 - **分支保护**：本仓库不配置 GitHub Branch Protection 或 Rulesets；禁止直推与 force push 是 Bot 行为纪律，不是 GitHub 技术门禁。
 - **独立发版线**：Kline 0.1 至 1.0 与 Trade 0.1 至 1.0 分别发布；两端通过版本化行情 REST/WebSocket 契约协作。Trade 1.0 可使用验收通过的单 worker Kline 0.2，不以 Kline 1.0 多 worker 作为前置条件。
 

@@ -2,10 +2,10 @@
 
 风控优先的桌面加密交易系统，首站接入 OKX。项目包含独立的 K 线数据服务与 macOS 交易桌面端。
 
-## 产品边界
+## 目标产品边界
 
-- **K 线数据服务**：Go 单二进制 CLI，采集 OKX REST/WebSocket 行情，使用 PostgreSQL 保存规范 K 线与任务状态，并提供 REST 查询和 WebSocket 订阅。首版单 worker，不引入 Redis，也不执行交易。
-- **交易桌面端**：macOS 首发的 Electron + TypeScript/Node 应用，使用 SQLite 保存本机交易状态，提供策略 A/B、手动交易、OKX 实盘、OKX 虚拟盘和实盘行情沙盘。交易桌面端只从 K 线服务读取策略 K 线。
+- **K 线数据服务（规划）**：计划以 Go 单二进制 CLI 采集 OKX REST/WebSocket 行情，使用 PostgreSQL 保存规范 K 线与任务状态，并提供 REST 查询和 WebSocket 订阅。目标首版单 worker，不引入 Redis，也不执行交易。
+- **交易桌面端（规划）**：计划首发 macOS Electron + TypeScript/Node 应用，使用 SQLite 保存本机交易状态，提供策略 A/B、手动交易、OKX 实盘、OKX 虚拟盘和实盘行情沙盘。目标架构要求交易桌面端只从 K 线服务读取策略 K 线。
 - **AI 边界**：AI 托管只是候选方向。外部模型可在后续验收中分析固定的公开市场数据，账户裁决、风控、订单和逐笔复盘留在本机；Trade 1.0 不开放 AI 自主开仓。
 
 ## 核心技术栈
