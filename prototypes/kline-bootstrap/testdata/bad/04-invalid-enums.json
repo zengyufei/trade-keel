@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "service": {
+    "name": "kline-prototype",
+    "environment": "prod2"
+  },
+  "logging": {
+    "level": "trace",
+    "format": "text"
+  },
+  "shutdown_timeout_seconds": 10
+}
