@@ -3,6 +3,7 @@
 > **维护权限**：仅 `ArchBot` 可新增或更新 ADR 文件。`PMBot` 分诊与 `FrontendBot`/`BackendBot` 编码前必须先查本目录，严禁推翻状态为 `Accepted` 的既有决策；如需推翻，必须新建更高编号的 ADR 并将旧文档标记为 `Superseded`。
 
 ## 命名与状态规范
+
 - **文件命名**：`docs/adr/NNNN-short-kebab-title.md`（四位递增编号，如 `0001-use-sqlite-for-local-store.md`）。
 - **状态枚举**：
   - `Proposed`：提案中（待确认）
@@ -16,7 +17,10 @@
 
 | 编号 | 标题 | 状态 | 生效日期 | 关联 Issue | 替代关系 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `0000` | （暂无记录，首条决策请从 `0001` 开始） | — | — | — | — |
+| `0001` | Go 单二进制 K 线服务 | Accepted | 2026-12-04 | #1 | — |
+| `0002` | PostgreSQL 队列与限速，首版单 worker 且不引入 Redis | Accepted | 2026-12-04 | #1 | — |
+| `0003` | Kline 与 Trade 独立发版并以版本化行情契约协作 | Accepted | 2026-12-04 | #1 | — |
+| `0004` | Electron + TypeScript/Node 桌面路线验证 | Proposed | 2026-12-04 | #1 | — |
 
 ---
 
