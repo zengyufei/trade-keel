@@ -13,7 +13,21 @@
 
 | 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
 | :--- | :--- | :--- | :--- | :--- |
-| — | — | 当前代码库暂无显式定义，后续随业务迭代由 ArchBot 补充 | — | Issue #1 |
+| 行情契约 | `kline_contract` | Kline 服务与 Trade 桌面端之间唯一的行情交互面，含 REST 查询与 WebSocket 订阅；不含库表结构、不含内部任务细节 | 行情接口、数据同步协议、Kline API | ADR-0003、ADR-0005、`docs/architecture/market-data-contract-v0.1.md` |
+| 契约版本 | `contract_version` | 契约的主版本标识，字面量形如 `kline.contract/v1`；只有主版本参与兼容判断 | api_version、schema_version | REQ-G-02、ADR-0005 |
+| K 线 | `candle` | 一根周期内的 OHLCV 记录，由 `candle_key` 唯一确定；未收盘与已收盘是同一根的两个状态 | bar、KLine 记录、行情行 | 技术方案 §3.4、ADR-0005 |
+| K 线唯一键 | `candle_key` | 四元组 `(exchange, instId, bar, open_time)`，全系统唯一的去重与覆盖依据 | 主键、复合键、instId+time | 技术方案 §3.4、REQ-K2-04 |
+| 周期 | `bar` | K 线时间粒度字面量，首版仅 `5m`、`1h`、`4h`、`1d`，全部小写并按 UTC 对齐 | interval、timeframe、period | 产品方案 §3.1 |
+| 开盘时间 | `open_time` | 周期起点，含；RFC3339 UTC，以 `Z` 结尾 | start_time、bar_time、timestamp | 技术方案 §3.4 |
+| 收盘时间 | `close_time` | 周期终点，不含；必须等于 `open_time + bar 时长`，是可校验派生量，不作为第二时间源 | end_time、close_at | ADR-0005 |
+| 收盘状态 | `candle_state` | 一根 K 线是否已定稿：`provisional` 为未收盘更新，`closed` 为已确认收盘 | is_closed、finished、confirmed | 产品方案 §3.1、ADR-0005 |
+| 修订号 | `revision` | 同一 `candle_key` 内的版本序号，从 1 开始严格递增；用于区分「交易所修订」与「新增 K 线」 | version、seq、update_count | ADR-0005 |
+| 数据年龄 | `data_age` | 距最新已收盘 K 线应到达时刻的毫秒数；判延迟与 stale 的依据 | lag、delay | 技术方案 §3.5 |
+| 数据健康度 | `data_health` | 数据服务状态：`healthy`、`delayed`（10 秒未入库）、`stale`（30 秒）、`unavailable` | status、healthz、alive | 技术方案 §3.5 |
+| 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
+| 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
+| 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |
+| 部署单元 | `deployment_unit` | 可独立构建、独立发版、独立部署、独立回滚的最小运行体；本项目有两个：Kline 服务、Trade 桌面端 | 服务、进程、容器 | ADR-0003 |
 
 ---
 
@@ -23,7 +37,12 @@
 
 | 所属实体 | 字段名 | 枚举值（代码字面量） | 业务含义与允许的下一状态 | 来源（Issue / ADR） |
 | :--- | :--- | :--- | :--- | :--- |
-| — | — | 当前代码库暂无显式定义，后续随业务迭代由 ArchBot 补充 | — | Issue #1 |
+| `candle` | `state` | `provisional` \| `closed` | `provisional → closed` 允许；`closed → closed` 仅在同一 `candle_key` 且 `revision` 更大时允许（交易所修订）；`closed → provisional` 禁止 | ADR-0005 |
+| `candle` | `bar` | `5m` \| `1h` \| `4h` \| `1d` | 周期字面量，全小写；`1d` 在 00:00 UTC 收盘；其它取值（含 `1H`、`1D`）一律 `unsupported_bar` | 产品方案 §3.1、REQ-M0-01 |
+| `query` | `category` | `SPOT` \| `SWAP` | 产品类别；现货与永续不互相驱动订单或 K 线 | 产品方案 §3.1.1 |
+| `freshness` | `health` | `healthy` \| `delayed` \| `stale` \| `unavailable` | `delayed` 不得据此新增风险订单；`stale`/`unavailable` 暂停依赖该数据的新开仓；恢复需数据补齐且服务状态正常 | 技术方案 §3.5 |
+| `backfill` | `state` | `idle` \| `running` \| `scheduled` \| `failed` | 回补任务状态；`failed` 需转为高优先级修复任务并对外报告缺口 | 技术方案 §3.4、§3.5 |
+| 订阅事件 | `type` | `kline.update` \| `kline.closed` \| `service.status` \| `heartbeat` | `kline.update` 只带 `provisional`；`kline.closed` 只带 `closed`；`service.status` 带健康度变化；`heartbeat` 仅维持连接 | 技术方案 §3.4、REQ-K2-04 |
 
 ---
 
@@ -31,4 +50,4 @@
 
 | 角色名称 | 权限代码标识 | 核心权限边界 | 来源（Issue / ADR） |
 | :--- | :--- | :--- | :--- |
-| — | — | 当前代码库暂无显式定义，后续随业务迭代由 ArchBot 补充 | — | Issue #1 |
+| — | — | 当前代码库暂无显式定义，后续随业务迭代由 ArchBot 补充 | Issue #1 |
