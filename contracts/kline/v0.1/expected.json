@@ -1,0 +1,103 @@
+{
+  "contract_version": "kline.contract/v1",
+  "valid": {
+    "samples/valid/rest-1h-basic.json": {
+      "notes": "V1/V3/V5 基准"
+    },
+    "samples/valid/rest-1d-utc.json": {
+      "notes": "V8 1d 00:00 UTC"
+    },
+    "samples/valid/rest-5m-utc.json": {
+      "notes": "V8 5m 对齐"
+    },
+    "samples/valid/rest-provisional-5m.json": {
+      "notes": "V4 provisional 合法；不得计为 closed"
+    },
+    "samples/valid/rest-null-optional-1h.json": {
+      "notes": "V5 quote_volume/trade_count 存在且为 null"
+    },
+    "samples/valid/rest-coverage-gap.json": {
+      "notes": "V7 ratio<1 且 gaps 有序"
+    },
+    "samples/valid/rest-duplicate-key-max-revision.json": {
+      "unique_candles": 1,
+      "max_revision": 3,
+      "dropped": 1,
+      "notes": "V2 同键保留最大 revision"
+    }
+  },
+  "invalid": {
+    "samples/invalid/v1-bar-uppercase-1H.json": {
+      "code": "unsupported_bar",
+      "detail": "bar_literal value=1H"
+    },
+    "samples/invalid/v1-bar-60m.json": {
+      "code": "unsupported_bar",
+      "detail": "bar_literal value=60m"
+    },
+    "samples/invalid/v1-bar-empty.json": {
+      "code": "unsupported_bar",
+      "detail": "bar_literal value="
+    },
+    "samples/invalid/v3-close-time-mismatch.json": {
+      "code": "invalid_request",
+      "detail": "close_time_mismatch"
+    },
+    "samples/invalid/v3-close-time-before-open.json": {
+      "code": "invalid_request",
+      "detail": "close_time_mismatch"
+    },
+    "samples/invalid/v4-closed-then-provisional.json": {
+      "code": "invalid_request",
+      "detail": "state_regression"
+    },
+    "samples/invalid/v4-closed-lower-revision.json": {
+      "code": "invalid_request",
+      "detail": "state_regression"
+    },
+    "samples/invalid/v4-state-unknown.json": {
+      "code": "invalid_request",
+      "detail": "state_unknown value=settled"
+    },
+    "samples/invalid/v5-missing-trade-count.json": {
+      "code": "invalid_request",
+      "detail": "missing_required_field field=trade_count"
+    },
+    "samples/invalid/v5-missing-quote-volume.json": {
+      "code": "invalid_request",
+      "detail": "missing_required_field field=quote_volume"
+    },
+    "samples/invalid/v5-missing-open-time.json": {
+      "code": "invalid_request",
+      "detail": "missing_required_field field=open_time"
+    },
+    "samples/invalid/v6-contract-v2.json": {
+      "code": "contract_version_unsupported",
+      "detail": "contract_version value=kline.contract/v2"
+    },
+    "samples/invalid/v6-contract-garbage.json": {
+      "code": "contract_version_unsupported",
+      "detail": "contract_version value=v1"
+    },
+    "samples/invalid/v7-gap-missing.json": {
+      "code": "invalid_request",
+      "detail": "coverage_gaps_mismatch"
+    },
+    "samples/invalid/v7-gaps-unsorted.json": {
+      "code": "invalid_request",
+      "detail": "coverage_gaps_mismatch"
+    },
+    "samples/invalid/v7-health-unknown.json": {
+      "code": "invalid_request",
+      "detail": "health_unknown value=warn"
+    },
+    "samples/invalid/v8-1d-offset.json": {
+      "code": "invalid_request",
+      "detail": "bar_alignment bar=1d open_time=2026-12-04T01:00:00Z"
+    },
+    "samples/invalid/v8-1h-un-aligned.json": {
+      "code": "invalid_request",
+      "detail": "bar_alignment bar=1h open_time=2026-12-04T09:30:00Z"
+    }
+  }
+}

@@ -17,7 +17,9 @@
 - **交易桌面端可写目录**：暂未配置（待 M4 按“UI / 宿主与风控”边界拆分目录后，由 `ArchBot` 确定各目录的维护归属，不预先指定接手 Bot）。
 - **K 线服务可写目录**：暂未配置（后端尚未创建，后续由 `BackendBot` 按 ArchBot 的任务边界接手）。
 - **`ArchBot` 专属维护目录与文件（其余 Bot 只读）**：
-  - 共享接口契约与架构草案目录：`docs/architecture/`（当前仅保留目录占位文件）
+  - 共享接口契约与架构草案目录：`docs/architecture/`
+  - 契约样本与机器可读副本：`contracts/`（`schema.json` 由契约文档生成，`--check-sync` 防漂移）
+  - 契约离线校验脚本：`scripts/check-kline-contract.py`
   - 仓库协作规范：`AGENTS.md`
   - 核心领域术语词典：`GLOSSARY.md`
   - 架构与业务决策记录：`docs/adr/`

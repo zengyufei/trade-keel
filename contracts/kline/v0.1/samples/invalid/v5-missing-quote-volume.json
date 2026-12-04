@@ -1,0 +1,44 @@
+{
+  "contract_version": "kline.contract/v1",
+  "request_id": "req-sample-0001",
+  "generated_at": "2026-12-04T09:05:00Z",
+  "query": {
+    "exchange": "okx",
+    "category": "SWAP",
+    "instId": "BTC-USDT-SWAP",
+    "bar": "1h",
+    "start": "2026-12-04T06:00:00Z",
+    "end": "2026-12-04T07:00:00Z",
+    "only_closed": true
+  },
+  "coverage": {
+    "requested_start": "2026-12-04T06:00:00Z",
+    "requested_end": "2026-12-04T07:00:00Z",
+    "covered_ratio": 1.0,
+    "gaps": []
+  },
+  "freshness": {
+    "last_closed_open_time": "2026-12-04T06:00:00Z",
+    "data_age_ms": 1200,
+    "health": "healthy"
+  },
+  "backfill": {
+    "state": "idle",
+    "task_id": null
+  },
+  "candles": [
+    {
+      "open_time": "2026-12-04T06:00:00Z",
+      "close_time": "2026-12-04T07:00:00Z",
+      "open": "100.0",
+      "high": "101.0",
+      "low": "99.0",
+      "close": "100.5",
+      "volume": "12.5",
+      "trade_count": 10,
+      "state": "closed",
+      "revision": 1,
+      "updated_at": "2026-12-04T07:00:00Z"
+    }
+  ]
+}
