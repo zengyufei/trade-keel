@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kline-contract:v1",
+  "type": "object",
+  "required": [
+    "contract_version",
+    "request_id",
+    "generated_at",
+    "query",
+    "coverage",
+    "freshness",
+    "backfill",
+    "candles"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "kline.contract/v1"
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "query": {
+      "type": "object",
+      "required": [
+        "exchange",
+        "category",
+        "instId",
+        "bar",
+        "start",
+        "end",
+        "only_closed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "exchange": {
+          "const": "okx"
+        },
+        "category": {
+          "enum": [
+            "SPOT",
+            "SWAP"
+          ]
+        },
+        "instId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bar": {
+          "enum": [
+            "5m",
+            "1h",
+            "4h",
+            "1d"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "only_closed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "requested_start",
+        "requested_end",
+        "covered_ratio",
+        "gaps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requested_start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "requested_end": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "covered_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "to": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "required": [
+        "last_closed_open_time",
+        "data_age_ms",
+        "health"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "last_closed_open_time": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "data_age_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "health": {
+          "enum": [
+            "healthy",
+            "delayed",
+            "stale",
+            "unavailable"
+          ]
+        }
+      }
+    },
+    "backfill": {
+      "type": "object",
+      "required": [
+        "state",
+        "task_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "idle",
+            "running",
+            "scheduled",
+            "failed"
+          ]
+        },
+        "task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "candles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "open_time",
+          "close_time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "quote_volume",
+          "trade_count",
+          "state",
+          "revision",
+          "updated_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "open_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "close_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "open": {
+            "$ref": "#/$defs/decimal"
+          },
+          "high": {
+            "$ref": "#/$defs/decimal"
+          },
+          "low": {
+            "$ref": "#/$defs/decimal"
+          },
+          "close": {
+            "$ref": "#/$defs/decimal"
+          },
+          "volume": {
+            "$ref": "#/$defs/decimal"
+          },
+          "quote_volume": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "trade_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "state": {
+            "enum": [
+              "provisional",
+              "closed"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "decimal": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+    }
+  }
+}

@@ -67,7 +67,7 @@
 | :--- | :--- | :--- |
 | `requested_start` / `requested_end` | string | 规范化后的请求区间（左闭右开） |
 | `covered_ratio` | number | `[0,1]`，已覆盖时长 / 请求时长；缺失即小于 1，不用“截断”掩盖 |
-| `gaps` | array | `[{ "from": string, "to": string }]`，缺失区间，左闭右开，升序 |
+| `gaps` | array | `[{ "from": string, "to": string }]`，缺失区间，左闭右开；`covered_ratio < 1` 时**必须非空**，并按 `from` 升序 |
 
 ### 4.4 `freshness`
 
