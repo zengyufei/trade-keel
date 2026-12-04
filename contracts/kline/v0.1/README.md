@@ -28,7 +28,7 @@ python3 scripts/check-kline-contract.py --dump-schema    # 从契约文档重生
 | 编号 | 规则（契约位置） | valid | invalid（期望 code / detail） |
 | :--- | :--- | :--- | :--- |
 | V1 | 周期字面量只有 `5m`/`1h`/`4h`/`1d` | `rest-1h-basic`、`rest-1d-utc` | `v1-bar-uppercase-1H`、`v1-bar-60m`、`v1-bar-empty` → `unsupported_bar` / `bar_literal value=<值>` |
-| V2 | 唯一键去重，保留最大 `revision` | `rest-duplicate-key-max-revision`（断言 1 根、revision=3、dropped=1） | — |
+| V2 | 唯一键去重保留最大 `revision`；`candles` 按 `open_time` 升序（同值交给去重规则，不允许倒序） | `rest-duplicate-key-max-revision`（断言 1 根、revision=3、dropped=1） | `v2-candles-unsorted` → `invalid_request` / `candles_unsorted` |
 | V3 | `close_time = open_time + bar 时长` | `rest-1h-basic` | `v3-close-time-mismatch`、`v3-close-time-before-open` → `invalid_request` / `close_time_mismatch` |
 | V4 | `closed` 不回退为 `provisional`，`revision` 不递减 | `rest-provisional-5m` | `v4-closed-then-provisional`、`v4-closed-lower-revision` → `state_regression`；`v4-state-unknown` → `state_unknown value=settled` |
 | V5 | 必填字段缺失即失败；`quote_volume`/`trade_count` 必须存在、值可为 `null` | `rest-null-optional-1h` | `v5-missing-trade-count`、`v5-missing-quote-volume`、`v5-missing-open-time` → `missing_required_field field=<名>` |

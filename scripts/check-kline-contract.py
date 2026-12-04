@@ -149,6 +149,14 @@ def check_semantics(doc):
         if int(open_dt.timestamp()) % duration != 0:
             raise Fail("invalid_request", f"bar_alignment bar={bar} open_time={c['open_time']}")
 
+    # V2 数组顺序：candles 按 open_time 升序（同值由唯一键去重规则处理）
+    previous_open = None
+    for c in doc["candles"]:
+        open_dt = parse_time(c["open_time"], "open_time")
+        if previous_open is not None and open_dt < previous_open:
+            raise Fail("invalid_request", "candles_unsorted")
+        previous_open = open_dt
+
     # V4 状态与 revision 不回退
     last_closed = {}
     for c in doc["candles"]:
