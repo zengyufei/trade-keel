@@ -21,6 +21,7 @@
 | `0002` | PostgreSQL 队列与限速，首版单 worker 且不引入 Redis | Accepted | 2026-12-04 | #1 | — |
 | `0003` | Kline 与 Trade 独立发版并以版本化行情契约协作 | Accepted | 2026-12-04 | #1 | — |
 | `0004` | Electron + TypeScript/Node 桌面路线验证 | Proposed | 2026-12-04 | #1 | — |
+| `0005` | 行情契约版本协商与 K 线收盘状态语义 | Proposed | 2026-12-04 | #6 | — |
 
 ---
 
