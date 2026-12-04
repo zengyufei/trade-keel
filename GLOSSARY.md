@@ -22,7 +22,7 @@
 | 收盘时间 | `close_time` | 周期终点，不含；必须等于 `open_time + bar 时长`，是可校验派生量，不作为第二时间源 | end_time、close_at | ADR-0005 |
 | 收盘状态 | `candle_state` | 一根 K 线是否已定稿：`provisional` 为未收盘更新，`closed` 为已确认收盘 | is_closed、finished、confirmed | 产品方案 §3.1、ADR-0005 |
 | 修订号 | `revision` | 同一 `candle_key` 内的版本序号，从 1 开始严格递增；用于区分「交易所修订」与「新增 K 线」 | version、seq、update_count | ADR-0005 |
-| 数据年龄 | `data_age` | 距最新已收盘 K 线应到达时刻的毫秒数；判延迟与 stale 的依据 | lag、delay | 技术方案 §3.5 |
+| 数据年龄 | `data_age` | `now − 最新已收盘 K 线应到达时刻` 的毫秒数，非负整数；判延迟与 stale 的依据 | lag、delay | 技术方案 §3.5 |
 | 数据健康度 | `data_health` | 数据服务状态：`healthy`、`delayed`（10 秒未入库）、`stale`（30 秒）、`unavailable` | status、healthz、alive | 技术方案 §3.5 |
 | 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
@@ -40,7 +40,7 @@
 | `candle` | `state` | `provisional` \| `closed` | `provisional → closed` 允许；`closed → closed` 仅在同一 `candle_key` 且 `revision` 更大时允许（交易所修订）；`closed → provisional` 禁止 | ADR-0005 |
 | `candle` | `bar` | `5m` \| `1h` \| `4h` \| `1d` | 周期字面量，全小写；`1d` 在 00:00 UTC 收盘；其它取值（含 `1H`、`1D`）一律 `unsupported_bar` | 产品方案 §3.1、REQ-M0-01 |
 | `query` | `category` | `SPOT` \| `SWAP` | 产品类别；现货与永续不互相驱动订单或 K 线 | 产品方案 §3.1.1 |
-| `freshness` | `health` | `healthy` \| `delayed` \| `stale` \| `unavailable` | `delayed` 不得据此新增风险订单；`stale`/`unavailable` 暂停依赖该数据的新开仓；恢复需数据补齐且服务状态正常 | 技术方案 §3.5 |
+| `freshness` | `health` | `healthy` \| `delayed` \| `stale` \| `unavailable` | `delayed`：该 K 线不得用于信号计算、不得据此开依赖该 K 线的新仓（缺任一必需收盘数据先等）；`stale`/`unavailable`：暂停依赖该数据的新开仓；恢复需数据补齐且服务状态正常 | 技术方案 §3.5、产品方案 §3.1 |
 | `backfill` | `state` | `idle` \| `running` \| `scheduled` \| `failed` | 回补任务状态；`failed` 需转为高优先级修复任务并对外报告缺口 | 技术方案 §3.4、§3.5 |
 | 订阅事件 | `type` | `kline.update` \| `kline.closed` \| `service.status` \| `heartbeat` | `kline.update` 只带 `provisional`；`kline.closed` 只带 `closed`；`service.status` 带健康度变化；`heartbeat` 仅维持连接 | 技术方案 §3.4、REQ-K2-04 |
 

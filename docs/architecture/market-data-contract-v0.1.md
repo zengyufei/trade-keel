@@ -28,8 +28,8 @@
 - **C3（修订）**：`closed` 可被同一 `candle_key` 上 `revision` 更大的 `closed` 覆盖（交易所修订）；`closed` **不得回退为 `provisional`**；消费方按 `revision` 递增识别「修订」，不得把它当作「新增 K 线」。修订若发生在信号已触发之后，按策略规则记为异常并上报，具体处置由后续 Track 定义。
 - **C4（`close_time`）**：`close_time = open_time + bar 时长`，是**可校验派生量**，不是第二时间源；两者不一致即为无效样本，消费方必须拒收并记异常。
 - **C5（唯一键）**：所有去重、覆盖与对账都按 `candle_key` 进行；同一 `candle_key` 在响应或推送中重复出现时，保留 `revision` 最大者。
-- **C6（补齐顺序）**：断线恢复必须先 REST 补齐 `[最后确认的 open_time, now)`，再带 `cursor` 恢复订阅；重叠区间按 `candle_key` 覆盖，顺序不变量是 `provisional → closed`，反向不允许。
-- **C7（新鲜度）**：`health=delayed`（预期收盘后 10 秒未入库）时消费方不得据此**新增风险订单**；`stale`（30 秒）与 `unavailable` 必须暂停依赖该数据的新开仓。
+- **C6（补齐顺序）**：断线恢复必须先 REST 补齐 `[最后确认的 open_time, now)`，再按频道带 `cursor` 恢复订阅；重叠区间按 `candle_key` 覆盖，顺序不变量是 `provisional → closed`，反向不允许。
+- **C7（新鲜度）**：`health=delayed`（预期收盘后 10 秒未入库）时，消费方不得把该 K 线用于**信号计算**，也不得据此开**依赖该 K 线**的新仓（缺任一必需收盘数据先等，产品方案 §3.1 原文）；全面暂停依赖该数据的新开仓从 `stale`（30 秒）起，`unavailable` 同样暂停。恢复需数据补齐且服务状态正常。
 
 ## 4. REST 同步查询
 
@@ -74,7 +74,7 @@
 | 字段 | 类型 | 语义 |
 | :--- | :--- | :--- |
 | `last_closed_open_time` | string \| null | 该 `instId`+`bar` 最新已收盘 K 线的 `open_time` |
-| `data_age_ms` | int \| null | 距该收盘 K 线应到达时刻的毫秒数；不可测时为 `null` |
+| `data_age_ms` | int \| null | `now − 应到达时刻` 的毫秒数，非负整数；不可测时为 `null` |
 | `health` | string | `healthy` \| `delayed` \| `stale` \| `unavailable`，阈值见 C7 |
 
 ### 4.5 `backfill`
@@ -92,8 +92,8 @@
 | `close_time` | string | 是 | 周期终点，不含；必须等于 `open_time + bar 时长`（C4） |
 | `open` / `high` / `low` / `close` | string | 是 | 十进制字符串，不用浮点；不允许 `NaN`/科学计数法 |
 | `volume` | string | 是 | 基础币成交量 |
-| `quote_volume` | string \| null | 否 | 计价币成交额；交易所不提供时为 `null` |
-| `trade_count` | int \| null | 否 | 成交笔数；不提供时为 `null` |
+| `quote_volume` | string \| null | 是（值可为 `null`） | 计价币成交额；交易所不提供时为 `null` |
+| `trade_count` | int \| null | 是（值可为 `null`） | 成交笔数；不提供时为 `null` |
 | `state` | string | 是 | `provisional` \| `closed`（C2/C3） |
 | `revision` | int | 是 | 同 `candle_key` 内严格递增，从 1 开始（C3） |
 | `updated_at` | string | 是 | 本次记录更新时间 |
@@ -142,16 +142,15 @@
 
 ```json
 { "op": "subscribe", "contract_version": "kline.contract/v1",
-  "channels": [{ "channel": "kline", "instId": "BTC-USDT-SWAP", "bar": "1h" }],
-  "cursor": 1024 }
+  "channels": [{ "channel": "kline", "instId": "BTC-USDT-SWAP", "bar": "1h", "cursor": 1024 }] }
 ```
 
 | 字段 | 类型 | 必填 | 语义 |
 | :--- | :--- | :--- | :--- |
 | `op` | string | 是 | `subscribe` \| `unsubscribe` \| `ping` |
 | `contract_version` | string | 是 | 主版本必须与服务端一致，否则关闭连接并回 `contract_version_unsupported` |
-| `channels[]` | array | 是 | `{channel: "kline", instId, bar}`；`bar` 取值同 4.1 |
-| `cursor` | int | 否 | 上次收到的最大 `seq`；用于续订 |
+| `channels[]` | array | 是 | `{channel: "kline", instId, bar, cursor?}`；`bar` 取值同 4.1 |
+| `channels[].cursor` | int | 否 | **按频道独立**：该频道上次收到的最大 `seq`；多频道订阅时各频道各自续订，不使用全局游标 |
 
 服务端回 `{ "op": "subscribed", "channel": "kline", "instId": "...", "bar": "1h", "from_seq": N }`；不可用的频道回 `{ "op": "rejected", "code": "unsupported_bar" }`，不影响其它频道。
 
@@ -164,7 +163,7 @@
 | `kline.update` | `candle`（`state=provisional`） | 未收盘更新，仅供展示与指标预热（C2） |
 | `kline.closed` | `candle`（`state=closed`） | 收盘定稿；同一 `candle_key` 可再次出现且 `revision` 更大（C3） |
 | `service.status` | `health`、`data_age_ms`、`last_closed_open_time` | 数据服务状态变化，取值同 4.4 |
-| `heartbeat` | `seq`、`server_time` | 心跳；3 个周期未收到即视为连接失效（具体间隔待校准，见第 1 节） |
+| `heartbeat` | `seq`、`server_time` | 心跳；连续 3 个心跳间隔未收到即视为连接失效（间隔时长待校准，见第 1 节） |
 
 - `seq` 按 `(instId, bar)` 单调递增，`event_id` 全局唯一；重复投递按 `candle_key` + `revision` 去重（C5）。
 - 服务端**不保证** `kline.update` 与 `kline.closed` 的到达顺序，但保证 `closed` 之后同一 `candle_key` 不会出现更小 `revision`（C3）。
@@ -189,7 +188,7 @@
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "kline.contract/v1",
+  "$id": "urn:kline.contract:v1",
   "type": "object",
   "required": ["contract_version", "request_id", "generated_at", "query", "coverage", "freshness", "backfill", "candles"],
   "additionalProperties": false,

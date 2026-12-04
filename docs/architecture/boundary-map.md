@@ -8,7 +8,7 @@
 | 标注 | 本文件中的内容 |
 | :--- | :--- |
 | **已确认** | 两个部署单元各自独立构建/发布/部署（ADR-0003）；Kline 为 Go 单二进制 + PostgreSQL（ADR-0001、0002）；两产品只经版本化行情契约协作（ADR-0003、REQ-G-02）；交易端不直连 K 线数据库、不直连 OKX 策略 K 线（OOS-005）；数据库与代理端口不对公网暴露（OOS-012）；桌面仅 macOS 首发，Windows 不在范围（REQ-G-07、OOS-001）；不使用 Redis（OOS-002）；多 worker 不是 Trade 1.0 前置（OOS-006） |
-| **待验证假设** | 桌面端采用 Electron + TypeScript/Node（ADR-0004 仍为 `Proposed`，M0-S2 样机未运行）；行情 WebSocket 的实际推送延迟与心跳行为（技术方案 §3.5 要求在联调期校准） |
+| **待验证假设** | 桌面端采用 Electron + TypeScript/Node（ADR-0004 仍为 `Proposed`，M0-S2 样机未运行）；行情 WebSocket 的实际推送延迟与心跳行为（技术方案 §3.5 要求在联调期校准）；macOS 的 CPU 清单（Intel 是否纳入）待 #11 / REQ-M0-06 的资源基线确认 |
 | **待 owner 决定** | Q4 部署形态：同机 / 可信私网 / 公网 TLS（第 5 节只列选项与代价，不给默认值） |
 
 ## 2. 边界图
@@ -76,7 +76,7 @@ flowchart LR
 
 | 平台 | 桌面端 | Kline 服务 | 依据 |
 | :--- | :--- | :--- | :--- |
-| macOS（Apple Silicon / Intel） | 首发支持 | 可作为单点替代运行 | REQ-G-07 |
+| macOS（Apple Silicon 优先；Intel 待 #11 确认） | 首发目标 | 可作为单点替代运行 | REQ-G-07、REQ-M0-06 |
 | Linux x86_64 | 不在桌面端范围 | 优先部署目标 | REQ-G-07 |
 | Windows | **不在范围**，无兼容性承诺 | 不提供目标产物 | REQ-G-07、OOS-001 |
 
