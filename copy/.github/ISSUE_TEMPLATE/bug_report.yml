@@ -1,0 +1,43 @@
+name: Bug 反馈
+description: 提交缺陷报告，配合 PMBot 分诊与研发 Bot 的最小复现纪律
+title: "[Bug] "
+body:
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 按 1、2、3 写出能稳定触发问题的操作或请求。
+      placeholder: |
+        1. 启动本地服务并打开 /login
+        2. 输入任意邮箱后连续点击提交按钮 2 次
+        3. 观察控制台与接口返回
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 预期结果 vs 实际结果
+      description: 分别写清楚本来应该怎样、实际发生了什么。
+      placeholder: |
+        - 预期结果：按钮置灰防重，只发 1 次请求
+        - 实际结果：发出 2 次 POST 请求且页面弹出 500 报错
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错日志 / 环境信息（注意脱敏密钥与 Token）
+      description: 粘贴关键错误堆栈、HTTP 状态码、浏览器/系统版本。
+    validations:
+      required: false
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 明确不要顺手改动（Out of Scope）
+      description: 限定修复边界，避免 Bot 顺手重构周边模块。
+      placeholder: 例如：只修复防重复提交逻辑，不改动现有登录接口契约。
+    validations:
+      required: true

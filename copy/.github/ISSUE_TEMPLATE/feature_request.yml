@@ -1,0 +1,38 @@
+name: 新需求 / 功能任务
+description: 提交新功能或业务变更，由 PMBot 分诊补全后进入研发流水线
+title: "[Feat] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 需求背景与目标
+      description: 用 1～3 句话说明要解决什么问题、面向谁。
+      placeholder: 例如：支持用户在本地列表页按标签筛选笔记。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果与核心流程
+      description: 正常操作路径应该发生什么，有哪些明显的边界或报错情况。
+      placeholder: 例如：点击标签后列表实时过滤；无匹配结果时显示空状态提示。
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 明确不做什么（Out of Scope）
+      description: 防止范围蔓延，写明本次刻意不做的内容（没有则填“暂不涉及额外边界”）。
+      placeholder: 例如：本次不做多标签组合逻辑（AND/OR）与标签拖拽排序。
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充参考（可选）
+      description: 原型链接、竞品参考、或特殊约束。
+    validations:
+      required: false
