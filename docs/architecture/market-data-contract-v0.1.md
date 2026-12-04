@@ -188,7 +188,7 @@
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:kline.contract:v1",
+  "$id": "urn:kline-contract:v1",
   "type": "object",
   "required": ["contract_version", "request_id", "generated_at", "query", "coverage", "freshness", "backfill", "candles"],
   "additionalProperties": false,
