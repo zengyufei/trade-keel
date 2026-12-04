@@ -1,0 +1,27 @@
+# kline-prototype measurement report
+timestamp: 2026-12-04T16:32:10Z
+binary: kline-prototype-darwin-arm64
+binary_bytes: 1961362
+binary_sha256: 2debdadf81ebfb4638563b63bfb802fa7bd7c6007df025ea2ccceb6f7d8cedd8
+os: Darwin arm64
+cpu: Apple M3
+network: no listeners (prototype does not open any port)
+exec_to_ready_ms: 393
+
+## raw RSS samples (pid=3003, unit=KB as reported by ps -o rss=)
+t=60s ps_rss_kb=2528
+t=70s ps_rss_kb=2528
+t=80s ps_rss_kb=2528
+
+## summary (ps rss KB)
+min_kb: 2528
+median_kb: 2528
+max_kb: 2528
+
+## full command line
+"<tmpdir>/kline-prototype" run --config "<tmpdir>/config.json"
+
+## stdout/stderr
+stdout: ready 
+stderr: 
+graceful_exit_code: 0 (SIGTERM accepted)
