@@ -1,8 +1,9 @@
 # Issue #10 WP1/WP2 摘要（代理测试面 + Go 探测）
 
-- 分支：`feat/be-10-proxy-matrix`，基线 `origin/main = d198338`（ArchBot 负责后续 rebase 到 72f6c239）
+- 分支：`feat/be-10-proxy-matrix`，基线 `origin/main = 83d594db`，证据 head `0a3082a`（rebase 后的最终 head；相对 `4994e68` 只多删 `AGENTS.md` §3 一行，代码完全相同）
 - 代码：`prototypes/proxy-harness/`、`prototypes/proxy-probe/`（各自独立 go.mod）
 - 证据：本目录；原始材料在 `raw/`（不入库）
+- 证据生成：2026-12-05T02:03Z 在干净 worktree 的 `0a3082a` 上执行 `./prototypes/proxy-harness/run-matrix.sh`，rc=0
 
 ## 平台结论
 

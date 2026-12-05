@@ -1,4 +1,4 @@
-# run-matrix.sh 完整输出（2026-12-05T01:54:24Z）
+# run-matrix.sh 完整输出（2026-12-05T02:03Z，干净 worktree，head 0a3082a，基线 83d594db）
 $ ./prototypes/proxy-harness/run-matrix.sh
 matrix: all implemented cells as expected; desktop cells pending
 canary_hits=0

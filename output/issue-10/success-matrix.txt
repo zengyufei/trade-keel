@@ -4,12 +4,12 @@
 # forward-uri 行走 absolute-URI 转发（GET http://host/path），不建 CONNECT 隧道
 
 cell	status	class	direct	detail
-success/go-okx/http/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:65032 target=http://127.0.0.1:65028/success_go-okx_http_rest/rest/ok attempts=1 class=none (exit=0)
-success/go-okx/http/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:65044 target=ws://127.0.0.1:65040/success_go-okx_http_ws/ws attempts=1 class=none (exit=0)
-success/go-okx/https/rest	pass	none	0	probe result=expected mode=rest proxy=https://127.0.0.1:65057 target=https://127.0.0.1:65053/success_go-okx_https_rest/rest/ok attempts=1 class=none (exit=0)
-success/go-okx/https/ws	pass	none	0	probe result=expected mode=ws proxy=https://127.0.0.1:65069 target=wss://127.0.0.1:65065/success_go-okx_https_ws/ws attempts=1 class=none (exit=0)
-success/go-okx/socks5/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:65082 target=http://127.0.0.1:65076/success_go-okx_socks5_rest/rest/ok attempts=1 class=none (exit=0)
-success/go-okx/socks5/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:65096 target=ws://127.0.0.1:65090/success_go-okx_socks5_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/http/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:50364 target=http://127.0.0.1:50360/success_go-okx_http_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/http/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:50377 target=ws://127.0.0.1:50373/success_go-okx_http_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/https/rest	pass	none	0	probe result=expected mode=rest proxy=https://127.0.0.1:50390 target=https://127.0.0.1:50386/success_go-okx_https_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/https/ws	pass	none	0	probe result=expected mode=ws proxy=https://127.0.0.1:50402 target=wss://127.0.0.1:50398/success_go-okx_https_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/socks5/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:50415 target=http://127.0.0.1:50409/success_go-okx_socks5_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/socks5/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:50427 target=ws://127.0.0.1:50421/success_go-okx_socks5_ws/ws attempts=1 class=none (exit=0)
 success/desktop-okx/http/rest	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
 success/desktop-okx/http/ws	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
 success/desktop-okx/https/rest	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
@@ -22,8 +22,8 @@ success/desktop-kline_service/https/rest	pending		0	runner 接口占位，等 #8
 success/desktop-kline_service/https/ws	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
 success/desktop-kline_service/socks5/rest	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
 success/desktop-kline_service/socks5/ws	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-success/go-okx/http/https-target/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:65106 target=https://127.0.0.1:65103/success_go-okx_http_https-target_rest/rest/ok attempts=1 class=none (exit=0)
-success/go-okx/http/https-target/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:65118 target=wss://127.0.0.1:65115/success_go-okx_http_https-target_ws/ws attempts=1 class=none (exit=0)
-success/go-okx/socks5/https-target/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:65132 target=https://127.0.0.1:65127/success_go-okx_socks5_https-target_rest/rest/ok attempts=1 class=none (exit=0)
-success/go-okx/socks5/https-target/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:65144 target=wss://127.0.0.1:65139/success_go-okx_socks5_https-target_ws/ws attempts=1 class=none (exit=0)
-success/go-okx/http/forward-uri/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:65154 target=http://127.0.0.1:65150/success_go-okx_http_forward-uri_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/http/https-target/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:50437 target=https://127.0.0.1:50434/success_go-okx_http_https-target_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/http/https-target/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:50449 target=wss://127.0.0.1:50446/success_go-okx_http_https-target_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/socks5/https-target/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:50463 target=https://127.0.0.1:50458/success_go-okx_socks5_https-target_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/socks5/https-target/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:50475 target=wss://127.0.0.1:50470/success_go-okx_socks5_https-target_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/http/forward-uri/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:50485 target=http://127.0.0.1:50481/success_go-okx_http_forward-uri_rest/rest/ok attempts=1 class=none (exit=0)
