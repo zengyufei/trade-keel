@@ -1,4 +1,4 @@
-# kline-prototype 坏配置矩阵（darwin/arm64, 2026-12-04T16:33:43Z）
+# kline-prototype 坏配置矩阵（Darwin arm64, 2026-12-05T05:27:06Z）
 # 命令: dist/kline-prototype-darwin-arm64 validate --config <file>
 # 断言: 退出码 2 + 单行 stderr + 命中字段路径与 file:line:col
 
@@ -15,17 +15,17 @@ case=05a-timeout-zero.json rc=2
 case=05b-timeout-301.json rc=2
   config error: prototypes/kline-bootstrap/testdata/bad/05b-timeout-301.json:11:29: shutdown_timeout_seconds: must be between 1 and 300
 case=06-empty.json rc=2
-  config error: prototypes/kline-bootstrap/testdata/bad/06-empty.json:1:1: : empty config file
+  config error: prototypes/kline-bootstrap/testdata/bad/06-empty.json:1:1: empty config file
 case=07-syntax-missing-comma.json rc=2
-  config error: prototypes/kline-bootstrap/testdata/bad/07-syntax-missing-comma.json:3:3: : invalid JSON: invalid character '"' after object key:value pair
+  config error: prototypes/kline-bootstrap/testdata/bad/07-syntax-missing-comma.json:3:3: invalid JSON: invalid character '"' after object key:value pair
 case=08-top-level-array.json rc=2
-  config error: prototypes/kline-bootstrap/testdata/bad/08-top-level-array.json:1:1: : top-level value must be a JSON object
-case=dir-config (目录) rc=2
-  config error: prototypes/kline-bootstrap/testdata/bad/dir-config:1:1: : cannot read config: path is a directory
-case=missing-file (不存在) rc=2
-  config error: prototypes/kline-bootstrap/testdata/bad/missing.json:1:1: : cannot read config: file not found
+  config error: prototypes/kline-bootstrap/testdata/bad/08-top-level-array.json:1:1: top-level value must be a JSON object
+case=missing-file rc=2
+  config error: prototypes/kline-bootstrap/testdata/bad/missing.json:1:1: cannot read config: file not found
+case=dir-config rc=2
+  config error: prototypes/kline-bootstrap/testdata/bad/dir-config:1:1: cannot read config: path is a directory
 
 summary: all cases exited 2 with a single stderr line containing <file>:<line>:<col>
 
-# 备注：case 03 同一文件同时含顶层 database 与嵌套 logging.colour，按文档顺序先报 database；
+# case 03 同一文件同时含顶层 database 与嵌套 logging.colour，按文档顺序先报 database；
 # 仅含嵌套未知键的场景由 internal/config 的 TestNestedUnknownKeyOnly 覆盖（logging.colour）。

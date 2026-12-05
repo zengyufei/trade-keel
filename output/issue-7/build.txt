@@ -1,4 +1,6 @@
 # 构建记录（2026-12-04T16:33:59Z）
+#
+# 已被 output/issue-103/build.txt 取代（vcs.modified=true 的旧附件已重发）。
 $ ./scripts/build-kline-prototype.sh
 version (git rev-parse --short=8 HEAD) = eec845a9
 command per target: CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -ldflags "-s -w -X main.version=eec845a9" -o dist/<name> ./cmd/kline-prototype
