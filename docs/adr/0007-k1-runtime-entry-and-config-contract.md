@@ -13,9 +13,9 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
 
 1. **三子命令，命令名不可更名**：`validate --config <path>`、`run --config <path>`、`health --config <path>`。
 2. **退出码**：`0` 成功；`2` 配置错误（校验失败）；`1` 其它 IO / 用法 / 内部错误。约定之外的退出码不得引入，需要时先改本 ADR。
-3. **配置校验契约**：配置为 JSON；顶层必须有整数 `version`（K1 为 `1`）；**未知键一律拒绝**；所有字段做严格类型/枚举/区间检查；错误在 stderr 输出**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不回显任何配置值。基础分节（`version`、`service`、`logging`、`shutdown_timeout_seconds`）由本票冻结；`database` / `okx` / `proxy` 分节由归属票（#15/#17/#88）增量加入，增量必须保持可定位、升级不得静默吞键。
+3. **配置校验契约**：配置为 JSON；顶层必须有整数 `version`（K1 为 `1`）；**未知键一律拒绝**；所有字段做严格类型/枚举/区间检查；错误在 stderr 输出**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不回显任何配置值。基础分节（`version`、`service`、`logging`、`shutdown_timeout_seconds`）由本票冻结；`database` / `okx` 分节由归属票（#15/#17）增量加入，`proxy` 随 REQ-M0-05 / K1-03 配置迁移落地（不属 #88）；增量必须保持可定位、升级不得静默吞键。
 4. **`run` 边界**：加载并校验配置 → stdout 打印 `ready` → 等待 SIGINT/SIGTERM → 按 `shutdown_timeout_seconds` 在超时内优雅退出、退出码 `0`。K1 不建立 PostgreSQL / OKX 连接，故不被 #15/#17 阻塞。
-5. **`health` 语义**：纯 CLI 子命令，**不监听端口**；分别报告「进程就绪 / 配置有效 / 各外部依赖状态」三类。K1 未接入的依赖必须标 `unconfigured` 或 `not_connected`，**绝不得显示为 `healthy`**；仅当「已配置依赖探测失败」时非零退出。动态端口规则推迟到引入监听端口的票（K1-06/K2）。
+5. **`health` 语义**：纯 CLI 子命令，**不监听端口**；分别报告「进程就绪 / 配置有效 / 各外部依赖状态」三类。每个外部依赖状态字面量固定为 `ok` | `unconfigured` | `not_connected` | `unreachable`：`ok` 仅用于已配置且探测可达；`unconfigured` 表示配置中无该分节；`not_connected` 表示已配置但 K1 按设计不建立连接；`unreachable` 仅用于已配置且探测失败（此时进程非零退出）。**任何情况下不得对依赖显示 `healthy`**。动态端口规则推迟到引入监听端口的票（K1-06/K2）。
 6. **术语隔离**：本 ADR 的 `health` 是命令名，与行情契约 `data_health` / `freshness.health`（`healthy/delayed/stale/unavailable`，指数据新鲜度）语义不同，不得复用同一套四态（见 GLOSSARY）。
 7. **干净目标机验收口径**：macOS Apple Silicon 作为「已实测干净目标机」出证据；Linux x86_64 只做构建 + 容器冒烟、实机运行标「未验证」；不承诺 Windows。只声明实测目标。
 8. **脱敏**：REQ-G-03——用合成凭证标记写入配置并强制配置/连接失败，断言 stdout/stderr/日志零命中原值；`run`/`health` 从不回显配置值。
