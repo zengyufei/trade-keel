@@ -1,0 +1,16 @@
+# 成功矩阵（桌面 12 格）
+# 桌面链路：prototypes/desktop-spike 的 Node 代理栈（http/https/socks5 + TLS 解耦）
+
+cell	status	class	direct	detail
+success/desktop-okx/http/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:54239 target=http://127.0.0.1:54235/success_desktop-okx_http_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-okx/http/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:54251 target=wss://127.0.0.1:54248/success_desktop-okx_http_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=13" (exit=0)
+success/desktop-okx/https/rest	pass	none	0	probe result=expected mode=rest proxy=https://127.0.0.1:54264 target=https://127.0.0.1:54260/success_desktop-okx_https_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-okx/https/ws	pass	none	0	probe result=expected mode=ws proxy=https://127.0.0.1:54276 target=wss://127.0.0.1:54272/success_desktop-okx_https_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=13" (exit=0)
+success/desktop-okx/socks5/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:54289 target=http://127.0.0.1:54283/success_desktop-okx_socks5_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-okx/socks5/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:54301 target=wss://127.0.0.1:54296/success_desktop-okx_socks5_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=11" (exit=0)
+success/desktop-kline_service/http/rest	pass	none	0	probe result=expected mode=rest proxy=http://127.0.0.1:54311 target=http://127.0.0.2:54309/success_desktop-kline_service_http_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-kline_service/http/ws	pass	none	0	probe result=expected mode=ws proxy=http://127.0.0.1:54323 target=wss://127.0.0.2:54322/success_desktop-kline_service_http_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=12" (exit=0)
+success/desktop-kline_service/https/rest	pass	none	0	probe result=expected mode=rest proxy=https://127.0.0.1:54336 target=https://127.0.0.2:54334/success_desktop-kline_service_https_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-kline_service/https/ws	pass	none	0	probe result=expected mode=ws proxy=https://127.0.0.1:54348 target=wss://127.0.0.2:54346/success_desktop-kline_service_https_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=14" (exit=0)
+success/desktop-kline_service/socks5/rest	pass	none	0	probe result=expected mode=rest proxy=socks5://127.0.0.1:54361 target=http://127.0.0.2:54357/success_desktop-kline_service_socks5_rest/rest/ok attempts=1 class=none detail=message="status=200" (exit=0)
+success/desktop-kline_service/socks5/ws	pass	none	0	probe result=expected mode=ws proxy=socks5://127.0.0.1:54374 target=wss://127.0.0.2:54371/success_desktop-kline_service_socks5_ws/ws attempts=1 class=none detail=message="echo=ok elapsed_ms=13" (exit=0)

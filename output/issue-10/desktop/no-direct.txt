@@ -1,0 +1,42 @@
+# 零直连判定：端点记账，非代理源地址的请求即直连
+
+cell	direct
+success/desktop-okx/http/rest	0
+success/desktop-okx/http/ws	0
+success/desktop-okx/https/rest	0
+success/desktop-okx/https/ws	0
+success/desktop-okx/socks5/rest	0
+success/desktop-okx/socks5/ws	0
+success/desktop-kline_service/http/rest	0
+success/desktop-kline_service/http/ws	0
+success/desktop-kline_service/https/rest	0
+success/desktop-kline_service/https/ws	0
+success/desktop-kline_service/socks5/rest	0
+success/desktop-kline_service/socks5/ws	0
+fail/desktop-okx/http/unreachable	0
+fail/desktop-okx/http/auth	0
+fail/desktop-okx/http/cut	0
+fail/desktop-okx/https/unreachable	0
+fail/desktop-okx/https/auth	0
+fail/desktop-okx/https/cut	0
+fail/desktop-okx/socks5/unreachable	0
+fail/desktop-okx/socks5/auth	0
+fail/desktop-okx/socks5/cut	0
+fail/desktop-kline_service/http/unreachable	0
+fail/desktop-kline_service/http/auth	0
+fail/desktop-kline_service/http/cut	0
+fail/desktop-kline_service/https/unreachable	0
+fail/desktop-kline_service/https/auth	0
+fail/desktop-kline_service/https/cut	0
+fail/desktop-kline_service/socks5/unreachable	0
+fail/desktop-kline_service/socks5/auth	0
+fail/desktop-kline_service/socks5/cut	0
+reconnect/desktop-okx/http	0
+reconnect/desktop-okx/https	0
+reconnect/desktop-okx/socks5	0
+reconnect/desktop-kline_service/http	0
+reconnect/desktop-kline_service/https	0
+reconnect/desktop-kline_service/socks5	0
+
+total_direct_requests=0
+direct_unavailable_cells=0
