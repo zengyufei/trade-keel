@@ -116,8 +116,12 @@ echo "stdout: $(tr '\n' ' ' <"$tmp/stdout.log")"
 echo "stderr: $(tr '\n' ' ' <"$tmp/stderr.log")"
 
 kill -TERM "$pid"
-wait "$pid" || true
-echo "graceful_exit_code: 0 (SIGTERM accepted)"
+if wait "$pid"; then
+	exit_code=0
+else
+	exit_code=$?
+fi
+echo "graceful_exit_code: $exit_code (SIGTERM accepted)"
 }
 
 measure | sed -e "s|$tmp|<tmpdir>|g" -e "s|$HOME|<home>|g"

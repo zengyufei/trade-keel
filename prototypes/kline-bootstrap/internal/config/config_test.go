@@ -50,6 +50,20 @@ func TestLoadValid(t *testing.T) {
 	}
 }
 
+func TestErrorOmitsEmptyFieldPath(t *testing.T) {
+	withPath := (&Error{File: "f.json", Line: 2, Col: 3, Path: "service.name", Reason: "is required"}).Error()
+	if want := "config error: f.json:2:3: service.name: is required"; withPath != want {
+		t.Fatalf("path error = %q, want %q", withPath, want)
+	}
+	noPath := (&Error{File: "f.json", Line: 1, Col: 1, Reason: "empty config file"}).Error()
+	if want := "config error: f.json:1:1: empty config file"; noPath != want {
+		t.Fatalf("empty-path error = %q, want %q", noPath, want)
+	}
+	if strings.Contains(noPath, ": : ") {
+		t.Fatalf("empty-path error must not contain a blank field segment: %q", noPath)
+	}
+}
+
 func TestExampleConfigLoads(t *testing.T) {
 	cfg, err := Load(filepath.Join("..", "..", "config.example.json"))
 	if err != nil {

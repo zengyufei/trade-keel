@@ -36,6 +36,9 @@ type Logging struct {
 // Its text format is:
 //
 //	config error: <file>:<line>:<col>: <field path>: <reason>
+//
+// When no field path applies (for example an unreadable file or a parse
+// error), the field segment is omitted instead of leaving an empty " : ".
 type Error struct {
 	File   string
 	Line   int
@@ -45,6 +48,9 @@ type Error struct {
 }
 
 func (e *Error) Error() string {
+	if e.Path == "" {
+		return fmt.Sprintf("config error: %s:%d:%d: %s", e.File, e.Line, e.Col, e.Reason)
+	}
 	return fmt.Sprintf("config error: %s:%d:%d: %s: %s", e.File, e.Line, e.Col, e.Path, e.Reason)
 }
 
