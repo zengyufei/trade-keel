@@ -18,7 +18,7 @@
 ```zsh
 cd prototypes/desktop-spike
 npm install                     # Electron 下载可设 ELECTRON_MIRROR
-npm test                        # build + 6 项自动测试
+npm test                        # build + 8 项自动测试
 npm run build:dmg               # unsigned arm64 dmg -> dist-app/
 
 # 测试端点（端口由环境变量传入；0 表示内核分配）

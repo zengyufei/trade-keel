@@ -1,29 +1,30 @@
 # database: <home>/Library/Application Support/trade-keel-spike/spike.db
+# snapshot 2026-12-05T05:37Z (post-fix dmg, SHA-256 e6e45be0…b8d0), after 3 launches in this round
 schema:
 CREATE TABLE spike_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL)
 CREATE TABLE sqlite_sequence(name,seq)
-counts: [{"kind":"sqlite_probe","n":2},{"kind":"ws_message","n":335}]
+counts: [{"kind": "sqlite_probe", "n": 11}, {"kind": "ws_message", "n": 840}]
 latest_rows:
 [
   {
-    "id": 337,
+    "id": 851,
     "kind": "ws_message",
-    "payload": "{\"seq\":16,\"body\":\"{\\\"seq\\\":16,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118632}\"}",
-    "created_at": "2026-12-05T05:21:58.634Z"
+    "payload": "{\"seq\":331,\"body\":\"{\\\"seq\\\":331,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036914}\"}",
+    "created_at": "2026-12-05T05:37:16.915Z"
   },
   {
-    "id": 336,
+    "id": 850,
     "kind": "ws_message",
-    "payload": "{\"seq\":15,\"body\":\"{\\\"seq\\\":15,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118382}\"}",
-    "created_at": "2026-12-05T05:21:58.383Z"
+    "payload": "{\"seq\":330,\"body\":\"{\\\"seq\\\":330,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036662}\"}",
+    "created_at": "2026-12-05T05:37:16.663Z"
   },
   {
-    "id": 335,
+    "id": 849,
     "kind": "ws_message",
-    "payload": "{\"seq\":14,\"body\":\"{\\\"seq\\\":14,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118131}\"}",
-    "created_at": "2026-12-05T05:21:58.132Z"
+    "payload": "{\"seq\":329,\"body\":\"{\\\"seq\\\":329,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036413}\"}",
+    "created_at": "2026-12-05T05:37:16.413Z"
   }
 ]
 marker_bytes_in_sqlite=no
-persistence: sqlite_probe rows went 1 -> 2 after one extra launch of the installed app; the DB stays at <home>/Library/Application Support/trade-keel-spike/spike.db
-env_integrity: marker_bytes_in_sqlite=no (raw DB bytes searched for the 32-hex marker)
+persistence: 本轮连续 3 次启动 sqlite_probe 行数 8 -> 9 -> 10 -> 11（每次启动写入 1 行 probe 并读回）；DB 固定在 <home>/Library/Application Support/trade-keel-spike/spike.db
+env_integrity: marker_bytes_in_sqlite=no（原始 DB 字节中搜索完整 marker 串，长度 32）

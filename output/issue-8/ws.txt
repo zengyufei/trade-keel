@@ -4,5 +4,5 @@ commands:
   SPIKE_PROXY_PORT=62541 node tools/connect-proxy.mjs
   open -a /Applications/TradeKeelSpike.app
 host reads SPIKE_WS_PORT/SPIKE_WS_PROXY from the fixed .env, tunnels via HTTP CONNECT, and inserts every message into SQLite
-db_counts: [{"kind":"sqlite_probe","n":8},{"kind":"ws_message","n":466}]
+db_counts: [{"kind":"sqlite_probe","n":11},{"kind":"ws_message","n":840}]
 note: ws_message rows include only runs against the current DB; earlier runs are in lifecycle/rss reports

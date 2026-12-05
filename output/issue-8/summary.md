@@ -54,11 +54,11 @@ chmod 600 "$CFG/.env" "$CFG/.expected-marker"
   其中 Electron bootstrap（t0→main.js）204–322 ms、窗口启动（main.js→ready-to-show）285–395 ms；
   热启动合计 0.495–0.717 s（median 0.545 s），安装后首次启动 3.460 s（LaunchServices 校验）。
   关窗后宿主存活；显式退出后 0 残留。
-- SQLite：建表/写入/读回成功；额外重启一次后 `sqlite_probe` 行数 1 → 2；marker 原始字节不在 DB 中。
-- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，当前 DB 累计 466 条 `ws_message` 落库。
-- 空闲 RSS（ready 后 60 s 起、10 s 间隔）：
-  - 全进程：414,400 / 418,272 / 423,952 kB（min/median/max）
-  - host：61,760 / 63,216 / 66,048 kB
+- SQLite：建表/写入/读回成功；本轮连续 3 次启动 `sqlite_probe` 行数 8 → 9 → 10 → 11（每次启动写入并读回）；marker 原始字节不在 DB 中。
+- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，本轮快照（2026-12-05T05:37Z）累计 840 条 `ws_message` 落库。
+- 空闲 RSS（ready 后 60 s 起、10 s 间隔；修复后 dmg 重采）：
+  - 全进程：426,736 / 430,064 / 432,832 kB（min/median/max）
+  - host：61,968 / 62,864 / 64,320 kB
 - 安装包：120,744,620 bytes，SHA-256 `e6e45be0381cf77f05eb9d1178d29793151bc85a641e8bdb3d0ab16ef133b8d0`，ad-hoc 签名、无 quarantine。
 
 ## 5. 已知问题
