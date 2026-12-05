@@ -24,7 +24,7 @@ run exit=0
 ## Bad config matrix (binary exits, stderr lines redacted to field paths)
 empty.json: exit=2 config error: services/kline/testdata/bad/empty.json:1:1: $: configuration is empty
 invalid-enum.json: exit=2 config error: services/kline/testdata/bad/invalid-enum.json:1:40: service.environment: must be dev, staging, or prod
-missing-field.json: exit=2 config error: services/kline/testdata/bad/missing-field.json:1:1: service.environment: must be dev, staging, or prod
+missing-field.json: exit=2 config error: services/kline/testdata/bad/missing-field.json:1:1: service.environment: required field is missing
 syntax-error.json: exit=2 config error: services/kline/testdata/bad/syntax-error.json:3:3: service: invalid JSON
 timeout-301.json: exit=2 config error: services/kline/testdata/bad/timeout-301.json:1:104: shutdown_timeout_seconds: must be between 1 and 300
 timeout-zero.json: exit=2 config error: services/kline/testdata/bad/timeout-zero.json:1:104: shutdown_timeout_seconds: must be between 1 and 300
