@@ -63,5 +63,13 @@ dmg 不签名、不公证，本机构建产物无 quarantine。若从网络传�
 
 ## S7 睡眠唤醒
 
-未验证。预留日志位：`output/issue-8/sleep-wake.log`。需要 owner 提供 5 分钟真实睡眠窗口后，
-由 ArchBot 的脚本执行，不在本原型内加 sudo 计划任务或自行触发 `pmset sleepnow`。
+宿主内置最小重连：连接失败或断开后按 500 ms → 1 s → 2 s → 5 s → 10 s 持续重试（成功后退避归零），
+重连成功继续累加 `received` 并落 SQLite。Electron `powerMonitor` 的 suspend/resume 经 host stdin
+下发；resume 会立即销毁旧 socket 并重连一次，不等退避。
+
+事件写入固定目录的 `<config>/sleep-wake-live.log`（0600，UTC ISO 时间戳），每个事件一行 JSON：
+`suspend`、`resume`、`ws-connected`、`ws-disconnected`（含 attempt/delayMs/error）、`ws-reconnected`。
+不写入仓库路径。
+
+真实睡眠窗口仍未验证：需要 owner 提供 5 分钟窗口后由 ArchBot 的脚本执行，
+不在本原型内加 sudo 计划任务或自行触发 `pmset sleepnow`。

@@ -1,38 +1,36 @@
 # launch from CWD=/ via open -a (LaunchServices, same path as Finder)
 command: cd / && open -a /Applications/TradeKeelSpike.app
 #
-# Timing definitions (all defined against t0 = the instant `open -a` is invoked):
+# Timing definitions (t0 = the instant `open -a` is invoked):
 #   electron_bootstrap_ms = mainStartedAt - t0        (LaunchServices + Electron bootstrap before main.js)
 #   windowStartupMs      = windowReadyAt - mainStartedAt (in-process: main.js first line -> ready-to-show)
 #   open_to_renderer_ready_s = windowReadyAt - t0     (== electron_bootstrap_ms + windowStartupMs, +-10 ms polling)
 #
-# Warm runs (installed app, no first-launch verification):
-#   run A: electron_bootstrap_ms=219 windowStartupMs=303 open_to_renderer_ready_s=0.533
-#   run B: electron_bootstrap_ms=204 windowStartupMs=285 open_to_renderer_ready_s=0.495
-#   run C: electron_bootstrap_ms=239 windowStartupMs=307 open_to_renderer_ready_s=0.557
-#   run D: electron_bootstrap_ms=322 windowStartupMs=395 open_to_renderer_ready_s=0.717
-#   warm open_to_renderer_ready_s: min 0.495 / median 0.545 / max 0.717
-# Cold (very first launch right after install; LaunchServices/Gatekeeper scan dominates):
-#   electron_bootstrap_ms=2924 windowStartupMs=528 open_to_renderer_ready_s=3.460
+# Warm runs on this dmg (S7 reconnect build):
+#   run A: electron_bootstrap_ms=235 windowStartupMs=398 open_to_renderer_ready_s=0.633
+#   run B: electron_bootstrap_ms=209 windowStartupMs=421 open_to_renderer_ready_s=0.63
 #
-process_spawn_s=0.065
-renderer_ready_s=0.717
-electron_bootstrap_ms=322
+# Cold first launch was not timed separately for this dmg; the previous dmg measured 3.460 s
+# (LaunchServices verification dominates only on the first launch after install).
+#
+process_spawn_s=0.06
+renderer_ready_s=0.63
+electron_bootstrap_ms=209
 
 {
-  "mainStartedAt": 1796448641755,
-  "windowReadyAt": 1796448642150,
-  "hostReadyAt": 1796448642031,
-  "hostPid": 91969,
+  "mainStartedAt": 1796453534684,
+  "windowReadyAt": 1796453535105,
+  "hostReadyAt": 1796453535003,
+  "hostPid": 6749,
   "appVersion": "0.1.0",
   "electron": "45.6.1",
   "node": "24.23.0",
   "chrome": "156.0.8078.129",
   "cwd": "/",
-  "windowStartupMs": 395,
-  "hostStartupMs": 276,
+  "windowStartupMs": 421,
+  "hostStartupMs": 319,
   "config": {
-    "at": 1796448642003,
+    "at": 1796453534997,
     "type": "config",
     "loaded": true,
     "markerMatch": true,
@@ -42,27 +40,19 @@ electron_bootstrap_ms=322
     "requiredKeysPresent": true
   },
   "sqlite": {
-    "at": 1796448642012,
+    "at": 1796453535001,
     "type": "sqlite",
     "wrote": true,
-    "rows": 459,
+    "rows": 893,
     "lastRow": {
-      "id": 459,
+      "id": 893,
       "kind": "sqlite_probe",
       "payload": "{\"cwd\":\"<home>\",\"note\":\"M0 spike write/read probe\"}",
-      "created_at": "2026-12-05T05:30:42.008Z"
+      "created_at": "2026-12-05T06:52:14.999Z"
     },
     "dbFile": "<home>/Library/Application Support/trade-keel-spike/spike.db",
     "directory": "<home>/Library/Application Support/trade-keel-spike",
     "envLeaked": false
   },
-  "ws": {
-    "at": 1796448643298,
-    "type": "ws",
-    "connected": true,
-    "viaProxy": true,
-    "proxy": "http://127.0.0.1:62541",
-    "messages": 5,
-    "message": "{\"seq\":5,\"source\":\"spike-ws-server\",\"at\":1796448643296}"
-  }
+  "ws": null
 }
