@@ -67,8 +67,6 @@
 
 ### M0 一次性代理验证（`prototypes/proxy-harness`、`prototypes/proxy-probe`，不并入产品构建链）
 
-> **状态**：以下四条是 #10 的接口约定，随 WP1/WP2 落地启用；在对应脚本进入 `main` 之前不可执行。
-
 - 启动受控测试面（代理与端点端口均由环境变量传入）：`cd prototypes/proxy-harness && ./run.sh`
 - 构建 Go 出站探测：`cd prototypes/proxy-probe && go build ./...`
 - 跑完整代理矩阵（输出到 `output/issue-10/`）：`cd prototypes/proxy-harness && ./run-matrix.sh`
