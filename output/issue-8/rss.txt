@@ -1,0 +1,6 @@
+# idle RSS after ready: 3 samples, 10s apart (kB)
+command: open -a /Applications/TradeKeelSpike.app; wait 60s; ps -axo rss,command
+sample=1 at=01:52:23Z total_rss_kb=414400 host_rss_kb=61760
+sample=2 at=01:52:33Z total_rss_kb=418272 host_rss_kb=63216
+sample=3 at=01:52:43Z total_rss_kb=423952 host_rss_kb=66048
+remaining_after_quit=0

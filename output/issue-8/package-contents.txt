@@ -1,0 +1,15 @@
+# app.asar file list
+/dist
+/dist/host
+/dist/host/host.js
+/dist/host/logic.js
+/dist/host/ws-client.js
+/dist/main.js
+/dist/preload.js
+/dist/renderer
+/dist/renderer/index.html
+/dist/renderer/renderer.js
+/package.json
+
+env_file_in_asar=0
+marker_found_in_asar=no

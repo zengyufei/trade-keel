@@ -1,0 +1,6 @@
+# S7 sleep/wake: NOT RUN (waiting for owner's 5-minute window)
+# Expected timeline format:
+# <UTC time> ready; ws=connected via proxy
+# <UTC time> sleep requested
+# <UTC time> wake detected
+# <UTC time> ws reconnected via proxy after <n> ms

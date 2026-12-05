@@ -1,0 +1,5 @@
+# test WebSocket through self-written HTTP CONNECT proxy
+ws_server: node tools/ws-server.mjs (SPIKE_WS_PORT from env)
+proxy: node tools/connect-proxy.mjs (SPIKE_PROXY_PORT from env, HTTP CONNECT)
+ws_listen_port=62540 proxy_listen_port=62541
+host reads SPIKE_WS_PORT/SPIKE_WS_PROXY from the fixed .env, connects via proxy, inserts each message into SQLite

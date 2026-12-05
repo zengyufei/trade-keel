@@ -1,0 +1,51 @@
+# launch from CWD=/ via open -a (LaunchServices, same path as Finder)
+command: cd / && open -a /Applications/TradeKeelSpike.app
+process_spawn_s=0.067
+renderer_ready_s=0.466
+
+{
+  "mainStartedAt": 1796435472542,
+  "windowReadyAt": 1796435472755,
+  "hostReadyAt": 1796435472687,
+  "hostPid": 23065,
+  "appVersion": "0.1.0",
+  "electron": "45.6.1",
+  "node": "24.23.0",
+  "chrome": "156.0.8078.129",
+  "cwd": "/",
+  "windowStartupMs": 213,
+  "hostStartupMs": 145,
+  "config": {
+    "at": 1796435472674,
+    "type": "config",
+    "loaded": true,
+    "markerMatch": true,
+    "directory": "<home>/Library/Application Support/trade-keel-spike",
+    "envFile": "<home>/Library/Application Support/trade-keel-spike/.env",
+    "cwd": "<home>",
+    "requiredKeysPresent": true
+  },
+  "sqlite": {
+    "at": 1796435472676,
+    "type": "sqlite",
+    "wrote": true,
+    "rows": 105,
+    "lastRow": {
+      "id": 105,
+      "kind": "sqlite_probe",
+      "payload": "{\"cwd\":\"<home>\",\"note\":\"M0 spike write/read probe\"}",
+      "created_at": "2026-12-05T01:51:12.675Z"
+    },
+    "dbFile": "<home>/Library/Application Support/trade-keel-spike/spike.db",
+    "directory": "<home>/Library/Application Support/trade-keel-spike",
+    "envLeaked": false
+  },
+  "ws": {
+    "at": 1796435472707,
+    "type": "ws",
+    "connected": true,
+    "viaProxy": true,
+    "proxy": "http://127.0.0.1:62541",
+    "messages": 0
+  }
+}remaining_after_quit=0

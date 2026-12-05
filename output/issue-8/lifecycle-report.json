@@ -1,0 +1,47 @@
+{
+  "mainStartedAt": 1796435444870,
+  "windowReadyAt": 1796435445094,
+  "hostReadyAt": 1796435445057,
+  "hostPid": 22896,
+  "appVersion": "0.1.0",
+  "electron": "45.6.1",
+  "node": "24.23.0",
+  "chrome": "156.0.8078.129",
+  "cwd": "/",
+  "windowStartupMs": 224,
+  "hostStartupMs": 187,
+  "config": {
+    "at": 1796435445023,
+    "type": "config",
+    "loaded": true,
+    "markerMatch": true,
+    "directory": "<home>/Library/Application Support/trade-keel-spike",
+    "envFile": "<home>/Library/Application Support/trade-keel-spike/.env",
+    "cwd": "<home>",
+    "requiredKeysPresent": true
+  },
+  "sqlite": {
+    "at": 1796435445026,
+    "type": "sqlite",
+    "wrote": true,
+    "rows": 1,
+    "lastRow": {
+      "id": 1,
+      "kind": "sqlite_probe",
+      "payload": "{\"cwd\":\"<home>\",\"note\":\"M0 spike write/read probe\"}",
+      "created_at": "2026-12-05T01:50:45.025Z"
+    },
+    "dbFile": "<home>/Library/Application Support/trade-keel-spike/spike.db",
+    "directory": "<home>/Library/Application Support/trade-keel-spike",
+    "envLeaked": false
+  },
+  "ws": {
+    "at": 1796435470956,
+    "type": "ws",
+    "connected": true,
+    "viaProxy": true,
+    "proxy": "http://127.0.0.1:62541",
+    "messages": 103,
+    "message": "{\"seq\":103,\"source\":\"spike-ws-server\",\"at\":1796435470952}"
+  }
+}

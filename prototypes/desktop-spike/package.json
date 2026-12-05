@@ -1,0 +1,51 @@
+{
+  "name": "trade-keel-desktop-spike",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M0 one-off Electron/Node/SQLite/WebSocket spike for trade-keel. Not part of any product build.",
+  "main": "dist/main.js",
+  "scripts": {
+    "clean": "rm -rf dist dist-app",
+    "build": "tsc -p tsconfig.json && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.js dist/renderer/",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "npm run build && electron .",
+    "build:dmg": "npm run build && electron-builder --mac dmg --arm64",
+    "ws-server": "node tools/ws-server.mjs",
+    "proxy": "node tools/connect-proxy.mjs",
+    "host:demo": "electron --version && ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron dist/host/host.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "typescript": "^5.9.0"
+  },
+  "build": {
+    "appId": "com.tradekeel.spike",
+    "productName": "TradeKeelSpike",
+    "artifactName": "TradeKeelSpike-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "dist-app"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null,
+      "category": "public.app-category.finance"
+    },
+    "dmg": {
+      "title": "TradeKeelSpike ${version} (M0 unsigned spike)"
+    }
+  }
+}
