@@ -47,6 +47,8 @@ function writeReport(): void {
           config: latest.config ?? null,
           sqlite: latest.sqlite ?? null,
           ws: latest.ws ?? null,
+          lifecycle: latest['ws-lifecycle'] ?? null,
+          wsError: latest['ws-error'] ?? null,
         },
         null,
         2,
@@ -61,7 +63,10 @@ function writeReport(): void {
 function forward(event: Record<string, unknown>): void {
   events.push(event);
   if (events.length > 200) events.shift();
-  if (typeof event.type === 'string' && ['config', 'sqlite', 'ws', 'ready'].includes(event.type)) {
+  if (
+    typeof event.type === 'string' &&
+    ['config', 'sqlite', 'ws', 'ready', 'ws-lifecycle', 'ws-error'].includes(event.type)
+  ) {
     latest[event.type] = event;
     writeReport();
   }

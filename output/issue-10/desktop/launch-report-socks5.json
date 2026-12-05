@@ -1,0 +1,72 @@
+{
+  "meta": {
+    "scheme": "socks5",
+    "launch_utc": "2026-12-05T14:26:19Z",
+    "build_commit": "1aa291c31902749baf8653f170d24a4ffdd0bb04",
+    "dmg_sha256": "c3431e7429fb135ec9ee1c7b436ca5e6f7b5c7d34aaec3884a391b7d6c48bfb6",
+    "dmg_bytes": 120766923,
+    "raw_launch_report_sha256": "f30f3047a1ac7348959a408f37ea801626512ad145314f7d47fa3923900c4df6",
+    "new_ws_messages": 20,
+    "note": "redacted copy of the app launch-report.json captured for this scheme; proxy password -> <redacted>, home dir -> <home>"
+  },
+  "ws_fields": {
+    "connected": true,
+    "proxy": "socks5://proxy_user:<redacted>@127.0.0.1:64829",
+    "messages": 20
+  },
+  "launch_report": {
+    "mainStartedAt": 1796480779603,
+    "windowReadyAt": 1796480779780,
+    "hostReadyAt": 1796480779731,
+    "hostPid": 66607,
+    "appVersion": "0.1.0",
+    "electron": "45.6.1",
+    "node": "24.23.0",
+    "chrome": "156.0.8078.129",
+    "cwd": "/",
+    "windowStartupMs": 177,
+    "hostStartupMs": 128,
+    "config": {
+      "at": 1796480779701,
+      "type": "config",
+      "loaded": true,
+      "markerMatch": true,
+      "directory": "<home>/Library/Application Support/trade-keel-spike",
+      "envFile": "<home>/Library/Application Support/trade-keel-spike/.env",
+      "cwd": "<home>",
+      "requiredKeysPresent": true
+    },
+    "sqlite": {
+      "at": 1796480779703,
+      "type": "sqlite",
+      "wrote": true,
+      "rows": 14032,
+      "lastRow": {
+        "id": 14032,
+        "kind": "sqlite_probe",
+        "payload": "{\"cwd\":\"<home>\",\"note\":\"M0 spike write/read probe\"}",
+        "created_at": "2026-12-05T14:26:19.701Z"
+      },
+      "dbFile": "<home>/Library/Application Support/trade-keel-spike/spike.db",
+      "directory": "<home>/Library/Application Support/trade-keel-spike",
+      "envLeaked": false
+    },
+    "ws": {
+      "at": 1796480784731,
+      "type": "ws",
+      "connected": true,
+      "viaProxy": true,
+      "proxy": "socks5://proxy_user:<redacted>@127.0.0.1:64829",
+      "messages": 20,
+      "message": "{\"seq\":20,\"source\":\"spike-ws-server\",\"at\":1796480784730}"
+    },
+    "lifecycle": {
+      "at": 1796480779711,
+      "type": "ws-lifecycle",
+      "event": "ws-connected",
+      "proxy": "socks5://proxy_user:<redacted>@127.0.0.1:64829",
+      "messages": 0
+    },
+    "wsError": null
+  }
+}

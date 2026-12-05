@@ -1,0 +1,7 @@
+# 凭证脱敏实测（2026-12-05T14:53:34.220Z）
+# canary 每次运行随机生成，只经环境变量传给 harness 与 probe，命令回显不含值
+canary_length=31
+canary_hits=0
+canary_hit_files=none
+auth_marker_hits=0
+note: raw/ 下 probe 日志为按格证据，不写 canary；矩阵只把占位值写进 evidence

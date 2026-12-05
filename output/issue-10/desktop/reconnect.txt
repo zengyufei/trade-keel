@@ -1,0 +1,10 @@
+# 重连矩阵（桌面 6 格）
+# 桌面链路：prototypes/desktop-spike 的 Node 代理栈（http/https/socks5 + TLS 解耦）
+
+cell	status	class	direct	detail
+reconnect/desktop-okx/http	pass	none	0	probe result=expected mode=recover proxy=http://127.0.0.1:52104 target=ws://127.0.0.1:52100/reconnect_desktop-okx_http/ws attempts=2 class=none detail=message="established_ms=12 cut_at_ms=650 recovery_ms=1912 final=recovered" (exit=0)
+reconnect/desktop-okx/https	pass	none	0	probe result=expected mode=recover proxy=https://127.0.0.1:52150 target=ws://127.0.0.1:52145/reconnect_desktop-okx_https/ws attempts=2 class=none detail=message="established_ms=21 cut_at_ms=644 recovery_ms=1916 final=recovered" (exit=0)
+reconnect/desktop-okx/socks5	pass	none	0	probe result=expected mode=recover proxy=socks5://127.0.0.1:52185 target=ws://127.0.0.1:52179/reconnect_desktop-okx_socks5/ws attempts=2 class=none detail=message="established_ms=9 cut_at_ms=629 recovery_ms=1918 final=recovered" (exit=0)
+reconnect/desktop-kline_service/http	pass	none	0	probe result=expected mode=recover proxy=http://127.0.0.1:52218 target=ws://127.0.0.2:52216/reconnect_desktop-kline_service_http/ws attempts=2 class=none detail=message="established_ms=12 cut_at_ms=654 recovery_ms=1912 final=recovered" (exit=0)
+reconnect/desktop-kline_service/https	pass	none	0	probe result=expected mode=recover proxy=https://127.0.0.1:52238 target=ws://127.0.0.2:52235/reconnect_desktop-kline_service_https/ws attempts=2 class=none detail=message="established_ms=18 cut_at_ms=639 recovery_ms=1923 final=recovered" (exit=0)
+reconnect/desktop-kline_service/socks5	pass	none	0	probe result=expected mode=recover proxy=socks5://127.0.0.1:52256 target=ws://127.0.0.2:52252/reconnect_desktop-kline_service_socks5/ws attempts=2 class=none detail=message="established_ms=9 cut_at_ms=629 recovery_ms=1918 final=recovered" (exit=0)
