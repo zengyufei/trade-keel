@@ -1,0 +1,22 @@
+# 成功矩阵：3 链路 × 3 代理入口 × REST/WS = 18 格
+# 桌面两链路在 #8 合并前为 pending，未填任何假数据
+
+cell	status	detail
+success/go-okx/http/rest	pass	probe result=expected mode=rest proxy=http://127.0.0.1:57818 target=http://127.0.0.1:57814/success_go-okx_http_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/http/ws	pass	probe result=expected mode=ws proxy=http://127.0.0.1:57830 target=ws://127.0.0.1:57826/success_go-okx_http_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/https/rest	pass	probe result=expected mode=rest proxy=https://127.0.0.1:57842 target=https://127.0.0.1:57838/success_go-okx_https_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/https/ws	pass	probe result=expected mode=ws proxy=https://127.0.0.1:57853 target=wss://127.0.0.1:57849/success_go-okx_https_ws/ws attempts=1 class=none (exit=0)
+success/go-okx/socks5/rest	pass	probe result=expected mode=rest proxy=socks5://127.0.0.1:57865 target=http://127.0.0.1:57859/success_go-okx_socks5_rest/rest/ok attempts=1 class=none (exit=0)
+success/go-okx/socks5/ws	pass	probe result=expected mode=ws proxy=socks5://127.0.0.1:57876 target=ws://127.0.0.1:57870/success_go-okx_socks5_ws/ws attempts=1 class=none (exit=0)
+success/desktop-okx/http/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-okx/http/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-okx/https/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-okx/https/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-okx/socks5/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-okx/socks5/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/http/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/http/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/https/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/https/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/socks5/rest	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+success/desktop-kline_service/socks5/ws	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入

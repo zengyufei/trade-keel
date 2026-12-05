@@ -1,0 +1,2 @@
+matrix: all implemented cells as expected; desktop cells pending
+canary_hits=0

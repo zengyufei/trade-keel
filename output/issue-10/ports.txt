@@ -1,0 +1,20 @@
+# 每格实际端口（全部由内核分配，env 传 0）
+
+success_go-okx_http_rest proxy_http=57818 epA_http=57814 epA_https=57815 epB_http=57816 epB_https=57817
+success_go-okx_http_ws proxy_http=57830 epA_http=57826 epA_https=57827 epB_http=57828 epB_https=57829
+success_go-okx_https_rest proxy_https=57842 epA_http=57837 epA_https=57838 epB_http=57839 epB_https=57840
+success_go-okx_https_ws proxy_https=57853 epA_http=57848 epA_https=57849 epB_http=57850 epB_https=57851
+success_go-okx_socks5_rest proxy_socks5=57865 epA_http=57859 epA_https=57860 epB_http=57861 epB_https=57862
+success_go-okx_socks5_ws proxy_socks5=57876 epA_http=57870 epA_https=57871 epB_http=57872 epB_https=57873
+fail_go-okx_http_unreachable proxy_http=57885 epA_http=57881 epA_https=57882 epB_http=57883 epB_https=57884
+fail_go-okx_http_auth proxy_http=57895 epA_http=57891 epA_https=57892 epB_http=57893 epB_https=57894
+fail_go-okx_http_cut proxy_http=57905 epA_http=57901 epA_https=57902 epB_http=57903 epB_https=57904
+fail_go-okx_https_unreachable proxy_https=57917 epA_http=57912 epA_https=57913 epB_http=57914 epB_https=57915
+fail_go-okx_https_auth proxy_https=57927 epA_http=57922 epA_https=57923 epB_http=57924 epB_https=57925
+fail_go-okx_https_cut proxy_https=57937 epA_http=57932 epA_https=57933 epB_http=57934 epB_https=57935
+fail_go-okx_socks5_unreachable proxy_socks5=57949 epA_http=57943 epA_https=57944 epB_http=57945 epB_https=57946
+fail_go-okx_socks5_auth proxy_socks5=57959 epA_http=57953 epA_https=57954 epB_http=57955 epB_https=57956
+fail_go-okx_socks5_cut proxy_socks5=57969 epA_http=57963 epA_https=57964 epB_http=57965 epB_https=57966
+reconnect_go-okx_http proxy_http=57978 epA_http=57974 epA_https=57975 epB_http=57976 epB_https=57977
+reconnect_go-okx_https proxy_https=57994 epA_http=57989 epA_https=57990 epB_http=57991 epB_https=57992
+reconnect_go-okx_socks5 proxy_socks5=58010 epA_http=58004 epA_https=58005 epB_http=58006 epB_https=58007

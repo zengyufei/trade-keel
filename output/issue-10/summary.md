@@ -1,0 +1,46 @@
+# Issue #10 WP1/WP2 摘要（代理测试面 + Go 探测）
+
+- 分支：`feat/be-10-proxy-matrix`，基线 `origin/main = d198338`
+- 代码：`prototypes/proxy-harness/`、`prototypes/proxy-probe/`（各自独立 go.mod）
+- 证据：本目录；原始材料在 `raw/`（不入库）
+
+## 平台结论
+
+| 平台 | 状态 | 说明 |
+| :--- | :--- | :--- |
+| macOS arm64（本验证机） | 已验证 | 6 成功格、9 失败格、3 重连格实跑通过；direct=0 |
+| Linux x86_64 | **未验证** | 本票没有真实 Linux 机器；容器或回环不能冒充 Linux 目标机结论 |
+
+## 矩阵结果
+
+| 矩阵 | 格数 | 实跑通过 | pending（桌面，等 #8） |
+| :--- | :--- | :--- | :--- |
+| 成功（3 链路 × 3 代理 × REST/WS） | 18 | 6（go-okx 全部） | 12 |
+| 失败（3 链路 × 3 代理 × 3 故障档） | 27 | 9（go-okx 全部） | 18 |
+| 重连（3 链路 × 3 代理） | 9 | 3（go-okx 全部） | 6 |
+
+零直连：`no-direct.txt` 中每格 `direct=0`，`total_direct_requests=0`。
+canary：`redaction.txt` 中 `canary_hits=0`，凭证不出现在 probe 输出。
+
+## 复跑
+
+```sh
+# macOS 首次需要（Linux 不需要）
+sudo ifconfig lo0 alias 127.0.0.2 up
+sudo ifconfig lo0 alias 127.0.0.3 up
+
+./prototypes/proxy-harness/run-matrix.sh
+```
+
+脚本自行构建 `harness`、`matrix`、`probe` 到 `prototypes/proxy-harness/.bin/`，
+逐格在 `output/issue-10/raw/<cell>/` 下生成 CA、证书、代理 JSONL 日志与 probe 输出。
+临时目录默认在系统 `$TMPDIR`；测试 CA 私钥只落 raw 或系统临时目录，不入库。
+
+## REQ-G-06
+
+1. **运行命令**：`./run.sh` 起测试面；`./run-matrix.sh` 跑矩阵；`probe rest|ws ...` 单次探测。
+2. **配置迁移**：不适用。测试面全部端口/地址来自环境变量，无持久化配置、无数据库。
+3. **演示步骤**：起测试面 → 拿到 JSON 就绪行里的端口与 CA → 用 probe 经 http/https/socks5 访问端点 A 的 REST/WS → 观察端点 `/_admin/requests` 的 `direct=0`。
+4. **测试摘要位置**：`output/issue-10/`（矩阵、端口、零直连、canary、边界、本文件）。
+5. **已知问题**：桌面两链路是 pending，等 #8；macOS 需要两个回环别名；Linux 未验证；`cut` 档在 REST 上表现为响应截断（错误类可能是 `disconnect` 或 `error`，矩阵只要求非零退出）。
+6. **本版不做**：不接桌面样机、不连 OKX/PostgreSQL、不读真实凭证、不加 `--insecure`、不做产品集成。

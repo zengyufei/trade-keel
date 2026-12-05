@@ -1,0 +1,13 @@
+# 凭证脱敏实测（2026-12-05T00:44:49Z）
+# 用环境变量传入凭证（命令行不留值）
+$ PROBE_PROXY_USER=proxy_user PROBE_PROXY_PASS=<canary> probe rest --proxy http://127.0.0.1:1 --target http://127.0.0.1:1/x
+probe result=unexpected mode=rest proxy=http://127.0.0.1:1 target=http://127.0.0.1:1/x attempts=1 class=unreachable detail=Get "http://127.0.0.1:1/x": dial tcp 127.0.0.1:1: connect: connection refused
+rc=1
+
+# 断言：stdout/stderr 中不含 canary、不含 userinfo
+ok: canary not present in probe output
+
+# canary 扫描（2026-12-05T00:44:54Z）
+# 扫描对象：output/issue-10/**（含 raw/ 下的代理日志、probe 输出、矩阵脚本回显）
+$ CANARY=<canary> ./prototypes/proxy-harness/scan-canary.sh output/issue-10
+canary_hits=0

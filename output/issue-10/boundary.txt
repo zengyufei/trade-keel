@@ -1,0 +1,17 @@
+# 可写边界核对
+
+允许写入（本 PR 实际改动）：
+- prototypes/proxy-harness/**
+- prototypes/proxy-probe/**
+- output/issue-10/**
+
+明确未改（PR diff 中不出现）：
+- prototypes/kline-bootstrap/**（#7 已冻结）
+- prototypes/desktop-spike/**（等 #8 / Q1）
+- 产品目录、CI、scripts/ci-local.sh
+- AGENTS.md / GLOSSARY.md / docs/**（归 ArchBot，#99 正在改）
+- 根 go.work / 根 go.mod（无新增）
+
+git diff --stat（见下）
+ prototypes/proxy-probe/go.sum                      |   2 +
+ 32 files changed, 2070 insertions(+)
