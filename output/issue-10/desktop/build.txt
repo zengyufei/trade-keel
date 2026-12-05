@@ -1,7 +1,7 @@
 # build environment (Issue #10 WP3 desktop)
-date_utc=2026-12-05T08:50:00Z        # matrix build time (kept for history)
+date_utc=2026-12-05T08:50:00Z
 matrix_build_utc=2026-12-05T08:50:00Z
-app_build_utc=2026-12-05T12:59:41Z   # dmg rebuild after host wiring (commit e78c47c)
+app_build_utc=2026-12-05T12:59:41Z
 git_status_porcelain_before_build=clean
 macos=27.0.1 arch=arm64
 cpu=Apple M3
