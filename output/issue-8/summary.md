@@ -1,8 +1,8 @@
 # Issue #8 — macOS 桌面样机与占位配置验证（M0）
 
-状态：S1–S6 已在安装版上实测；S7 睡眠唤醒仍未验证（owner 暂不安排窗口）。AC-5 需要的
-有界重连、suspend/resume 事件与日志已实现：断线重连有单测 + **进程内**代理断开实测；
-resume 立即重连只有单测覆盖，**没有**真实睡眠唤醒证据。
+状态：S1–S6 已在安装版上实测。S7 睡眠唤醒：owner 于 2026-12-05 取消该需求，未执行；AC-5 未满足，不得作为通过证据。
+（AC-5 所需的有界重连、suspend/resume 事件与日志已实现：断线重连有单测 + 进程内代理断开实测，
+resume 立即重连仅单测覆盖；这些都不作为睡眠唤醒的通过证据。）
 平台：macOS 27.0.1 / Apple M3 / arm64。所有证据文件均脱敏（家目录 `<home>`、无用户名/hostname/真实 IP）。
 
 ## 1. 运行与验证命令
@@ -85,7 +85,7 @@ chmod 600 "$CFG/.env" "$CFG/.expected-marker"
 - AC-2 SQLite 写入/读回/重启保留：`sqlite.txt`。
 - AC-3 测试 WebSocket 收数并可观察：`ws.txt`、窗口状态。
 - AC-4 关窗宿主继续、显式退出终止：`proc.txt`、`window-closed.json`。
-- AC-5 睡眠唤醒后经代理重连：**真实睡眠未验证**；重连能力已完成（`src/host/reconnect.ts`、`sleep-wake-live.log` 示例、`npm test` 3 例、进程内代理断开实测），`resume` 路径仅单测，`sleep-wake.log` 仍为占位。
+- AC-5 睡眠唤醒后经代理重连：owner 于 2026-12-05 取消该需求，未执行；AC-5 未满足，不得作为通过证据。（重连能力已完成：`src/host/reconnect.ts`、`sleep-wake-live.log` 示例、`npm test` 3 例、进程内代理断开实测；`resume` 路径仅单测，`sleep-wake.log` 仍为占位。）
 - AC-6 固定配置目录与 0600：`config-dir.txt`、`env.txt`；`/private/tmp` 启动仍加载同一路径与 marker。
 - AC-7 占位 `.env` 不入库/包/库、渲染不暴露 marker：`package-contents.txt`（`env_file_in_asar=0`、`marker_found_in_asar=no`）、`sqlite.txt`（`marker_bytes_in_sqlite=no`）、`env.txt`。
 - AC-8 REQ-G-01 独立进程：`proc.txt` 显示独立 host 子进程；未嵌入 Go、未共享 Go 运行时。

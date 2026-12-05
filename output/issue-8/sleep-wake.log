@@ -1,4 +1,4 @@
-# S7 sleep/wake: NOT RUN (owner paused the sleep window; reconnect capability is implemented and unit-tested)
+# S7 sleep/wake: CANCELLED by owner 2026-12-05 (NOT RUN, no evidence)
 # Live host events go to <config>/sleep-wake-live.log; structure example in sleep-wake-live-example.log.
 # Expected timeline format:
 # <UTC time> ready; ws=connected via proxy
