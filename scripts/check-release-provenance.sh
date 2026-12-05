@@ -14,8 +14,10 @@ tag="$1"
 shift
 tag_commit="$(git rev-parse "$tag^{commit}")"
 status=0
+count=0
 
 for bin in "$@"; do
+	count=$((count + 1))
 	info="$(go version -m "$bin")"
 	revision="$(sed -n 's/^[[:space:]]*build[[:space:]]*vcs\.revision=//p' <<<"$info" | head -1)"
 	modified="$(sed -n 's/^[[:space:]]*build[[:space:]]*vcs\.modified=//p' <<<"$info" | head -1)"
@@ -31,6 +33,6 @@ for bin in "$@"; do
 done
 
 if [[ $status -eq 0 ]]; then
-	echo "PASS: tag and artifact revisions match; both artifacts are clean-source builds"
+	echo "PASS: tag and $count artifact(s) match; all are clean-source builds"
 fi
 exit "$status"
