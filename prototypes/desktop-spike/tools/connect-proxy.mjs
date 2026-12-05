@@ -8,8 +8,23 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 
 /** Minimal HTTP CONNECT proxy used only by the spike tests. */
 const server = net.createServer(client => {
-  client.once('data', chunk => {
-    const head = chunk.toString('latin1');
+  const maxHeadBytes = 16 * 1024;
+  let pending = Buffer.alloc(0);
+
+  const onData = chunk => {
+    pending = Buffer.concat([pending, chunk]);
+    const end = pending.indexOf('\r\n\r\n');
+    if (end === -1) {
+      if (pending.length > maxHeadBytes) {
+        client.removeListener('data', onData);
+        client.end('HTTP/1.1 431 Request Header Fields Too Large\r\n\r\n');
+      }
+      return;
+    }
+    client.removeListener('data', onData);
+    client.pause();
+    const head = pending.subarray(0, end + 4).toString('latin1');
+    const rest = pending.subarray(end + 4);
     const match = head.match(/^CONNECT\s+([^\s:]+):(\d+)\s+HTTP\/1\.1/i);
     if (!match) {
       client.end('HTTP/1.1 405 Method Not Allowed\r\n\r\n');
@@ -17,14 +32,15 @@ const server = net.createServer(client => {
     }
     const upstream = net.connect({ host: match[1], port: Number(match[2]) }, () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      const rest = head.slice(head.indexOf('\r\n\r\n') + 4);
-      if (rest) upstream.write(rest, 'latin1');
+      if (rest.length > 0) upstream.write(rest);
+      client.resume();
       client.pipe(upstream);
       upstream.pipe(client);
     });
     upstream.on('error', () => client.destroy());
     client.on('error', () => upstream.destroy());
-  });
+  };
+  client.on('data', onData);
 });
 
 server.listen(port, '127.0.0.1', () => {

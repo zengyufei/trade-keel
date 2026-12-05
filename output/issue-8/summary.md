@@ -8,7 +8,7 @@
 ```zsh
 cd prototypes/desktop-spike
 npm install                 # ELECTRON_MIRROR 可选
-npm test                    # 6 passed
+npm test                    # 8 passed
 npm run build:dmg           # 产出 dist-app/TradeKeelSpike-0.1.0-arm64.dmg
 
 # 测试端点（端口由 env 传入，0 为内核分配）
@@ -49,14 +49,17 @@ chmod 600 "$CFG/.env" "$CFG/.expected-marker"
 
 ## 4. 测试摘要
 
-- `npm test`：6 passed / 0 failed（dotenv、marker、端口、脱敏、固定目录，以及真实 WS server + 自写 CONNECT 代理的集成测试）。
-- 安装版实测：启动到渲染 ready 0.466 s（进程出现 0.067 s）；关窗后宿主存活；显式退出后 0 残留。
+- `npm test`：8 passed / 0 failed（dotenv、marker、端口、脱敏、固定目录；101 与首帧同包只投递 1 条；CONNECT 头分片解析；真实 WS server + 自写 CONNECT 代理的集成测试）。
+- 安装版实测计时口径：`open -a` 调用瞬间为 t0，`windowReadyAt - t0` 记为启动到渲染 ready，
+  其中 Electron bootstrap（t0→main.js）204–322 ms、窗口启动（main.js→ready-to-show）285–395 ms；
+  热启动合计 0.495–0.717 s（median 0.545 s），安装后首次启动 3.460 s（LaunchServices 校验）。
+  关窗后宿主存活；显式退出后 0 残留。
 - SQLite：建表/写入/读回成功；额外重启一次后 `sqlite_probe` 行数 1 → 2；marker 原始字节不在 DB 中。
-- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，累计 335 条消息落库。
+- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，当前 DB 累计 466 条 `ws_message` 落库。
 - 空闲 RSS（ready 后 60 s 起、10 s 间隔）：
   - 全进程：414,400 / 418,272 / 423,952 kB（min/median/max）
   - host：61,760 / 63,216 / 66,048 kB
-- 安装包：120,744,319 bytes，SHA-256 `0a5ecc691f85f0abbb5d75f238ab239fce6e79b41604044ce50b4540487712c7`，ad-hoc 签名、无 quarantine。
+- 安装包：120,744,620 bytes，SHA-256 `e6e45be0381cf77f05eb9d1178d29793151bc85a641e8bdb3d0ab16ef133b8d0`，ad-hoc 签名、无 quarantine。
 
 ## 5. 已知问题
 

@@ -22,8 +22,8 @@ function emit(event: Record<string, unknown>): void {
 function fail(stage: string, error: unknown): never {
   emit({ type: 'error', stage, message: redact(error instanceof Error ? error.message : String(error)) });
   process.exitCode = 1;
-  setTimeout(() => process.exit(1), 50).unref();
-  throw error instanceof Error ? error : new Error(String(error));
+  // Never re-throw from an uncaughtException/unhandledRejection handler: that re-enters it.
+  process.exit(1);
 }
 
 const directory = configDir();
@@ -100,26 +100,39 @@ const wsPort = parsePort(env.SPIKE_WS_PORT);
 const proxyUrl = env.SPIKE_WS_PROXY;
 if (wsPort !== null && proxyUrl) {
   let received = 0;
-  connectWsThroughProxy({ proxyUrl, host: '127.0.0.1', port: wsPort, path: '/' }, message => {
-    received += 1;
-    try {
-      insert.run(
-        'ws_message',
-        JSON.stringify({ seq: received, body: message.data.slice(0, 500) }),
-        new Date().toISOString(),
-      );
-    } catch (error) {
-      emit({ type: 'error', stage: 'sqlite-ws', message: redact(String(error)) });
-    }
-    emit({
-      type: 'ws',
-      connected: true,
-      viaProxy: true,
-      proxy: redact(proxyUrl),
-      messages: received,
-      message: message.data.slice(0, 200),
-    });
-  })
+  connectWsThroughProxy(
+    { proxyUrl, host: '127.0.0.1', port: wsPort, path: '/' },
+    message => {
+      received += 1;
+      try {
+        insert.run(
+          'ws_message',
+          JSON.stringify({ seq: received, body: message.data.slice(0, 500) }),
+          new Date().toISOString(),
+        );
+      } catch (error) {
+        emit({ type: 'error', stage: 'sqlite-ws', message: redact(String(error)) });
+      }
+      emit({
+        type: 'ws',
+        connected: true,
+        viaProxy: true,
+        proxy: redact(proxyUrl),
+        messages: received,
+        message: message.data.slice(0, 200),
+      });
+    },
+    error => {
+      emit({
+        type: 'ws-error',
+        connected: false,
+        viaProxy: true,
+        proxy: redact(proxyUrl),
+        messages: received,
+        error: redact(error.message),
+      });
+    },
+  )
     .then(client => {
       ws = client;
       emit({ type: 'ws', connected: true, viaProxy: true, proxy: redact(proxyUrl), messages: 0 });

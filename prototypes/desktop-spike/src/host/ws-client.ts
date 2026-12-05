@@ -49,14 +49,6 @@ class SocketReader {
     this.buffer = this.buffer.subarray(index + marker.length);
     return out;
   }
-
-  get buffered(): Buffer {
-    return this.buffer;
-  }
-
-  consume(count: number): void {
-    this.buffer = this.buffer.subarray(count);
-  }
 }
 
 export interface ProxyTarget {
@@ -74,8 +66,17 @@ function connect(host: string, port: number): Promise<net.Socket> {
   });
 }
 
-/** Establish a TCP tunnel through an HTTP CONNECT proxy (no third-party proxy code). */
-async function openTunnel(proxyUrl: string, host: string, port: number): Promise<net.Socket> {
+/**
+ * Establish a TCP tunnel through an HTTP CONNECT proxy (no third-party proxy code).
+ * Returns the single reader that owns the socket: any bytes that arrive together with
+ * the CONNECT response stay in that reader's buffer, so the caller must keep using it
+ * instead of attaching another 'data' consumer.
+ */
+async function openTunnel(
+  proxyUrl: string,
+  host: string,
+  port: number,
+): Promise<{ socket: net.Socket; reader: SocketReader }> {
   const proxy = new URL(proxyUrl);
   if (proxy.protocol !== 'http:') throw new Error('spike proxy must be http://');
   const socket = await connect(proxy.hostname, Number(proxy.port || 80));
@@ -84,8 +85,7 @@ async function openTunnel(proxyUrl: string, host: string, port: number): Promise
   const head = (await reader.takeUntil('\r\n\r\n')).toString('latin1');
   const status = Number(head.split(' ')[1]);
   if (status !== 200) throw new Error(`proxy CONNECT rejected: ${head.split('\r\n')[0]}`);
-  if (reader.buffered.length > 0) socket.unshift(reader.buffered);
-  return socket;
+  return { socket, reader };
 }
 
 export interface WsMessage {
@@ -96,9 +96,9 @@ export interface WsMessage {
 export async function connectWsThroughProxy(
   target: ProxyTarget,
   onMessage: (message: WsMessage) => void,
+  onError?: (error: Error) => void,
 ): Promise<{ close: () => void }> {
-  const socket = await openTunnel(target.proxyUrl, target.host, target.port);
-  const reader = new SocketReader(socket);
+  const { socket, reader } = await openTunnel(target.proxyUrl, target.host, target.port);
   const key = crypto.randomBytes(16).toString('base64');
   socket.write(
     [
@@ -121,9 +121,10 @@ export async function connectWsThroughProxy(
   if (!head.toLowerCase().includes(`sec-websocket-accept: ${accept.toLowerCase()}`)) {
     throw new Error('websocket accept header mismatch');
   }
-  if (reader.buffered.length > 0) socket.unshift(reader.buffered);
 
   let closed = false;
+  let fragmentOpcode = 0;
+  let fragments: Buffer[] = [];
   const maskFrame = (opcode: number, payload: Buffer): Buffer => {
     const mask = crypto.randomBytes(4);
     const header = payload.length < 126
@@ -137,6 +138,7 @@ export async function connectWsThroughProxy(
     try {
       while (!closed) {
         const first = await reader.take(2);
+        const fin = (first[0] & 0x80) !== 0;
         let length = first[1] & 0x7f;
         if (length === 126) {
           const extra = await reader.take(2);
@@ -153,12 +155,31 @@ export async function connectWsThroughProxy(
         const data = mask
           ? Buffer.from(payload.map((byte, index) => byte ^ mask![index % 4]))
           : payload;
-        if (opcode === 0x1) onMessage({ data: data.toString('utf8') });
+        if (opcode === 0x1 || opcode === 0x2) {
+          if (!fin) {
+            fragmentOpcode = opcode;
+            fragments = [data];
+          } else if (opcode === 0x1) {
+            onMessage({ data: data.toString('utf8') });
+          }
+        } else if (opcode === 0x0 && fragmentOpcode !== 0) {
+          fragments.push(data);
+          if (fin) {
+            const whole = Buffer.concat(fragments);
+            if (fragmentOpcode === 0x1) onMessage({ data: whole.toString('utf8') });
+            fragmentOpcode = 0;
+            fragments = [];
+          }
+        }
         if (opcode === 0x9) socket.write(maskFrame(0x0a, data));
-        if (opcode === 0x8) break;
+        if (opcode === 0x8) {
+          socket.destroy();
+          break;
+        }
       }
-    } catch {
-      // Peer closed; the host treats missing messages as an observable failure.
+    } catch (error) {
+      // Report so reconnect failures (AC-5) are distinguishable; a local close() is expected.
+      if (!closed) onError?.(error instanceof Error ? error : new Error(String(error)));
     }
   };
   void pump();

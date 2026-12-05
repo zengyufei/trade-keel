@@ -7,7 +7,8 @@
 
 - `src/main.ts`：Electron 单窗口；以 `ELECTRON_RUN_AS_NODE=1` 启动独立 host 子进程。
 - `src/host/host.ts`：固定配置目录读取 `.env`、SQLite 建表/写入/读回、经代理连测试 WS。
-- `src/host/ws-client.ts`：自写最小 WebSocket 客户端（RFC6455 text + ping/pong）。
+- `src/host/ws-client.ts`：自写最小 WebSocket 客户端（RFC6455 文本帧含 continuation 分片、
+  ping/pong；二进制帧忽略；只支持 HTTP CONNECT 代理；close/error 经 `onError` 上报）。
 - `tools/ws-server.mjs`：测试 WS 服务器，端口取 `SPIKE_WS_PORT`（支持 `0`）。
 - `tools/connect-proxy.mjs`：自写最小 HTTP CONNECT 代理，端口取 `SPIKE_PROXY_PORT`（支持 `0`）。
 - `test/`：`node:test` 单测 + 真实 server/proxy 的 WS 集成测试。

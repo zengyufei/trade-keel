@@ -1,11 +1,11 @@
-# after main window closed (auto window.close at 12s; app still running)
-captured_at=2026-12-05T01:50:58Z
-22866 155136 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike --spike-auto-close-ms=12000 --spike-auto-quit-ms=26000
-22893  76224 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --type=gpu-process --gpu-recent-crash-count=0 --user-data-dir=<home>/Li
-22894  48192 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --type=utility --utility-sub-type=network.mojom.NetworkService --lang=z
-22896  64304 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike /Applications/TradeKeelSpike.app/Contents/Resources/app.asar/dist/host/host.js
-host_pid_from_report=22896
+# after main window closed (auto window.close at 6s; app still running)
+captured_at=2026-12-05T05:30:16Z
+91838 154368 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike --spike-auto-close-ms=6000 --spike-auto-quit-ms=20000
+91840  79360 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --ty
+91841  47264 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --ty
+91842  64256 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike /Applications/TradeKeelSpike.app/Contents/Resources/app.a
+host_pid_from_report=91842
 
-# after explicit quit (auto app.quit at 26s)
-captured_at=2026-12-05T01:51:12Z
+# after explicit quit (auto app.quit at 20s)
+captured_at=2026-12-05T05:30:30Z
 remaining_app_processes=0
