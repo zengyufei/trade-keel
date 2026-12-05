@@ -1,30 +1,31 @@
 # database: <home>/Library/Application Support/trade-keel-spike/spike.db
-# snapshot 2026-12-05T05:37Z (post-fix dmg, SHA-256 e6e45be0…b8d0), after 3 launches in this round
+# snapshot 2026-12-05T07:03Z (S7 reconnect dmg, SHA-256 109545aa…265b2)
 schema:
 CREATE TABLE spike_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL)
 CREATE TABLE sqlite_sequence(name,seq)
-counts: [{"kind": "sqlite_probe", "n": 11}, {"kind": "ws_message", "n": 840}]
+counts: [{"kind": "sqlite_probe", "n": 21}, {"kind": "ws_message", "n": 1627}]
 latest_rows:
 [
   {
-    "id": 851,
+    "id": 1648,
     "kind": "ws_message",
-    "payload": "{\"seq\":331,\"body\":\"{\\\"seq\\\":331,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036914}\"}",
-    "created_at": "2026-12-05T05:37:16.915Z"
+    "payload": "{\"seq\":55,\"body\":\"{\\\"seq\\\":29,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796454154647}\"}",
+    "created_at": "2026-12-05T07:02:34.647Z"
   },
   {
-    "id": 850,
+    "id": 1647,
     "kind": "ws_message",
-    "payload": "{\"seq\":330,\"body\":\"{\\\"seq\\\":330,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036662}\"}",
-    "created_at": "2026-12-05T05:37:16.663Z"
+    "payload": "{\"seq\":54,\"body\":\"{\\\"seq\\\":28,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796454154396}\"}",
+    "created_at": "2026-12-05T07:02:34.396Z"
   },
   {
-    "id": 849,
+    "id": 1646,
     "kind": "ws_message",
-    "payload": "{\"seq\":329,\"body\":\"{\\\"seq\\\":329,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796449036413}\"}",
-    "created_at": "2026-12-05T05:37:16.413Z"
+    "payload": "{\"seq\":53,\"body\":\"{\\\"seq\\\":27,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796454154144}\"}",
+    "created_at": "2026-12-05T07:02:34.145Z"
   }
 ]
 marker_bytes_in_sqlite=no
-persistence: 本轮连续 3 次启动 sqlite_probe 行数 8 -> 9 -> 10 -> 11（每次启动写入 1 行 probe 并读回）；DB 固定在 <home>/Library/Application Support/trade-keel-spike/spike.db
+persistence: 本轮安装后连续启动 15 -> 21 行 sqlite_probe（每次启动写入 1 行并读回）；DB 固定在 <home>/Library/Application Support/trade-keel-spike/spike.db
+reconnect: 断开代理期间 received 保持 26 不变；代理恢复后继续累加并落库（ws_message 1,627，含重连后的消息）
 env_integrity: marker_bytes_in_sqlite=no（原始 DB 字节中搜索完整 marker 串，长度 32）

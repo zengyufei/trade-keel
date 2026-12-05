@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { configDir, markerMatches, parseDotEnv, parsePort, redact } from './logic';
+import { ReconnectController } from './reconnect';
 import { connectWsThroughProxy } from './ws-client';
 
 const { DatabaseSync } = require('node:sqlite') as {
@@ -95,14 +96,32 @@ emit({
   configDirectory: redact(directory),
 });
 
-let ws: { close: () => void } | null = null;
+const lifecycleLogPath = path.join(directory, 'sleep-wake-live.log');
+
+function logLifecycle(event: string, detail?: Record<string, unknown>): void {
+  const entry = { at: new Date().toISOString(), event, ...(detail ? { detail } : {}) };
+  try {
+    fs.appendFileSync(lifecycleLogPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    fs.chmodSync(lifecycleLogPath, 0o600);
+  } catch (error) {
+    emit({ type: 'error', stage: 'lifecycle-log', message: redact(String(error)) });
+  }
+  emit({ type: 'ws-lifecycle', event, ...(detail ?? {}) });
+}
+
+let ws: ReconnectController | null = null;
+let received = 0;
 const wsPort = parsePort(env.SPIKE_WS_PORT);
 const proxyUrl = env.SPIKE_WS_PROXY;
 if (wsPort !== null && proxyUrl) {
-  let received = 0;
-  connectWsThroughProxy(
-    { proxyUrl, host: '127.0.0.1', port: wsPort, path: '/' },
-    message => {
+  ws = new ReconnectController({
+    connect: handlers =>
+      connectWsThroughProxy(
+        { proxyUrl, host: '127.0.0.1', port: wsPort, path: '/' },
+        message => handlers.onMessage(message),
+        error => handlers.onError(error),
+      ),
+    onMessage: message => {
       received += 1;
       try {
         insert.run(
@@ -122,30 +141,11 @@ if (wsPort !== null && proxyUrl) {
         message: message.data.slice(0, 200),
       });
     },
-    error => {
-      emit({
-        type: 'ws-error',
-        connected: false,
-        viaProxy: true,
-        proxy: redact(proxyUrl),
-        messages: received,
-        error: redact(error.message),
-      });
+    log: (event, detail) => {
+      logLifecycle(event, { ...(detail ?? {}), proxy: redact(proxyUrl), messages: received });
     },
-  )
-    .then(client => {
-      ws = client;
-      emit({ type: 'ws', connected: true, viaProxy: true, proxy: redact(proxyUrl), messages: 0 });
-    })
-    .catch(error => {
-      emit({
-        type: 'ws',
-        connected: false,
-        viaProxy: true,
-        proxy: redact(proxyUrl),
-        error: redact(error instanceof Error ? error.message : String(error)),
-      });
-    });
+  });
+  ws.start();
 } else {
   emit({
     type: 'ws',
@@ -155,8 +155,28 @@ if (wsPort !== null && proxyUrl) {
   });
 }
 
+let stdinBuffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => {
+  stdinBuffer += chunk;
+  const lines = stdinBuffer.split('\n');
+  stdinBuffer = lines.pop() ?? '';
+  for (const line of lines) {
+    const command = line.trim();
+    if (command === 'suspend') {
+      logLifecycle('suspend', { proxy: proxyUrl ? redact(proxyUrl) : null, messages: received });
+    } else if (command === 'resume') {
+      logLifecycle('resume', { proxy: proxyUrl ? redact(proxyUrl) : null, messages: received });
+      ws?.reconnectNow();
+    }
+  }
+});
+process.stdin.on('end', () => {
+  // Electron keeps the pipe open for the host's lifetime; an early end only means no further control messages.
+});
+
 const shutdown = (): void => {
-  ws?.close();
+  ws?.stop();
   try {
     db.close();
   } catch {

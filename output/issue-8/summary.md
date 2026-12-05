@@ -1,6 +1,8 @@
 # Issue #8 — macOS 桌面样机与占位配置验证（M0）
 
-状态：S1–S6 已在安装版上实测；S7 未验证（等待 owner 的 5 分钟睡眠窗口）。
+状态：S1–S6 已在安装版上实测；S7 睡眠唤醒仍未验证（owner 暂不安排窗口）。AC-5 需要的
+有界重连、suspend/resume 事件与日志已实现：断线重连有单测 + **进程内**代理断开实测；
+resume 立即重连只有单测覆盖，**没有**真实睡眠唤醒证据。
 平台：macOS 27.0.1 / Apple M3 / arm64。所有证据文件均脱敏（家目录 `<home>`、无用户名/hostname/真实 IP）。
 
 ## 1. 运行与验证命令
@@ -8,7 +10,7 @@
 ```zsh
 cd prototypes/desktop-spike
 npm install                 # ELECTRON_MIRROR 可选
-npm test                    # 8 passed
+npm test                    # 11 passed
 npm run build:dmg           # 产出 dist-app/TradeKeelSpike-0.1.0-arm64.dmg
 
 # 测试端点（端口由 env 传入，0 为内核分配）
@@ -49,24 +51,27 @@ chmod 600 "$CFG/.env" "$CFG/.expected-marker"
 
 ## 4. 测试摘要
 
-- `npm test`：8 passed / 0 failed（dotenv、marker、端口、脱敏、固定目录；101 与首帧同包只投递 1 条；CONNECT 头分片解析；真实 WS server + 自写 CONNECT 代理的集成测试）。
+- `npm test`：11 passed / 0 failed（dotenv、marker、端口、脱敏、固定目录；101 与首帧同包只投递 1 条；CONNECT 头分片解析；真实 WS server + 自写 CONNECT 代理的集成测试；重连 3 例：失败后按退避重连并恢复消息、断开后 resume 立即重连且旧连接消息被丢弃、默认退避表增长到 10 s 后重复 10000 并继续重试）。
 - 安装版实测计时口径：`open -a` 调用瞬间为 t0，`windowReadyAt - t0` 记为启动到渲染 ready，
-  其中 Electron bootstrap（t0→main.js）204–322 ms、窗口启动（main.js→ready-to-show）285–395 ms；
-  热启动合计 0.495–0.717 s（median 0.545 s），安装后首次启动 3.460 s（LaunchServices 校验）。
+  其中 Electron bootstrap（t0→main.js）214–234 ms、窗口启动（main.js→ready-to-show）286–326 ms；
+  热启动合计 0.520–0.554 s。安装后首次启动本轮未单独计时（上一版 dmg 测得 3.460 s）。
   关窗后宿主存活；显式退出后 0 残留。
-- SQLite：建表/写入/读回成功；本轮连续 3 次启动 `sqlite_probe` 行数 8 → 9 → 10 → 11（每次启动写入并读回）；marker 原始字节不在 DB 中。
-- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，本轮快照（2026-12-05T05:37Z）累计 840 条 `ws_message` 落库。
-- 空闲 RSS（ready 后 60 s 起、10 s 间隔；修复后 dmg 重采）：
-  - 全进程：426,736 / 430,064 / 432,832 kB（min/median/max）
-  - host：61,968 / 62,864 / 64,320 kB
-- 安装包：120,744,620 bytes，SHA-256 `e6e45be0381cf77f05eb9d1178d29793151bc85a641e8bdb3d0ab16ef133b8d0`，ad-hoc 签名、无 quarantine。
+- SQLite：建表/写入/读回成功；本轮安装后连续启动 `sqlite_probe` 15 → 21（每次启动写入并读回）；marker 原始字节不在 DB 中。
+- WebSocket：经 `127.0.0.1` CONNECT 代理连接测试服务器，本轮快照（2026-12-05T07:03Z）累计 1,627 条 `ws_message` 落库。
+  另做了一次**进程内断线实测（不是睡眠唤醒）**：停止代理 3.5 s，宿主按 500/1000/2000/5000 ms 退避，
+  代理恢复后重连并继续累加；事件写入 `sleep-wake-live.log`（示例见 `sleep-wake-live-example.log`）。
+- 空闲 RSS（ready 后 60 s 起、10 s 间隔；S7 重连 dmg 重采）：
+  - 全进程：407,952 / 412,416 / 416,464 kB（min/median/max）
+  - host：60,272 / 60,976 / 64,080 kB
+- 安装包：120,756,451 bytes，SHA-256 `109545aa6e7f946520088c77c77537c91732efdf530094fff8f99dd9db2265b2`，ad-hoc 签名、无 quarantine。
 
 ## 5. 已知问题
 
 - dmg 不签名、不公证；跨机器分发会被 Gatekeeper 拦截，处置见 README。
 - 首次启动若 Electron 二进制未缓存，`npm install` 需下载约 100 MB（本机已缓存）。
 - 渲染进程通过主进程转发的布尔值与脱敏路径展示状态，未实现完整产品 UI。
-- S7 睡眠唤醒未验证，只有日志位与格式，不宣称已支持。
+- S7 真实睡眠窗口未验证（owner 暂不安排）；有界重连（500 ms→1 s→2 s→5 s→10 s）与 suspend/resume 事件已实现，
+  `resume` 立即重连路径只有单测覆盖。上文“进程内断线实测”只证明 socket 断开后的退避重连，不能当作睡眠唤醒证据。
 
 ## 6. 本版不做
 
@@ -80,7 +85,7 @@ chmod 600 "$CFG/.env" "$CFG/.expected-marker"
 - AC-2 SQLite 写入/读回/重启保留：`sqlite.txt`。
 - AC-3 测试 WebSocket 收数并可观察：`ws.txt`、窗口状态。
 - AC-4 关窗宿主继续、显式退出终止：`proc.txt`、`window-closed.json`。
-- AC-5 睡眠唤醒后经代理重连：**未验证**，`sleep-wake.log` 仅占位。
+- AC-5 睡眠唤醒后经代理重连：**真实睡眠未验证**；重连能力已完成（`src/host/reconnect.ts`、`sleep-wake-live.log` 示例、`npm test` 3 例、进程内代理断开实测），`resume` 路径仅单测，`sleep-wake.log` 仍为占位。
 - AC-6 固定配置目录与 0600：`config-dir.txt`、`env.txt`；`/private/tmp` 启动仍加载同一路径与 marker。
 - AC-7 占位 `.env` 不入库/包/库、渲染不暴露 marker：`package-contents.txt`（`env_file_in_asar=0`、`marker_found_in_asar=no`）、`sqlite.txt`（`marker_bytes_in_sqlite=no`）、`env.txt`。
 - AC-8 REQ-G-01 独立进程：`proc.txt` 显示独立 host 子进程；未嵌入 Go、未共享 Go 运行时。

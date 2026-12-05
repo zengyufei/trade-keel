@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, powerMonitor } from 'electron';
 import { ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -73,7 +73,7 @@ function startHost(): void {
   host = spawn(process.execPath, [hostPath], {
     cwd: os.homedir(),
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
   hostExited = false;
   let buffered = '';
@@ -195,6 +195,8 @@ if (!singleInstance) {
   app.whenReady().then(() => {
     buildMenu();
     startHost();
+    powerMonitor.on('suspend', () => host?.stdin?.write('suspend\n'));
+    powerMonitor.on('resume', () => host?.stdin?.write('resume\n'));
     createWindow();
     app.on('activate', () => {
       if (!window) createWindow();

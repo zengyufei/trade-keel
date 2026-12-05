@@ -1,4 +1,5 @@
-# S7 sleep/wake: NOT RUN (waiting for owner's 5-minute window)
+# S7 sleep/wake: NOT RUN (owner paused the sleep window; reconnect capability is implemented and unit-tested)
+# Live host events go to <config>/sleep-wake-live.log; structure example in sleep-wake-live-example.log.
 # Expected timeline format:
 # <UTC time> ready; ws=connected via proxy
 # <UTC time> sleep requested
