@@ -12,5 +12,9 @@
 | `redaction.txt` | 凭证脱敏实测 + canary 扫描结果（0 命中） |
 | `boundary.txt` | 可写边界与 `git diff --stat` 核对 |
 | `summary.md` | 平台结论、复跑方式、REQ-G-06 |
+| `desktop/` | WP3 桌面证据：36 格矩阵（`success/fail/reconnect-matrix.txt`）、安装版 3 条 app smoke（`app-smoke.txt`）、两套 build 事实（`build.txt`） |
 
 `raw/` 下是每格的原始材料（测试 CA 私钥、代理连接日志、probe 原始输出、每格端口与 TOML/日志），不入库（`raw/.gitignore` 只有 `*`）。
+
+桌面两链路不在本目录的 Go 矩阵里跑：WP3 用 `prototypes/desktop-spike/tools/desktop-matrix.mjs`
+在 `desktop/` 下单独取证（Node 出站栈 36 格 + 安装版 app 3 条 smoke），不要与本目录的 Go 行混算。

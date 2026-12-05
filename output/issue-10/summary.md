@@ -5,24 +5,35 @@
 - 证据：本目录；原始材料在 `raw/`（不入库）
 - 证据生成：2026-12-05T02:03Z 在干净 worktree 的 `0a3082a` 上执行 `./prototypes/proxy-harness/run-matrix.sh`，rc=0；`6d7e022` 未重跑矩阵，只改证据文本
 
+## WP3 桌面补充（2026-12-05，见 `desktop/`）
+
+- 桌面 36 格（2 链路 × 3 代理入口 × 成功/失败/重连）= 12 + 18 + 6，全部 PASS，
+  每格 `direct=0`、`canary_hits=0`；由 `prototypes/desktop-spike/tools/desktop-matrix.mjs`
+  驱动桌面 Node 出站栈（`src/proxy/**`）执行，不是 Linux 目标机证据。
+- 安装版 app 另做 http/https/socks5 各 1 条 smoke，三条全绿；host 已接到同一
+  `src/proxy` 栈。两套构建事实分开记在 `desktop/build.txt`
+  （matrix build `407c699` / dmg `666f99fd…`；app build `e78c47c` / dmg `84bad02d…`）。
+- 桌面两链路不再计入本文件的 “pending”；本文件 Go 行数与结论不变。
+
 ## 平台结论
 
 | 平台 | 状态 | 说明 |
 | :--- | :--- | :--- |
-| macOS arm64（本验证机） | 已验证 | 11 成功格、12 失败格、3 重连格实跑通过；每格 direct=0 |
+| macOS arm64 / Go 探测（本验证机） | 已验证 | 11 成功格、12 失败格、3 重连格实跑通过；每格 direct=0 |
+| macOS arm64 / 桌面（安装版 + Node 栈） | 已验证 | 36 格 12/18/6 + app 3 条 smoke 全绿；见 `desktop/` |
 | Linux x86_64 | **未验证** | 本票没有真实 Linux 机器；容器或回环不能冒充 Linux 目标机结论 |
 
 环境事实（OS/CPU/Go/基线）见 `env.txt` 末节。
 
 ## 矩阵结果
 
-| 矩阵 | 格数 | 实跑通过 | pending（桌面，等 #8） |
+| 矩阵 | 格数 | 实跑通过 | 桌面（WP3，见 `desktop/`） |
 | :--- | :--- | :--- | :--- |
-| 成功：3 链路 × 3 代理 × REST/WS | 18 | 6（go-okx 全部） | 12 |
+| 成功：3 链路 × 3 代理 × REST/WS | 18 | 6（go-okx 全部） | 12（desktop 矩阵） |
 | 成功追加：TLS 解耦 4 格 + absolute-URI 1 格 | 5 | 5（go-okx） | 0 |
-| 失败：3 链路 × 3 代理 × 3 故障档 | 27 | 9（go-okx 全部） | 18 |
+| 失败：3 链路 × 3 代理 × 3 故障档 | 27 | 9（go-okx 全部） | 18（desktop 矩阵） |
 | 失败追加：refused 3 格 | 3 | 3（go-okx） | 0 |
-| 重连：3 链路 × 3 代理 | 9 | 3（go-okx 全部） | 6 |
+| 重连：3 链路 × 3 代理 | 9 | 3（go-okx 全部） | 6（desktop 矩阵） |
 
 零直连：`no-direct.txt` 中每格 `direct=0`，`total_direct_requests=0`，
 `direct_unavailable_cells=0`（记账接口不可达会按失败计，不会静默归零）。
@@ -86,5 +97,5 @@ sudo ifconfig lo0 -alias 127.0.0.3
 2. **配置迁移**：不适用。测试面全部端口/地址来自环境变量，无持久化配置、无数据库。
 3. **演示步骤**：起测试面 → 拿到 JSON 就绪行里的端口、CA 与 `admin_port` → 用 probe 经 http/https/socks5 访问端点 A 的 REST/WS → 观察端点 `/_admin/requests` 的 `direct=0`。
 4. **测试摘要位置**：`output/issue-10/`（矩阵、端口、零直连、canary、边界、本文件）。
-5. **已知问题**：桌面两链路是 pending，等 #8；macOS 需要两个回环别名（收口时按上节删除）；Linux 未验证；`cut` 档在 REST 上表现为响应截断（`class=disconnect`），矩阵只要求非零退出；refused 档关闭的是代理入口监听，不是上游目标监听。
-6. **本版不做**：不接桌面样机、不连 OKX/PostgreSQL、不读真实凭证、不加 `--insecure`、不做产品集成。
+5. **已知问题**：桌面 36 格由 Node 出站栈执行，安装版只做了 3 条 scheme smoke，不等同于安装版全矩阵；S7 睡眠唤醒由 owner 取消（#8 AC-5 未满足，见 `output/issue-8/sleep-wake.log`）；macOS 需要两个回环别名（收口时按上节删除）；Linux 未验证；`cut` 档在 REST 上表现为响应截断（`class=disconnect`），矩阵只要求非零退出；refused 档关闭的是代理入口监听，不是上游目标监听。
+6. **本版不做**：不接产品与 OKX/PostgreSQL、不读真实凭证、不加 `--insecure`、不做产品集成。
