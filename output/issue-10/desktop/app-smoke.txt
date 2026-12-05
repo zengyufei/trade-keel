@@ -10,7 +10,9 @@ app build
   dmg_sha256=84bad02d2a4769083b8b0b296d92b2950f7e6cf827dd7922d2d4585685bea272
   electron=45.6.1 / node 24.23.0
 
-方式：从 / 直接启动 app 二进制（保留 cwd=/），每次改 <config>/.env 的 SPIKE_WS_PORT / SPIKE_WS_PROXY 指向该格
+方式：先把这个 dmg 安装到 /Applications，再从 `/Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike`
+直接启动（不是 `open -a`，也不是从工作树 `dist-app/` 里跑）；为保留 cwd=/ 在 `/` 下以后台方式启动该绝对路径。
+每次改 `<config>/.env`（`~/Library/Application Support/trade-keel-spike/.env`）的 SPIKE_WS_PORT / SPIKE_WS_PROXY 指向该格
 ws-server 与代理；https 格用 NODE_EXTRA_CA_CERTS 指向 harness 测试 CA 以信任测试代理 TLS；socks5/https 用占位测试凭据。
 host 与矩阵 probe 共用 src/proxy 栈（http/https CONNECT、socks5、目标 TLS 解耦）。
 

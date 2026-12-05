@@ -10,6 +10,7 @@
   证据在 `success-matrix.txt` / `fail-matrix.txt` / `reconnect.txt`，matrix build = `407c699` / dmg `666f99fd…`。
 - 安装版 app 另做 3 条 smoke（http/https/socks5），见 `app-smoke.txt`，**三条全绿**；host 与 probe 共用同一 `src/proxy` 栈，
   app build = `e78c47c` / dmg `84bad02d…`（两个 dmg 不同，别混用）。
+  精度：安装版 host 当前只连 `ws://` 目标（spike 的 .env 配置是 ws 目标）；`wss`（目标 TLS）覆盖来自 probe 矩阵，不是安装版实测。
 - 两者都不是 Linux 目标机证据。
 
 | 分组 | 格数 | pass | 说明 |
