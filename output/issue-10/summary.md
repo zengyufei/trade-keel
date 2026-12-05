@@ -9,10 +9,13 @@
 
 - 桌面 36 格（2 链路 × 3 代理入口 × 成功/失败/重连）= 12 + 18 + 6，全部 PASS，
   每格 `direct=0`、`canary_hits=0`；由 `prototypes/desktop-spike/tools/desktop-matrix.mjs`
-  驱动桌面 Node 出站栈（`src/proxy/**`）执行，不是 Linux 目标机证据。
-- 安装版 app 另做 http/https/socks5 各 1 条 smoke，三条全绿；host 已接到同一
-  `src/proxy` 栈。两套构建事实分开记在 `desktop/build.txt`
-  （matrix build `407c699` / dmg `666f99fd…`；app build `e78c47c` / dmg `84bad02d…`）。
+  驱动桌面 Node 出站栈（`src/proxy/**`）执行，**不是安装版 app 的全矩阵，也不是 Linux 目标机证据**。
+  另有两格补充证据 `desktop/extra-cells.txt`（refused → `class=unreachable`、静默代理 → `class=timeout`），
+  单独标注、不计入 36 格契约。
+- 安装版 app 只做 http/https/socks5 各 1 条 smoke，三条全绿；host 与矩阵 probe 共用同一
+  `src/proxy` 栈，因此两组用同一次构建：commit `1aa291c`、
+  `dist-app/TradeKeelSpike-0.1.0-arm64.dmg`（120,766,923 B，SHA-256 `c3431e74…8bfb6`），
+  事实记在 `desktop/build.txt`（`matrix_build_utc` 与 `app_build_utc` 两行同指这个包）。
 - 桌面两链路不再计入本文件的 “pending”；本文件 Go 行数与结论不变。
 
 ## 平台结论
