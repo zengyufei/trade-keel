@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +55,10 @@ for (const link of links) {
         proto: 'rest',
         fault,
         wrongAuth: fault === 'auth',
+        // The 36-grid 'unreachable' fault is accept-then-RST -> class=disconnect;
+        // the refused (ECONNREFUSED -> class=unreachable) and timeout cases are the
+        // separate supplementary cells in extra-cells.txt.
+        expect_class: fault === 'auth' ? 'auth' : 'disconnect',
       });
     }
   }
@@ -195,7 +200,9 @@ async function runCell(spec) {
     const cls = field(line, 'class');
     let status = 'FAIL';
     if (spec.recover) status = result.code === 0 && line.includes('final=recovered') ? 'pass' : 'FAIL';
-    else if (spec.cell === 'fail') status = result.code === 1 ? 'pass' : 'FAIL';
+    else if (spec.cell === 'fail') {
+      status = result.code === 1 && cls === spec.expect_class ? 'pass' : 'FAIL';
+    }
     else status = result.code === 0 ? 'pass' : 'FAIL';
     if (direct !== 0) status = 'FAIL';
     return {
@@ -225,6 +232,81 @@ for (const spec of specs) {
 writeMatrix('success-matrix.txt', '成功矩阵（桌面 12 格）', results.filter(r => r.cell === 'success'));
 writeMatrix('fail-matrix.txt', '失败矩阵（桌面 18 格）', results.filter(r => r.cell === 'fail'));
 writeMatrix('reconnect.txt', '重连矩阵（桌面 6 格）', results.filter(r => r.cell === 'reconnect'));
+
+// Supplementary cells (NOT part of the 36-cell contract): they make the
+// refused -> class=unreachable and silent-proxy -> class=timeout paths
+// reproducible inside the evidence file itself (not just via exit codes).
+async function runExtraCells() {
+  const rows = [];
+
+  // refused: accept listener closed -> client sees ECONNREFUSED -> class=unreachable
+  {
+    const slug = 'extra/refused';
+    const dir = path.join(rawDir, 'extra_refused');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    const env = { ...process.env };
+    env.RUN_ID = 'extra_refused';
+    env.CA_DIR = path.join(dir, 'ca');
+    env.LOG_DIR = path.join(dir, 'logs');
+    env.PROXY_AUTH_USER = 'proxy_user';
+    env.PROXY_AUTH_PASS = canary;
+    env.PROXY_FAULT = 'none';
+    const { child, info } = await startHarness(env);
+    try {
+      const entry = info.endpoints.A;
+      const proxyUrl = `http://127.0.0.1:${info.proxies.http}`;
+      const target = targetUrl(entry, info.run_id, 'rest', false);
+      const probeEnv = { ...process.env, NODE_EXTRA_CA_CERTS: info.ca_cert };
+      await adminCall(info.admin_port, '/_admin/proxy/close?scheme=http');
+      await sleep(150);
+      const result = await runProbe(['rest', '--proxy', proxyUrl, '--target', target, '--timeout', '5s'], probeEnv);
+      fs.writeFileSync(path.join(dir, 'probe.log'), `${result.stdout}${result.stderr}`, { mode: 0o600 });
+      const line = result.stdout.trim().split('\n').at(-1) ?? '';
+      const cls = field(line, 'class');
+      rows.push({ name: slug, expect: 'unreachable', cls, status: result.code === 1 && cls === 'unreachable' ? 'pass' : 'FAIL', detail: `${line} (exit=${result.code})` });
+    } finally {
+      await stopHarness(child);
+    }
+  }
+
+  // timeout: proxy accepts but never replies to CONNECT -> class=timeout
+  {
+    const slug = 'extra/timeout';
+    const dir = path.join(rawDir, 'extra_timeout');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    const silent = net.createServer(socket => {
+      socket.on('error', () => {});
+      // Intentionally never respond.
+    });
+    await new Promise(resolve => silent.listen(0, '127.0.0.1', resolve));
+    try {
+      const proxyUrl = `http://127.0.0.1:${silent.address().port}`;
+      const target = 'http://127.0.0.1:9/extra/rest/ok';
+      const result = await runProbe(['rest', '--proxy', proxyUrl, '--target', target, '--timeout', '1200ms'], { ...process.env });
+      fs.writeFileSync(path.join(dir, 'probe.log'), `${result.stdout}${result.stderr}`, { mode: 0o600 });
+      const line = result.stdout.trim().split('\n').at(-1) ?? '';
+      const cls = field(line, 'class');
+      rows.push({ name: slug, expect: 'timeout', cls, status: result.code === 1 && cls === 'timeout' ? 'pass' : 'FAIL', detail: `${line} (exit=${result.code})` });
+    } finally {
+      await new Promise(resolve => silent.close(resolve));
+    }
+  }
+
+  const body = [
+    '# 补充 2 格（不计入 36 格契约）',
+    '# 用途：36 格里 unreachable 是 accept 后 RST（class=disconnect）；这里单独覆盖',
+    '#   refused（监听关闭 -> ECONNREFUSED -> class=unreachable）与 timeout（代理静默 -> class=timeout）两档。',
+    '',
+    'cell\texpect_class\tstatus\tclass\tdetail',
+  ];
+  for (const row of rows) body.push(`${row.name}\t${row.expect}\t${row.status}\t${row.cls}\t${row.detail}`);
+  fs.writeFileSync(path.join(outDir, 'extra-cells.txt'), `${body.join('\n')}\n`);
+  return rows;
+}
+
+const extraRows = await runExtraCells();
 
 const directLines = ['# 零直连判定：端点记账，非代理源地址的请求即直连', '', 'cell\tdirect'];
 let totalDirect = 0;
@@ -265,4 +347,11 @@ if (pass !== results.length) {
   console.error(`matrix: ${results.length - pass} cells did not pass`);
   process.exit(1);
 }
-console.log(`matrix: ${results.length} desktop cells passed; direct=${totalDirect}; canary_hits=${canaryHits.length}`);
+const extraPass = extraRows.filter(r => r.status === 'pass').length;
+if (extraPass !== extraRows.length) {
+  console.error(`matrix: extra cells ${extraRows.length - extraPass} did not pass`);
+  process.exit(1);
+}
+console.log(
+  `matrix: ${results.length} desktop cells passed; direct=${totalDirect}; canary_hits=${canaryHits.length}; extra=${extraPass}/${extraRows.length}`,
+);

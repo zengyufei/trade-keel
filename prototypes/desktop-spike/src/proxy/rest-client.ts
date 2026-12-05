@@ -9,6 +9,30 @@ export interface RestResponse {
   body: string;
 }
 
+// Decode an HTTP/1.1 chunked body (RFC 7230 §4.1). Returns done=false until the
+// terminating zero-length chunk (and its trailing CRLF) has fully arrived.
+function decodeChunked(buf: Buffer): { done: boolean; body?: Buffer } {
+  const parts: Buffer[] = [];
+  let offset = 0;
+  for (;;) {
+    const lineEnd = buf.indexOf('\r\n', offset);
+    if (lineEnd === -1) return { done: false };
+    const sizeText = buf.subarray(offset, lineEnd).toString('latin1').split(';')[0].trim();
+    const size = Number.parseInt(sizeText, 16);
+    if (Number.isNaN(size)) return { done: false };
+    if (size === 0) {
+      const trailerEnd = buf.indexOf('\r\n', lineEnd + 2);
+      if (trailerEnd === -1) return { done: false };
+      return { done: true, body: Buffer.concat(parts) };
+    }
+    const dataStart = lineEnd + 2;
+    const dataEnd = dataStart + size;
+    if (buf.length < dataEnd + 2) return { done: false };
+    parts.push(buf.subarray(dataStart, dataEnd));
+    offset = dataEnd + 2;
+  }
+}
+
 export function httpGet(
   socket: net.Socket,
   host: string,
@@ -42,7 +66,11 @@ export function httpGet(
         if (body.length < Number(length)) return null;
         return { status, headers, body: body.subarray(0, Number(length)).toString('utf8') };
       }
-      if (headers['transfer-encoding'] === 'chunked') return null;
+      if (headers['transfer-encoding'] === 'chunked') {
+        const decoded = decodeChunked(body);
+        if (!decoded.done) return null;
+        return { status, headers, body: (decoded.body ?? Buffer.alloc(0)).toString('utf8') };
+      }
       return null;
     };
     const onData = (chunk: Buffer): void => {

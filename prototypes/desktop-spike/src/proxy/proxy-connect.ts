@@ -39,7 +39,7 @@ export function parseProxy(url: string, credentials?: ProxyCredentials): ProxyCo
 interface Reader {
   take: (predicate: (buffer: Buffer) => number, what: string) => Promise<Buffer>;
   buffered: () => Buffer;
-  detach: () => void;
+  detach: () => Buffer;
 }
 
 /** Single consumer for a socket: buffered reads with one overall deadline. */
@@ -47,18 +47,25 @@ function readerFor(socket: net.Socket, timeoutMs: number, phase: string): Reader
   let buffer = Buffer.alloc(0);
   let wake: (() => void) | null = null;
   let closed = false;
+  let failure: Error | null = null;
+  let detached = false;
   const disarm = armTimeout(socket, timeoutMs, phase);
   const onData = (chunk: Buffer): void => {
     buffer = Buffer.concat([buffer, chunk]);
     wake?.();
   };
-  const onEnd = (): void => {
+  // Keep the underlying error (e.g. armTimeout's ProxyFailure('timeout'), an RST
+  // or ECONNREFUSED) instead of collapsing everything into "socket closed".
+  const onEnd = (error?: Error): void => {
+    if (error) failure = classifyNetworkError(error, phase);
     closed = true;
     wake?.();
   };
+  const onClose = (): void => onEnd();
+  const onError = (error: Error): void => onEnd(error);
   socket.on('data', onData);
-  socket.on('close', onEnd);
-  socket.on('error', onEnd);
+  socket.on('close', onClose);
+  socket.on('error', onError);
   return {
     async take(predicate, what) {
       for (;;) {
@@ -68,7 +75,7 @@ function readerFor(socket: net.Socket, timeoutMs: number, phase: string): Reader
           buffer = buffer.subarray(at);
           return out;
         }
-        if (closed) throw new ProxyFailure('disconnect', `${phase}: socket closed while waiting for ${what}`);
+        if (closed) throw failure ?? new ProxyFailure('disconnect', `${phase}: socket closed while waiting for ${what}`);
         await new Promise<void>(resolve => {
           wake = resolve;
         });
@@ -77,10 +84,13 @@ function readerFor(socket: net.Socket, timeoutMs: number, phase: string): Reader
     },
     buffered: () => buffer,
     detach: () => {
+      if (detached) return Buffer.alloc(0);
+      detached = true;
       disarm();
       socket.removeListener('data', onData);
-      socket.removeListener('close', onEnd);
-      socket.removeListener('error', onEnd);
+      socket.removeListener('close', onClose);
+      socket.removeListener('error', onError);
+      return buffer;
     },
   };
 }
@@ -139,15 +149,19 @@ async function httpConnect(
   if (credentials) lines.push(`Proxy-Authorization: Basic ${basicAuth(credentials)}`);
   socket.write(`${lines.join('\r\n')}\r\n\r\n`);
   const reader = readerFor(socket, timeoutMs, `${scheme} CONNECT`);
+  let leftover: Buffer = Buffer.alloc(0);
   try {
     const head = (await reader.take(b => (b.includes('\r\n\r\n') ? b.indexOf('\r\n\r\n') + 4 : -1), 'CONNECT response')).toString('latin1');
-    reader.detach();
     const status = Number(head.split(' ')[1]);
+    leftover = reader.detach();
     if (status === 407) throw new ProxyFailure('auth', `${scheme} proxy rejected credentials (407)`);
     if (status !== 200) throw new ProxyFailure('error', `${scheme} proxy CONNECT failed with status ${status}`);
   } finally {
     reader.detach();
   }
+  // Bytes that arrived alongside the CONNECT response belong to the next phase
+  // (websocket handshake or REST request); hand them back to that reader.
+  if (leftover.length > 0) socket.unshift(leftover);
 }
 
 async function socks5Connect(
@@ -158,22 +172,28 @@ async function socks5Connect(
   timeoutMs: number,
 ): Promise<void> {
   const reader = readerFor(socket, timeoutMs, 'socks5 handshake');
+  let leftover: Buffer = Buffer.alloc(0);
   try {
-    socket.write(Buffer.from([5, 1, 2]));
+    // Offer username/password (0x02) and no-auth (0x00); handle whichever the server selects.
+    socket.write(Buffer.from([5, 2, 2, 0]));
     const greeting = await reader.take(b => (b.length >= 2 ? 2 : -1), 'socks5 greeting');
-    if (greeting[0] !== 5 || greeting[1] !== 2) {
-      if (greeting[1] === 0xff) throw new ProxyFailure('auth', 'socks5 proxy offered no auth method');
-      throw new ProxyFailure('error', `socks5 unexpected greeting method ${greeting[1]}`);
+    if (greeting[0] !== 5) throw new ProxyFailure('error', `socks5 unexpected version ${greeting[0]}`);
+    const method = greeting[1];
+    if (method === 0xff) throw new ProxyFailure('auth', 'socks5 proxy offered no acceptable auth method');
+    if (method === 2) {
+      const username = Buffer.from(credentials?.username ?? '', 'utf8');
+      const password = Buffer.from(credentials?.password ?? '', 'utf8');
+      socket.write(Buffer.concat([Buffer.from([1, username.length]), username, Buffer.from([password.length]), password]));
+      const auth = await reader.take(b => (b.length >= 2 ? 2 : -1), 'socks5 auth reply');
+      if (auth[1] !== 0) throw new ProxyFailure('auth', 'socks5 authentication failed');
+    } else if (method !== 0) {
+      throw new ProxyFailure('error', `socks5 unexpected auth method ${method}`);
     }
-    const username = Buffer.from(credentials?.username ?? '', 'utf8');
-    const password = Buffer.from(credentials?.password ?? '', 'utf8');
-    socket.write(Buffer.concat([Buffer.from([1, username.length]), username, Buffer.from([password.length]), password]));
-    const auth = await reader.take(b => (b.length >= 2 ? 2 : -1), 'socks5 auth reply');
-    if (auth[1] !== 0) throw new ProxyFailure('auth', 'socks5 authentication failed');
 
     const address = Buffer.from(host, 'utf8');
     socket.write(Buffer.concat([Buffer.from([5, 1, 0, 3, address.length]), address, Buffer.from([port >> 8, port & 0xff])]));
     const reply = await reader.take(b => (b.length >= 10 ? 10 : -1), 'socks5 connect reply');
+    leftover = reader.detach();
     if (reply[1] !== 0) {
       const why = reply[1] === 4 ? 'target unreachable' : `status ${reply[1]}`;
       throw new ProxyFailure('unreachable', `socks5 connect failed: ${why}`);
@@ -181,6 +201,7 @@ async function socks5Connect(
   } finally {
     reader.detach();
   }
+  if (leftover.length > 0) socket.unshift(leftover);
 }
 
 /**

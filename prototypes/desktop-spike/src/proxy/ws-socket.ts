@@ -1,9 +1,28 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 
-import { ProxyFailure, armTimeout, classifyNetworkError } from './proxy-errors';
+import { ProxyFailure, classifyNetworkError } from './proxy-errors';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+interface LengthBytes {
+  lengthBytes: Buffer;
+  marker: number;
+}
+
+// WebSocket frame payload length encoding (RFC 6455 §5.2): 7-bit inline, then
+// 16-bit (<=0xffff) and 64-bit extended forms for larger frames.
+function encodeLength(length: number): LengthBytes {
+  if (length < 126) return { lengthBytes: Buffer.alloc(0), marker: length };
+  if (length <= 0xffff) {
+    const b = Buffer.alloc(2);
+    b.writeUInt16BE(length, 0);
+    return { lengthBytes: b, marker: 126 };
+  }
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64BE(BigInt(length), 0);
+  return { lengthBytes: b, marker: 127 };
+}
 
 export class WsSession {
   private buffer: Buffer;
@@ -12,26 +31,45 @@ export class WsSession {
   private failure: Error | null = null;
   private fragments: Buffer[] = [];
   private fragmentOpcode = 0;
-  private readonly disarm: () => void;
+  private idleTimer: NodeJS.Timeout | null = null;
+  private readonly idleMs: number;
 
   private constructor(
     private readonly socket: net.Socket,
     leftover: Buffer,
-    timeoutMs: number,
   ) {
     this.buffer = leftover;
-    this.disarm = armTimeout(socket, timeoutMs, 'websocket');
+    const envIdle = Number(process.env.SPIKE_WS_IDLE_MS ?? '');
+    this.idleMs = Number.isFinite(envIdle) && envIdle > 0 ? envIdle : 60000;
     socket.on('data', (chunk: Buffer) => {
       this.buffer = Buffer.concat([this.buffer, chunk]);
+      this.armIdle();
       this.wake?.();
     });
-    const fail = (error?: Error): void => {
-      this.closed = true;
-      if (error) this.failure = error;
-      this.wake?.();
-    };
-    socket.on('close', () => fail());
-    socket.on('error', error => fail(classifyNetworkError(error, 'websocket')));
+    socket.on('close', () => this.fail());
+    socket.on('error', error => this.fail(classifyNetworkError(error, 'websocket')));
+    this.armIdle();
+  }
+
+  private armIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (this.closed) return;
+      // Only fire when there really were no bytes for the whole idle window.
+      this.fail(new ProxyFailure('timeout', `websocket idle: no bytes within ${this.idleMs}ms`));
+      try {
+        this.socket.destroy();
+      } catch {
+        // Already gone.
+      }
+    }, this.idleMs);
+    this.idleTimer.unref?.();
+  }
+
+  private fail(error?: Error): void {
+    this.closed = true;
+    if (error) this.failure = error;
+    this.wake?.();
   }
 
   static async upgrade(options: {
@@ -63,19 +101,20 @@ export class WsSession {
     if (!text.toLowerCase().includes(`sec-websocket-accept: ${accept.toLowerCase()}`)) {
       throw new ProxyFailure('error', 'websocket accept header mismatch');
     }
-    return new WsSession(socket, rest, timeoutMs);
+    return new WsSession(socket, rest);
   }
 
   async send(text: string): Promise<void> {
     const payload = Buffer.from(text, 'utf8');
     const mask = crypto.randomBytes(4);
-    const header =
-      payload.length < 126
-        ? Buffer.from([0x81, 0x80 | payload.length])
-        : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+    const { lengthBytes, marker } = encodeLength(payload.length);
+    const header = Buffer.concat([Buffer.from([0x81, 0x80 | marker]), lengthBytes]);
     const masked = Buffer.from(payload.map((byte, index) => byte ^ mask[index % 4]));
     await new Promise<void>((resolve, reject) => {
-      this.socket.write(Buffer.concat([header, mask, masked]), error => (error ? reject(classifyNetworkError(error, 'websocket send')) : resolve()));
+      this.socket.write(
+        Buffer.concat([header, mask, masked]),
+        error => (error ? reject(classifyNetworkError(error, 'websocket send')) : resolve()),
+      );
     });
   }
 
@@ -89,7 +128,7 @@ export class WsSession {
   }
 
   close(): void {
-    this.disarm();
+    if (this.idleTimer) clearTimeout(this.idleTimer);
     try {
       this.socket.destroy();
     } catch {
@@ -98,9 +137,11 @@ export class WsSession {
   }
 
   private async pong(payload: Buffer): Promise<void> {
+    // Control frames must be <= 125 bytes (RFC 6455 §5.5); echo what fits.
+    const body = payload.length > 125 ? payload.subarray(0, 125) : payload;
     const mask = crypto.randomBytes(4);
-    const header = Buffer.from([0x8a, 0x80 | payload.length]);
-    const masked = Buffer.from(payload.map((byte, index) => byte ^ mask[index % 4]));
+    const header = Buffer.from([0x8a, 0x80 | body.length]);
+    const masked = Buffer.from(body.map((byte, index) => byte ^ mask[index % 4]));
     this.socket.write(Buffer.concat([header, mask, masked]));
   }
 
