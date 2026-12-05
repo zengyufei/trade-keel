@@ -1,0 +1,1 @@
+ok config=prototypes/kline-bootstrap/config.example.json

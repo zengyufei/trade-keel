@@ -1,0 +1,15 @@
+dist/kline-prototype-darwin-arm64: go1.27.4
+	path	github.com/zengyufei/trade-keel/prototypes/kline-bootstrap/cmd/kline-prototype
+	mod	github.com/zengyufei/trade-keel/prototypes/kline-bootstrap	(devel)	
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	-trimpath=true
+	build	DefaultGODEBUG=containermaxprocs=0,cryptocustomrand=1,decoratemappings=0,gotestjsonbuildtext=1,httpcookiemaxnum=0,httpservecontentkeepheaders=1,httpservecontentmaxranges=1,multipathtcp=0,randseednop=0,rsa1024min=0,tlsmlkem=0,tlssecpmlkem=0,tlssha1=1,tracebacklabels=0,updatemaxprocs=0,urlmaxqueryparams=0,urlstrictcolons=0,winreadlinkvolume=0,winsymlink=0,x509negativeserial=1,x509rsacrt=0,x509sha256skid=0,x509sslcertoverrideplatform=0,x509usepolicies=0
+	build	CGO_ENABLED=0
+	build	GOARCH=arm64
+	build	GOOS=darwin
+	build	GOARM64=v8.0
+	build	vcs=git
+	build	vcs.revision=d42e90f5ad09dec69a96539c91fea85b4603af6a
+	build	vcs.time=2026-12-05T05:32:03Z
+	build	vcs.modified=false

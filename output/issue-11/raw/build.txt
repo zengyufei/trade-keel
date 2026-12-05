@@ -1,0 +1,9 @@
+building kline-prototype-darwin-arm64 (version=793b823d)
+  58fa029a0d67494162d5acaa8703481ac999520835d31aa6346bd6fc3b6e8f8b  kline-prototype-darwin-arm64
+building kline-prototype-linux-amd64 (version=793b823d)
+  1c13ed2cc6e9f7717c5120db58bdde6758a93d6e149a458382230324b09e4b61  kline-prototype-linux-amd64
+artifacts:
+  -rwxr-xr-x@ 1 zengyufei  staff  1961362 Dec  5 22:14 /Users/Zhuanz1/orca/workspaces/ncc/wt-arch-11/dist/kline-prototype-darwin-arm64
+  -rw-r--r--@ 1 zengyufei  staff       95 Dec  5 22:14 /Users/Zhuanz1/orca/workspaces/ncc/wt-arch-11/dist/kline-prototype-darwin-arm64.sha256
+  -rwxr-xr-x@ 1 zengyufei  staff  1990816 Dec  5 22:14 /Users/Zhuanz1/orca/workspaces/ncc/wt-arch-11/dist/kline-prototype-linux-amd64
+  -rw-r--r--@ 1 zengyufei  staff       94 Dec  5 22:14 /Users/Zhuanz1/orca/workspaces/ncc/wt-arch-11/dist/kline-prototype-linux-amd64.sha256

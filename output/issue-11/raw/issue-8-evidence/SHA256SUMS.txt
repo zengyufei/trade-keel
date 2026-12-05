@@ -1,0 +1,8 @@
+# Issue #11 桌面证据来源指纹（来自 output/issue-8/，不修改原文件）
+# 源基线提交：1101187d、e29e50ff、793b823d（见 git log --oneline -12）
+fc420fce85fa924006714b3b53517305073f3f7969e7c9c0f4d2c8f315335185  issue-8/build.txt
+c45ff6c85df73e87e6498f7601d75fc31c024a3459f8fbd1f4975c2ba20cc599  issue-8/install.txt
+3cd60dd26f833d50eaaae03120fc690117a96935946e785d32e9993fe9eef8ca  issue-8/launch.txt
+bf2e79e4bdbdd026e40459e281be26f37eafd56e5ac8afea78d40fff3615cacd  issue-8/rss.txt
+e25c748c3d2d9f5e4f2b4e5bf5dd68576f675b3d27d5be4a33e88ba87c8d2c18  issue-8/proc.txt
+27803ecb5be6968320334b6255a79f5674300f4903b92f54e1992ba8f7893ef2  issue-8/summary.md
