@@ -24,6 +24,7 @@
 | 修订号 | `revision` | 同一 `candle_key` 内的版本序号，从 1 开始严格递增；用于区分「交易所修订」与「新增 K 线」 | version、seq、update_count | ADR-0005 |
 | 数据年龄 | `data_age` | `now − 最新已收盘 K 线应到达时刻` 的毫秒数，非负整数；判延迟与 stale 的依据 | lag、delay | 技术方案 §3.5 |
 | 数据健康度 | `data_health` | 数据服务状态：`healthy`、`delayed`（10 秒未入库）、`stale`（30 秒）、`unavailable` | status、healthz、alive | 技术方案 §3.5 |
+| 健康检查命令 | `health` | K1 CLI 子命令名：报告「进程就绪 / 配置有效 / 各外部依赖状态」三类，不监听端口；与 `data_health` 的四态语义无关，不得混用 | status、healthz、alive、data_health | ADR-0007、REQ-K1-01 |
 | 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
 | 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |

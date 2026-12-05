@@ -8,6 +8,7 @@
 | :--- | :--- | :--- |
 | `boundary-map.md` | 双产品（Kline 服务 / Trade 桌面端）边界图、数据责任、允许与禁止的调用边、平台范围 | 草案，REQ-M0-01 |
 | `market-data-contract-v0.1.md` | 行情数据契约 v0.1 草案：REST 查询、WebSocket 订阅、字段表、唯一键、周期与版本、消费方义务 | 草案，REQ-M0-01，供 REQ-M0-04 取样与校验 |
+| `k1-cli-and-config.md` | K1 运行入口与配置契约（冻结）：validate/run/health 三命令、JSON schema、坏配置 10 类、退出码、干净目标机口径 | 已确认，ADR-0007、REQ-K1-01/REQ-K1-10 |
 
 ## 2. 建议阅读顺序
 
