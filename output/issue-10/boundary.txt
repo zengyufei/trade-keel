@@ -1,4 +1,4 @@
-# 可写边界核对
+# 可写边界核对（2026-12-05T01:54:40Z）
 
 允许写入（本 PR 实际改动）：
 - prototypes/proxy-harness/**
@@ -9,9 +9,30 @@
 - prototypes/kline-bootstrap/**（#7 已冻结）
 - prototypes/desktop-spike/**（等 #8 / Q1）
 - 产品目录、CI、scripts/ci-local.sh
-- AGENTS.md / GLOSSARY.md / docs/**（归 ArchBot，#99 正在改）
+- AGENTS.md / GLOSSARY.md / docs/**（归 ArchBot）
 - 根 go.work / 根 go.mod（无新增）
 
-git diff --stat（见下）
- prototypes/proxy-probe/go.sum                      |   2 +
- 32 files changed, 2070 insertions(+)
+$ git diff --cached --name-only | grep -v -E "^(prototypes/proxy-(harness|probe)/|output/issue-10/)"
+(empty)
+
+$ git diff --cached --stat（19 个文件为代码与证据，另加本文件共 20 个）
+ output/issue-10/README.md                          |   8 +-
+ output/issue-10/env.txt                            |  26 +-
+ output/issue-10/fail-matrix.txt                    |  64 +--
+ output/issue-10/no-direct.txt                      |  11 +-
+ output/issue-10/ports.txt                          |  44 +-
+ output/issue-10/reconnect.txt                      |  25 +-
+ output/issue-10/redaction.txt                      |   9 +-
+ output/issue-10/run-matrix.txt                     |  11 +
+ output/issue-10/success-matrix.txt                 |  47 +-
+ output/issue-10/summary.md                         |  61 ++-
+ prototypes/proxy-harness/README.md                 |  23 +-
+ prototypes/proxy-harness/cmd/harness/admin.go      | 106 +++++
+ prototypes/proxy-harness/cmd/harness/main.go       |  17 +-
+ prototypes/proxy-harness/cmd/matrix/main.go        | 499 +++++++++++++++------
+ .../proxy-harness/internal/testproxy/proxy.go      |  84 +++-
+ prototypes/proxy-harness/run-matrix.sh             |   2 +-
+ prototypes/proxy-harness/run.sh                    |   7 +-
+ prototypes/proxy-harness/scan-canary.sh            |  15 +-
+ prototypes/proxy-probe/cmd/probe/main.go           | 147 +++++-
+ 19 files changed, 956 insertions(+), 250 deletions(-)

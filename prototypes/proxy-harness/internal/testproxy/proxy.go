@@ -19,6 +19,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +31,7 @@ const (
 	FaultUnreachable Fault = "unreachable"
 	FaultAuth        Fault = "auth"
 	FaultCut         Fault = "cut"
+	FaultCutAfter    Fault = "cut-after-connect"
 )
 
 // Config configures one proxy entry.
@@ -41,8 +43,19 @@ type Config struct {
 	SourceIP  string
 	Fault     Fault
 	CutBytes  int
+	CutDelay  time.Duration
 	LogPath   string
 	TLSConfig *tls.Config
+}
+
+// Stats is a snapshot of one proxy entry's counters.
+type Stats struct {
+	Scheme       string `json:"scheme"`
+	Accepted     int64  `json:"accepted"`
+	Tunnels      int64  `json:"tunnels"`
+	Cuts         int64  `json:"cuts"`
+	AuthRejected int64  `json:"auth_rejected"`
+	Closed       bool   `json:"closed"`
 }
 
 // Proxy is a running proxy entry.
@@ -53,6 +66,13 @@ type Proxy struct {
 	cfg  Config
 	logf *os.File
 	mu   sync.Mutex
+
+	fault         atomic.Value // Fault
+	accepted      atomic.Int64
+	tunnels       atomic.Int64
+	cuts          atomic.Int64
+	authRejected  atomic.Int64
+	listenerClose atomic.Bool
 }
 
 // Start binds the listener and serves connections in the background.
@@ -70,12 +90,42 @@ func Start(cfg Config) (*Proxy, error) {
 		return nil, err
 	}
 	p := &Proxy{Scheme: cfg.Scheme, ln: ln, cfg: cfg, logf: f}
+	p.fault.Store(cfg.Fault)
 	go p.serve()
 	return p, nil
 }
 
 // Port reports the bound port.
 func (p *Proxy) Port() int { return p.ln.Addr().(*net.TCPAddr).Port }
+
+// SetFault switches the injection mode for connections accepted later.
+func (p *Proxy) SetFault(f Fault) { p.fault.Store(f) }
+
+// CurrentFault reports the active injection mode.
+func (p *Proxy) CurrentFault() Fault {
+	if v := p.fault.Load(); v != nil {
+		return v.(Fault)
+	}
+	return FaultNone
+}
+
+// CloseListener stops accepting new connections; counters stay readable.
+func (p *Proxy) CloseListener() {
+	p.listenerClose.Store(true)
+	_ = p.ln.Close()
+}
+
+// Stats reports counters for the matrix evidence.
+func (p *Proxy) Stats() Stats {
+	return Stats{
+		Scheme:       p.Scheme,
+		Accepted:     p.accepted.Load(),
+		Tunnels:      p.tunnels.Load(),
+		Cuts:         p.cuts.Load(),
+		AuthRejected: p.authRejected.Load(),
+		Closed:       p.listenerClose.Load(),
+	}
+}
 
 // Close stops the listener.
 func (p *Proxy) Close() {
@@ -105,7 +155,7 @@ type logLine struct {
 func (p *Proxy) logfLine(l logLine) {
 	l.At = time.Now().UTC().Format(time.RFC3339Nano)
 	l.Scheme = p.Scheme
-	l.Fault = string(p.cfg.Fault)
+	l.Fault = string(p.CurrentFault())
 	b, _ := json.Marshal(l)
 	p.mu.Lock()
 	_, _ = p.logf.Write(append(b, '\n'))
@@ -114,8 +164,9 @@ func (p *Proxy) logfLine(l logLine) {
 
 func (p *Proxy) handle(conn net.Conn) {
 	defer conn.Close()
+	p.accepted.Add(1)
 	client := conn.RemoteAddr().String()
-	if p.cfg.Fault == FaultUnreachable {
+	if p.CurrentFault() == FaultUnreachable {
 		p.logfLine(logLine{Client: client, Target: "-", Outcome: "reset"})
 		if tcp, ok := conn.(*net.TCPConn); ok {
 			_ = tcp.SetLinger(0)
@@ -152,6 +203,7 @@ func (p *Proxy) handleHTTP(conn net.Conn, client string) {
 			return
 		}
 		if !p.checkBasic(req.Header.Get("Proxy-Authorization")) {
+			p.authRejected.Add(1)
 			p.logfLine(logLine{Client: client, Target: req.Host, Outcome: "auth-rejected"})
 			fmt.Fprint(conn, "HTTP/1.1 407 Proxy Authentication Required\r\n"+
 				"Proxy-Authenticate: Basic realm=\"proxy-harness\"\r\nContent-Length: 0\r\n\r\n")
@@ -161,7 +213,7 @@ func (p *Proxy) handleHTTP(conn net.Conn, client string) {
 			p.tunnel(conn, br, req.Host, client)
 			return
 		}
-		p.forward(conn, req, client)
+		p.forward(conn, br, req, client)
 		return
 	}
 }
@@ -187,11 +239,12 @@ func (p *Proxy) tunnel(conn net.Conn, br *bufio.Reader, target, client string) {
 	}
 	defer up.Close()
 	fmt.Fprint(conn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+	p.tunnels.Add(1)
 	p.logfLine(logLine{Client: client, Target: target, Outcome: "tunnel-open"})
 	p.pipe(conn, br, up, target, client)
 }
 
-func (p *Proxy) forward(conn net.Conn, req *http.Request, client string) {
+func (p *Proxy) forward(conn net.Conn, br *bufio.Reader, req *http.Request, client string) {
 	target := req.Host
 	if !strings.Contains(target, ":") {
 		target += ":80"
@@ -211,21 +264,38 @@ func (p *Proxy) forward(conn net.Conn, req *http.Request, client string) {
 		return
 	}
 	p.logfLine(logLine{Client: client, Target: target, Outcome: "forward-open"})
-	p.pipe(conn, bufio.NewReader(up), up, target, client)
+	p.pipe(conn, br, up, target, client)
 }
 
 // pipe copies bytes both ways. FaultCut closes the connection after CutBytes
 // have travelled from the client to the target.
 func (p *Proxy) pipe(client net.Conn, clientR *bufio.Reader, up net.Conn, target, clientAddr string) {
-	if p.cfg.Fault == FaultCut {
+	if p.CurrentFault() == FaultCut {
 		// Forward a few bytes, then cut both directions so the client sees a
 		// truncated response (REST) or an aborted WebSocket.
 		go func() { _, _ = io.Copy(up, clientR) }()
 		_, _ = io.CopyN(client, up, int64(p.cfg.CutBytes))
 		_ = client.Close()
 		_ = up.Close()
+		p.cuts.Add(1)
 		p.logfLine(logLine{Client: clientAddr, Target: target, Outcome: "cut"})
 		return
+	}
+	if p.CurrentFault() == FaultCutAfter {
+		// Let the handshake and at least one exchange complete, then cut the
+		// established connection. Once the matrix sets the proxy back to
+		// "none", later connections are unaffected and must succeed.
+		delay := p.cfg.CutDelay
+		if delay <= 0 {
+			delay = 400 * time.Millisecond
+		}
+		go func(c, u net.Conn) {
+			time.Sleep(delay)
+			_ = c.Close()
+			_ = u.Close()
+			p.cuts.Add(1)
+			p.logfLine(logLine{Client: clientAddr, Target: target, Outcome: "cut-established"})
+		}(client, up)
 	}
 	done := make(chan struct{}, 2)
 	go func() {
@@ -257,6 +327,7 @@ func (p *Proxy) handleSOCKS(conn net.Conn, client string) {
 	}
 	_, _ = conn.Write([]byte{5, 2})
 	if err := p.socksAuth(conn, br); err != nil {
+		p.authRejected.Add(1)
 		p.logfLine(logLine{Client: client, Target: "-", Outcome: "auth-rejected"})
 		return
 	}
@@ -272,6 +343,7 @@ func (p *Proxy) handleSOCKS(conn net.Conn, client string) {
 	}
 	defer up.Close()
 	_, _ = conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+	p.tunnels.Add(1)
 	p.logfLine(logLine{Client: client, Target: target, Outcome: "socks-open"})
 	p.pipe(conn, br, up, target, client)
 }

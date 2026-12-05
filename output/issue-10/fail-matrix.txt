@@ -1,31 +1,35 @@
-# 失败矩阵：3 链路 × 3 代理入口 × 3 故障档 = 27 格
-# 故障档：unreachable（立即 RST）、auth（拒绝错误凭证）、cut（转发若干字节后切断）
+# 失败矩阵：3 链路 × 3 代理入口 × 3 故障档 = 27 格，另加 3 格 refused
+# unreachable = accept 后立即 RST；refused = 监听已关闭，探针拿到 connection refused（class=unreachable）
+# auth = 拒绝错误凭证；cut = 转发若干字节后切断
 
-cell	status	detail
-fail/go-okx/http/unreachable	pass	probe result=unexpected mode=rest proxy=http://127.0.0.1:57885 target=http://127.0.0.1:57881/fail_go-okx_http_unreachable/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:57881/fail_go-okx_http_unreachable/rest/ok": read tcp 127.0.0.1:57888->127.0.0.1:57885: read: connection reset by peer (exit=1)
-fail/go-okx/http/auth	pass	probe result=unexpected mode=rest proxy=http://127.0.0.1:57895 target=http://127.0.0.1:57891/fail_go-okx_http_auth/rest/ok attempts=1 class=auth detail=Get "http://127.0.0.1:57891/fail_go-okx_http_auth/rest/ok": proxy CONNECT failed with status 407 (exit=1)
-fail/go-okx/http/cut	pass	probe result=unexpected mode=rest proxy=http://127.0.0.1:57905 target=http://127.0.0.1:57901/fail_go-okx_http_cut/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:57901/fail_go-okx_http_cut/rest/ok": net/http: HTTP/1.x transport connection broken: unexpected EOF (exit=1)
-fail/go-okx/https/unreachable	pass	probe result=unexpected mode=rest proxy=https://127.0.0.1:57917 target=https://127.0.0.1:57913/fail_go-okx_https_unreachable/rest/ok attempts=1 class=disconnect detail=Get "https://127.0.0.1:57913/fail_go-okx_https_unreachable/rest/ok": read tcp 127.0.0.1:57919->127.0.0.1:57917: read: connection reset by peer (exit=1)
-fail/go-okx/https/auth	pass	probe result=unexpected mode=rest proxy=https://127.0.0.1:57927 target=https://127.0.0.1:57923/fail_go-okx_https_auth/rest/ok attempts=1 class=auth detail=Get "https://127.0.0.1:57923/fail_go-okx_https_auth/rest/ok": proxy CONNECT failed with status 407 (exit=1)
-fail/go-okx/https/cut	pass	probe result=unexpected mode=rest proxy=https://127.0.0.1:57937 target=https://127.0.0.1:57933/fail_go-okx_https_cut/rest/ok attempts=1 class=disconnect detail=Get "https://127.0.0.1:57933/fail_go-okx_https_cut/rest/ok": unexpected EOF (exit=1)
-fail/go-okx/socks5/unreachable	pass	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:57949 target=http://127.0.0.1:57943/fail_go-okx_socks5_unreachable/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:57943/fail_go-okx_socks5_unreachable/rest/ok": read tcp 127.0.0.1:57950->127.0.0.1:57949: read: connection reset by peer (exit=1)
-fail/go-okx/socks5/auth	pass	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:57959 target=http://127.0.0.1:57953/fail_go-okx_socks5_auth/rest/ok attempts=1 class=auth detail=Get "http://127.0.0.1:57953/fail_go-okx_socks5_auth/rest/ok": socks5 authentication failed (exit=1)
-fail/go-okx/socks5/cut	pass	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:57969 target=http://127.0.0.1:57963/fail_go-okx_socks5_cut/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:57963/fail_go-okx_socks5_cut/rest/ok": net/http: HTTP/1.x transport connection broken: unexpected EOF (exit=1)
-fail/desktop-okx/http/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/http/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/http/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/https/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/https/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/https/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/socks5/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/socks5/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-okx/socks5/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/http/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/http/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/http/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/https/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/https/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/https/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/socks5/unreachable	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/socks5/auth	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-fail/desktop-kline_service/socks5/cut	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+cell	status	class	direct	detail
+fail/go-okx/http/unreachable	pass	disconnect	0	probe result=unexpected mode=rest proxy=http://127.0.0.1:65166 target=http://127.0.0.1:65162/fail_go-okx_http_unreachable/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65162/fail_go-okx_http_unreachable/rest/ok": read tcp 127.0.0.1:65170->127.0.0.1:65166: read: connection reset by peer (exit=1)
+fail/go-okx/http/auth	pass	auth	0	probe result=unexpected mode=rest proxy=http://127.0.0.1:65177 target=http://127.0.0.1:65173/fail_go-okx_http_auth/rest/ok attempts=1 class=auth detail=Get "http://127.0.0.1:65173/fail_go-okx_http_auth/rest/ok": proxy CONNECT failed with status 407 (exit=1)
+fail/go-okx/http/cut	pass	disconnect	0	probe result=unexpected mode=rest proxy=http://127.0.0.1:65188 target=http://127.0.0.1:65184/fail_go-okx_http_cut/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65184/fail_go-okx_http_cut/rest/ok": net/http: HTTP/1.x transport connection broken: unexpected EOF (exit=1)
+fail/go-okx/https/unreachable	pass	disconnect	0	probe result=unexpected mode=rest proxy=https://127.0.0.1:65201 target=http://127.0.0.1:65196/fail_go-okx_https_unreachable/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65196/fail_go-okx_https_unreachable/rest/ok": read tcp 127.0.0.1:65204->127.0.0.1:65201: read: connection reset by peer (exit=1)
+fail/go-okx/https/auth	pass	auth	0	probe result=unexpected mode=rest proxy=https://127.0.0.1:65212 target=http://127.0.0.1:65207/fail_go-okx_https_auth/rest/ok attempts=1 class=auth detail=Get "http://127.0.0.1:65207/fail_go-okx_https_auth/rest/ok": proxy CONNECT failed with status 407 (exit=1)
+fail/go-okx/https/cut	pass	disconnect	0	probe result=unexpected mode=rest proxy=https://127.0.0.1:65223 target=http://127.0.0.1:65218/fail_go-okx_https_cut/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65218/fail_go-okx_https_cut/rest/ok": net/http: HTTP/1.x transport connection broken: unexpected EOF (exit=1)
+fail/go-okx/socks5/unreachable	pass	disconnect	0	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:65236 target=http://127.0.0.1:65230/fail_go-okx_socks5_unreachable/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65230/fail_go-okx_socks5_unreachable/rest/ok": read tcp 127.0.0.1:65238->127.0.0.1:65236: read: connection reset by peer (exit=1)
+fail/go-okx/socks5/auth	pass	auth	0	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:65247 target=http://127.0.0.1:65241/fail_go-okx_socks5_auth/rest/ok attempts=1 class=auth detail=Get "http://127.0.0.1:65241/fail_go-okx_socks5_auth/rest/ok": socks5 authentication failed (exit=1)
+fail/go-okx/socks5/cut	pass	disconnect	0	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:65258 target=http://127.0.0.1:65252/fail_go-okx_socks5_cut/rest/ok attempts=1 class=disconnect detail=Get "http://127.0.0.1:65252/fail_go-okx_socks5_cut/rest/ok": net/http: HTTP/1.x transport connection broken: unexpected EOF (exit=1)
+fail/desktop-okx/http/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/http/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/http/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/https/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/https/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/https/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/socks5/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/socks5/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-okx/socks5/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/http/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/http/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/http/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/https/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/https/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/https/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/socks5/unreachable	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/socks5/auth	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/desktop-kline_service/socks5/cut	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+fail/go-okx/http/refused	pass	unreachable	0	probe result=unexpected mode=rest proxy=http://127.0.0.1:65268 target=http://127.0.0.1:65264/fail_go-okx_http_refused/rest/ok attempts=1 class=unreachable detail=Get "http://127.0.0.1:65264/fail_go-okx_http_refused/rest/ok": dial tcp 127.0.0.1:65268: connect: connection refused (exit=1)
+fail/go-okx/https/refused	pass	unreachable	0	probe result=unexpected mode=rest proxy=https://127.0.0.1:65281 target=http://127.0.0.1:65276/fail_go-okx_https_refused/rest/ok attempts=1 class=unreachable detail=Get "http://127.0.0.1:65276/fail_go-okx_https_refused/rest/ok": dial tcp 127.0.0.1:65281: connect: connection refused (exit=1)
+fail/go-okx/socks5/refused	pass	unreachable	0	probe result=unexpected mode=rest proxy=socks5://127.0.0.1:65294 target=http://127.0.0.1:65288/fail_go-okx_socks5_refused/rest/ok attempts=1 class=unreachable detail=Get "http://127.0.0.1:65288/fail_go-okx_socks5_refused/rest/ok": dial tcp 127.0.0.1:65294: connect: connection refused (exit=1)

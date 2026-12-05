@@ -1,12 +1,15 @@
-# 重连矩阵：3 链路 × 3 代理入口 = 9 格；每格 WebSocket 断线后重试 2 次（共 3 次尝试）
+# 重连矩阵：3 链路 × 3 代理入口 = 9 格
+# 口径：WS 先建立并完成一次收发 → 代理切断已建立连接 → 同端口停止注入 → 探针重连成功
+# 每格记录 established_ms / cut_at_ms / recovery_ms / attempts / final=recovered
+# （旧 --reconnect 2 语义为总尝试 3 次，仅保留给手工单次探测，矩阵不再使用）
 
-cell	status	detail
-reconnect/go-okx/http	pass	probe result=unexpected mode=ws proxy=http://127.0.0.1:57978 target=ws://127.0.0.1:57974/reconnect_go-okx_http/ws attempts=3 class=error detail=reconnect-exhausted after 3 attempts: malformed MIME header: missing colon: "Connection" (exit=1)
-reconnect/go-okx/https	pass	probe result=unexpected mode=ws proxy=https://127.0.0.1:57994 target=wss://127.0.0.1:57990/reconnect_go-okx_https/ws attempts=3 class=disconnect detail=reconnect-exhausted after 3 attempts: unexpected EOF (exit=1)
-reconnect/go-okx/socks5	pass	probe result=unexpected mode=ws proxy=socks5://127.0.0.1:58010 target=ws://127.0.0.1:58004/reconnect_go-okx_socks5/ws attempts=3 class=error detail=reconnect-exhausted after 3 attempts: malformed MIME header: missing colon: "Connection" (exit=1)
-reconnect/desktop-okx/http	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-reconnect/desktop-okx/https	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-reconnect/desktop-okx/socks5	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-reconnect/desktop-kline_service/http	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-reconnect/desktop-kline_service/https	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
-reconnect/desktop-kline_service/socks5	pending	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+cell	status	class	direct	detail
+reconnect/go-okx/http	pass	none	0	probe result=expected mode=recover proxy=http://127.0.0.1:65304 target=ws://127.0.0.1:65300/reconnect_go-okx_http/ws attempts=2 class=none established_ms=4 cut_at_ms=604 recovery_ms=2570 final=recovered (exit=0)
+reconnect/go-okx/https	pass	none	0	probe result=expected mode=recover proxy=https://127.0.0.1:65327 target=ws://127.0.0.1:65322/reconnect_go-okx_https/ws attempts=2 class=none established_ms=6 cut_at_ms=609 recovery_ms=2575 final=recovered (exit=0)
+reconnect/go-okx/socks5	pass	none	0	probe result=expected mode=recover proxy=socks5://127.0.0.1:65347 target=ws://127.0.0.1:65341/reconnect_go-okx_socks5/ws attempts=2 class=none established_ms=5 cut_at_ms=607 recovery_ms=2572 final=recovered (exit=0)
+reconnect/desktop-okx/http	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-okx/https	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-okx/socks5	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/http	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/https	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/socks5	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入

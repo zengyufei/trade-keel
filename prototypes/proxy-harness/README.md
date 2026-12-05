@@ -19,6 +19,16 @@ REST、WebSocket 行为，以及失败与重连路径。不是产品代码，票
 `PROXY_SOURCE_ADDR`（默认 `127.0.0.3`），所以端点看到非该地址的请求即为直连，
 矩阵要求直连数恒为 0。
 
+harness 另起一个只绑 `127.0.0.1` 的管理端口（就绪 JSON 里的 `admin_port`），
+供矩阵在格子运行中切换故障与读取计数：
+
+- `GET /_admin/stats`：三个代理入口的 `accepted` / `tunnels` / `cuts` /
+  `auth_rejected` / `closed`。
+- `GET /_admin/fault?scheme=<http|https|socks5>&mode=<none|unreachable|cut|cut-after-connect>`：
+  切换注入档；`scheme` 省略时作用于全部入口。
+- `GET /_admin/proxy/close?scheme=<...>`：关闭该入口的监听（计数仍可读），
+  用于 `refused` 档。
+
 ## 入口
 
 ```sh
@@ -54,11 +64,18 @@ sudo ifconfig lo0 alias 127.0.0.3 up
 
 ## 故障注入
 
-`PROXY_FAULT` 三档：
+`PROXY_FAULT` 四档：
 
 - `none`：正常转发。
-- `unreachable`：接受连接后立即 RST（`SO_LINGER=0`）。
-- `cut`：转发 `PROXY_CUT_BYTES` 字节后同时关闭两端。
+- `unreachable`：接受连接后立即 RST（`SO_LINGER=0`），探针侧 `class=disconnect`。
+- `cut`：转发 `PROXY_CUT_BYTES` 字节后同时关闭两端（REST 表现为响应截断）。
+- `cut-after-connect`：隧道建立、握手与一次收发完成后，延迟
+  `PROXY_CUT_DELAY_MS` 切断已建立的连接；矩阵随后用 `/_admin/fault` 把该入口
+  切回 `none`，证明恢复后仍走同一代理且新连接成功。
+
+`refused` 不是独立注入档：矩阵通过 `/_admin/proxy/close` 关掉入口监听，探针
+拿到 `connection refused`（`class=unreachable`），与「接受后 RST」的
+`class=disconnect` 区分。
 
 认证失败不需要单独档位：把代理的 `PROXY_AUTH_PASS` 设成错误值、客户端仍用
 canary，就得到 407 / SOCKS 认证失败。

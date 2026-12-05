@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/zengyufei/trade-keel/prototypes/proxy-harness/internal/certs"
 	"github.com/zengyufei/trade-keel/prototypes/proxy-harness/internal/endpoint"
@@ -74,6 +75,7 @@ func main() {
 	fault := testproxy.Fault(env("PROXY_FAULT", "none"))
 	user := env("PROXY_AUTH_USER", "proxy")
 	pass := env("PROXY_AUTH_PASS", "proxy")
+	cutDelay := time.Duration(envInt("PROXY_CUT_DELAY_MS", 600)) * time.Millisecond
 
 	proxies := map[string]*testproxy.Proxy{}
 	for _, scheme := range []string{"http", "https", "socks5"} {
@@ -85,6 +87,7 @@ func main() {
 			SourceIP: sourceIP,
 			Fault:    fault,
 			CutBytes: envInt("PROXY_CUT_BYTES", 64),
+			CutDelay: cutDelay,
 			LogPath:  filepath.Join(logDir, "proxy-"+scheme+".jsonl"),
 		}
 		if scheme == "https" {
@@ -98,10 +101,17 @@ func main() {
 		proxies[scheme] = p
 	}
 
+	admin, err := newAdmin(proxies)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "admin:", err)
+		os.Exit(1)
+	}
+
 	ready := map[string]any{
-		"ready":   true,
-		"run_id":  runID,
-		"ca_cert": bundle.CACert,
+		"ready":      true,
+		"run_id":     runID,
+		"ca_cert":    bundle.CACert,
+		"admin_port": admin.Port(),
 		"endpoints": map[string]any{
 			"A": map[string]any{"addr": epA.Addr, "http_port": epA.HTTPPort(), "https_port": epA.HTTPSPort()},
 			"B": map[string]any{"addr": epB.Addr, "http_port": epB.HTTPPort(), "https_port": epB.HTTPSPort()},
@@ -121,6 +131,7 @@ func main() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
 	<-ch
+	admin.Close()
 	for _, p := range proxies {
 		p.Close()
 	}

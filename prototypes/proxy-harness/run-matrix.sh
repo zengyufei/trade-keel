@@ -15,4 +15,4 @@ mkdir -p "$bin_dir" "$out"
 HARNESS_BIN="$bin_dir/harness" PROBE_BIN="$bin_dir/probe" OUT_DIR="$out" \
 	"$bin_dir/matrix"
 
-"$here/scan-canary.sh" "$out"
+CANARY="$(cat "$out/raw/.canary")" "$here/scan-canary.sh" "$out"

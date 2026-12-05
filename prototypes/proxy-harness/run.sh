@@ -15,7 +15,12 @@ export EP_A_ADDR="${EP_A_ADDR:-127.0.0.1}"
 export EP_B_ADDR="${EP_B_ADDR:-127.0.0.2}"
 export PROXY_SOURCE_ADDR="${PROXY_SOURCE_ADDR:-127.0.0.3}"
 export PROXY_AUTH_USER="${PROXY_AUTH_USER:-proxy_user}"
-export PROXY_AUTH_PASS="${PROXY_AUTH_PASS:-proxy_auth_canary}"
+# The canary is generated per run and only travels through the environment;
+# the repository never contains its literal value.
+if [[ -z "${PROXY_AUTH_PASS:-}" ]]; then
+	PROXY_AUTH_PASS="canary_$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')"
+	export PROXY_AUTH_PASS
+fi
 export PROXY_FAULT="${PROXY_FAULT:-none}"
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
