@@ -1,0 +1,2 @@
+?   	github.com/zengyufei/trade-keel/prototypes/kline-bootstrap/cmd/kline-prototype	[no test files]
+ok  	github.com/zengyufei/trade-keel/prototypes/kline-bootstrap/internal/config	0.291s

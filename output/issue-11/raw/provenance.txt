@@ -1,0 +1,9 @@
+dist/kline-prototype-darwin-arm64
+tag=d42e90f5ad09dec69a96539c91fea85b4603af6a
+revision=d42e90f5ad09dec69a96539c91fea85b4603af6a
+modified=false
+dist/kline-prototype-linux-amd64
+tag=d42e90f5ad09dec69a96539c91fea85b4603af6a
+revision=d42e90f5ad09dec69a96539c91fea85b4603af6a
+modified=false
+PASS: tag and 2 artifact(s) match; all are clean-source builds

@@ -33,6 +33,7 @@
 - [研发与多智能体协作规范](AGENTS.md)
 - [领域术语与命名词典](GLOSSARY.md)
 - [架构决策记录](docs/adr/README.md)
+- [首批 OS/CPU 清单与资源测量基线（Issue #11）](docs/architecture/target-os-cpu-resource-baseline.md)
 - [需求清单（按交付顺序 / 按功能点）](docs/requirements/README.md)
 - [历史否决范围与非目标](.out-of-scope/README.md)
 - [交易系统技术实现方案](交易系统技术实现方案.md)

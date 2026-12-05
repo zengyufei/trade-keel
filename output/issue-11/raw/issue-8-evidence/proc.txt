@@ -1,0 +1,11 @@
+# after main window closed (auto window.close at 6s; app still running)
+captured_at=2026-12-05T05:30:16Z
+91838 154368 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike --spike-auto-close-ms=6000 --spike-auto-quit-ms=20000
+91840  79360 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --ty
+91841  47264 /Applications/TradeKeelSpike.app/Contents/Frameworks/TradeKeelSpike Helper.app/Contents/MacOS/TradeKeelSpike Helper --ty
+91842  64256 /Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike /Applications/TradeKeelSpike.app/Contents/Resources/app.a
+host_pid_from_report=91842
+
+# after explicit quit (auto app.quit at 20s)
+captured_at=2026-12-05T05:30:30Z
+remaining_app_processes=0
