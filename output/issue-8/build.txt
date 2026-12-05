@@ -1,5 +1,5 @@
 # build environment
-date_utc=2026-12-05T06:51:00Z
+date_utc=2026-12-05T06:59:00Z
 macos=27.0.1 arch=arm64
 cpu=Apple M3
 host_node=v24.11.1 npm=11.6.2
@@ -10,5 +10,5 @@ commands:
   npm test
   npm run build:dmg
 
-dmg_bytes=120756489 dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
-dmg_sha256=83c4fc03873b9637114b786a447da63fe4907edf8d287f58672e0c102776b4c5
+dmg_bytes=120756451 dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
+dmg_sha256=109545aa6e7f946520088c77c77537c91732efdf530094fff8f99dd9db2265b2

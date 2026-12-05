@@ -1,8 +1,8 @@
 # example of <config>/sleep-wake-live.log (S7 evidence; 0600, one JSON event per line, UTC)
 # run: launch with real WS server + CONNECT proxy, kill the proxy for ~3.5 s, restart it
 # suspend/resume lines are emitted from the same path when Electron powerMonitor fires (unit-tested; no real sleep window in this round)
-{"at":"2026-12-05T06:51:50.701Z","event":"ws-connected","detail":{"proxy":"http://127.0.0.1:62541","messages":0}}
-{"at":"2026-12-05T06:51:55.659Z","event":"ws-disconnected","detail":{"attempt":1,"delayMs":500,"error":"socket closed while waiting for 2 bytes","proxy":"http://127.0.0.1:62541","messages":19}}
-{"at":"2026-12-05T06:51:56.167Z","event":"ws-disconnected","detail":{"attempt":2,"delayMs":1000,"error":"connect ECONNREFUSED 127.0.0.1:62541","proxy":"http://127.0.0.1:62541","messages":19}}
-{"at":"2026-12-05T06:51:57.178Z","event":"ws-disconnected","detail":{"attempt":3,"delayMs":2000,"error":"connect ECONNREFUSED 127.0.0.1:62541","proxy":"http://127.0.0.1:62541","messages":19}}
-{"at":"2026-12-05T06:51:59.203Z","event":"ws-reconnected","detail":{"proxy":"http://127.0.0.1:62541","messages":19}}
+{"at":"2026-12-05T07:02:18.810Z","event":"ws-disconnected","detail":{"attempt":1,"delayMs":500,"error":"socket closed while waiting for 2 bytes","proxy":"http://127.0.0.1:62541","messages":26}}
+{"at":"2026-12-05T07:02:19.319Z","event":"ws-disconnected","detail":{"attempt":2,"delayMs":1000,"error":"connect ECONNREFUSED 127.0.0.1:62541","proxy":"http://127.0.0.1:62541","messages":26}}
+{"at":"2026-12-05T07:02:20.326Z","event":"ws-disconnected","detail":{"attempt":3,"delayMs":2000,"error":"connect ECONNREFUSED 127.0.0.1:62541","proxy":"http://127.0.0.1:62541","messages":26}}
+{"at":"2026-12-05T07:02:22.336Z","event":"ws-disconnected","detail":{"attempt":4,"delayMs":5000,"error":"connect ECONNREFUSED 127.0.0.1:62541","proxy":"http://127.0.0.1:62541","messages":26}}
+{"at":"2026-12-05T07:02:27.355Z","event":"ws-reconnected","detail":{"proxy":"http://127.0.0.1:62541","messages":26}}

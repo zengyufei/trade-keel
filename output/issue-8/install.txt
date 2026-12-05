@@ -1,10 +1,10 @@
 # .dmg and installed app
-dmg_bytes=120756489
-dmg_sha256=83c4fc03873b9637114b786a447da63fe4907edf8d287f58672e0c102776b4c5
+dmg_bytes=120756451
+dmg_sha256=109545aa6e7f946520088c77c77537c91732efdf530094fff8f99dd9db2265b2
 install_path=/Applications/TradeKeelSpike.app
 Identifier=Electron
 Format=app bundle with Mach-O thin (arm64)
 Signature=adhoc
 TeamIdentifier=not set
 quarantine_xattr=0
-first_launch_bootstrap_ms=not_timed_this_round   # 上一版 dmg 首启 2924 ms；本版热启动 bootstrap 209-235 ms
+first_launch_bootstrap_ms=not_timed_this_round   # 上一版 dmg 首启 2924 ms；本版热启动 bootstrap 214-234 ms

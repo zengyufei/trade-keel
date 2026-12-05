@@ -1,8 +1,8 @@
 # idle RSS after ready: 3 samples, 10s apart (kB)
-# source: S7 reconnect dmg (SHA-256 83c4fc03…b4c5), launch from CWD=/ via open -a
+# source: S7 reconnect dmg (SHA-256 109545aa…265b2), launch from CWD=/ via open -a
 command: open -a /Applications/TradeKeelSpike.app; wait 60s; ps -Ao pid,rss,command
-host_pid=7209
-sample=1 at=06:53:52Z total_rss_kb=419248 host_rss_kb=61728
-sample=2 at=06:54:02Z total_rss_kb=423328 host_rss_kb=62352
-sample=3 at=06:54:12Z total_rss_kb=423680 host_rss_kb=64768
+host_pid=11616
+sample=1 at=07:01:43Z total_rss_kb=407952 host_rss_kb=60272
+sample=2 at=07:01:53Z total_rss_kb=412416 host_rss_kb=60976
+sample=3 at=07:02:03Z total_rss_kb=416464 host_rss_kb=64080
 remaining_after_quit=0

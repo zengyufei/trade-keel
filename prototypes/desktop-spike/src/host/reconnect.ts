@@ -1,3 +1,5 @@
+import { redact } from './logic';
+
 export interface WsMessage {
   data: string;
 }
@@ -136,7 +138,7 @@ export class ReconnectController {
     this.options.log('ws-disconnected', {
       attempt,
       delayMs,
-      error: error instanceof Error ? error.message : String(error),
+      error: redact(error instanceof Error ? error.message : String(error)),
     });
     this.timer = this.schedule(() => {
       this.timer = null;

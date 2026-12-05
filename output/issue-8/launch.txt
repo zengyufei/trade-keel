@@ -7,30 +7,31 @@ command: cd / && open -a /Applications/TradeKeelSpike.app
 #   open_to_renderer_ready_s = windowReadyAt - t0     (== electron_bootstrap_ms + windowStartupMs, +-10 ms polling)
 #
 # Warm runs on this dmg (S7 reconnect build):
-#   run A: electron_bootstrap_ms=235 windowStartupMs=398 open_to_renderer_ready_s=0.633
-#   run B: electron_bootstrap_ms=209 windowStartupMs=421 open_to_renderer_ready_s=0.63
+#   run A: electron_bootstrap_ms=214 windowStartupMs=326 open_to_renderer_ready_s=0.540
+#   run B: electron_bootstrap_ms=228 windowStartupMs=326 open_to_renderer_ready_s=0.554
+#   run C: electron_bootstrap_ms=234 windowStartupMs=286 open_to_renderer_ready_s=0.52
 #
-# Cold first launch was not timed separately for this dmg; the previous dmg measured 3.460 s
+# Cold first launch was not timed separately for this dmg; a previous dmg measured 3.460 s
 # (LaunchServices verification dominates only on the first launch after install).
 #
-process_spawn_s=0.06
-renderer_ready_s=0.63
-electron_bootstrap_ms=209
+process_spawn_s=0.069
+renderer_ready_s=0.52
+electron_bootstrap_ms=234
 
 {
-  "mainStartedAt": 1796453534684,
-  "windowReadyAt": 1796453535105,
-  "hostReadyAt": 1796453535003,
-  "hostPid": 6749,
+  "mainStartedAt": 1796454036423,
+  "windowReadyAt": 1796454036709,
+  "hostReadyAt": 1796454036636,
+  "hostPid": 11575,
   "appVersion": "0.1.0",
   "electron": "45.6.1",
   "node": "24.23.0",
   "chrome": "156.0.8078.129",
   "cwd": "/",
-  "windowStartupMs": 421,
-  "hostStartupMs": 319,
+  "windowStartupMs": 286,
+  "hostStartupMs": 213,
   "config": {
-    "at": 1796453534997,
+    "at": 1796454036629,
     "type": "config",
     "loaded": true,
     "markerMatch": true,
@@ -40,19 +41,27 @@ electron_bootstrap_ms=209
     "requiredKeysPresent": true
   },
   "sqlite": {
-    "at": 1796453535001,
+    "at": 1796454036631,
     "type": "sqlite",
     "wrote": true,
-    "rows": 893,
+    "rows": 1245,
     "lastRow": {
-      "id": 893,
+      "id": 1245,
       "kind": "sqlite_probe",
       "payload": "{\"cwd\":\"<home>\",\"note\":\"M0 spike write/read probe\"}",
-      "created_at": "2026-12-05T06:52:14.999Z"
+      "created_at": "2026-12-05T07:00:36.630Z"
     },
     "dbFile": "<home>/Library/Application Support/trade-keel-spike/spike.db",
     "directory": "<home>/Library/Application Support/trade-keel-spike",
     "envLeaked": false
   },
-  "ws": null
+  "ws": {
+    "at": 1796454038914,
+    "type": "ws",
+    "connected": true,
+    "viaProxy": true,
+    "proxy": "http://127.0.0.1:62541",
+    "messages": 9,
+    "message": "{\"seq\":9,\"source\":\"spike-ws-server\",\"at\":1796454038910}"
+  }
 }

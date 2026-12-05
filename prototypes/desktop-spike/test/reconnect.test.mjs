@@ -5,7 +5,7 @@ import { ReconnectController } from '../dist/host/reconnect.js';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-function harness({ failures = 0 } = {}) {
+function harness({ failures = 0, backoffMs } = {}) {
   const tasks = [];
   const events = [];
   const messages = [];
@@ -37,7 +37,7 @@ function harness({ failures = 0 } = {}) {
     cancel: task => {
       task.cancelled = true;
     },
-    backoffMs: [500, 1000, 2000],
+    backoffMs,
   });
   return { controller, tasks, events, messages, handlers, connections, calls: () => calls };
 }
@@ -104,13 +104,19 @@ test('backoff grows to the cap and keeps retrying', async () => {
   const h = harness({ failures: Number.MAX_SAFE_INTEGER });
   h.controller.start();
   await flush();
-  for (let i = 0; i < 5; i += 1) {
+  const scheduled = 7;
+  for (let i = 0; i < scheduled - 1; i += 1) {
     h.tasks[h.tasks.length - 1].fn();
     await flush();
+    assert.equal(h.tasks.length, i + 2, 'a new retry must be scheduled after every failure');
   }
   assert.deepEqual(
     h.tasks.map(t => t.delayMs),
-    [500, 1000, 2000, 2000, 2000, 2000],
+    [500, 1000, 2000, 5000, 10000, 10000, 10000],
   );
+  assert.equal(h.tasks.at(-1).cancelled, false);
+  h.tasks.at(-1).fn();
+  await flush();
+  assert.equal(h.tasks.at(-1).delayMs, 10000, 'retry continues at the 10 s cap');
   h.controller.stop();
 });
