@@ -139,6 +139,9 @@ export class ReconnectController {
       attempt,
       delayMs,
       error: redact(error instanceof Error ? error.message : String(error)),
+      ...(error && typeof (error as { failureClass?: string }).failureClass === 'string'
+        ? { class: (error as { failureClass: string }).failureClass }
+        : {}),
     });
     this.timer = this.schedule(() => {
       this.timer = null;

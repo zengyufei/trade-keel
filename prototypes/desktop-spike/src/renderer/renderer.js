@@ -40,6 +40,10 @@ function handleEvent(event) {
   } else if (event.type === 'ready') {
     text('hostPid', event.hostPid ?? '—');
     text('hostCwd', event.hostCwd ?? '—');
+  } else if (event.type === 'ws-lifecycle' || event.type === 'ws-error') {
+    state.lifecycle = event;
+    text('wsEvent', event.type === 'ws-error' ? `ws-error: ${String(event.error ?? '')}` : String(event.event ?? ''));
+    text('wsEventAt', event.at ? new Date(Number(event.at)).toISOString() : '—');
   } else if (event.type === 'host-exit') {
     text('hostState', `已退出 (code=${String(event.code)}, signal=${String(event.signal)})`);
   } else if (event.type === 'stopped') {

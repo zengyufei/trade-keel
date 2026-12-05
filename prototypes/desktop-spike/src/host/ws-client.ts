@@ -58,11 +58,43 @@ export interface ProxyTarget {
   path?: string;
 }
 
-function connect(host: string, port: number): Promise<net.Socket> {
+export type WsConnectFailure = 'auth' | 'disconnect' | 'unreachable' | 'timeout' | 'error';
+
+export class WsConnectError extends Error {
+  constructor(
+    readonly failureClass: WsConnectFailure,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'WsConnectError';
+  }
+}
+
+function classify(error: unknown, phase: string): WsConnectError {
+  if (error instanceof WsConnectError) return error;
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === 'ETIMEDOUT' || /timeout/i.test(message)) return new WsConnectError('timeout', `${phase}: timeout`);
+  if (code === 'ECONNREFUSED') return new WsConnectError('unreachable', `${phase}: connection refused`);
+  if (code === 'ECONNRESET' || code === 'EPIPE') return new WsConnectError('disconnect', `${phase}: connection closed`);
+  return new WsConnectError('error', `${phase}: ${message}`);
+}
+
+function connect(host: string, port: number, timeoutMs = 10000): Promise<net.Socket> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
-    socket.once('connect', () => resolve(socket));
-    socket.once('error', reject);
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new WsConnectError('timeout', `proxy connect: no connection within ${timeoutMs}ms`));
+    }, timeoutMs);
+    socket.once('connect', () => {
+      clearTimeout(timer);
+      resolve(socket);
+    });
+    socket.once('error', error => {
+      clearTimeout(timer);
+      reject(classify(error, 'proxy connect'));
+    });
   });
 }
 
@@ -84,7 +116,8 @@ async function openTunnel(
   socket.write(`CONNECT ${host}:${port} HTTP/1.1\r\nHost: ${host}:${port}\r\n\r\n`);
   const head = (await reader.takeUntil('\r\n\r\n')).toString('latin1');
   const status = Number(head.split(' ')[1]);
-  if (status !== 200) throw new Error(`proxy CONNECT rejected: ${head.split('\r\n')[0]}`);
+  if (status === 407) throw new WsConnectError('auth', 'proxy CONNECT rejected credentials (407)');
+  if (status !== 200) throw new WsConnectError('error', `proxy CONNECT rejected: ${head.split('\r\n')[0]}`);
   return { socket, reader };
 }
 
