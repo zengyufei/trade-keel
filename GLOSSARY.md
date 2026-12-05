@@ -51,3 +51,19 @@
 | 角色名称 | 权限代码标识 | 核心权限边界 | 来源（Issue / ADR） |
 | :--- | :--- | :--- | :--- |
 | — | — | 当前代码库暂无显式定义，后续随业务迭代由 ArchBot 补充 | Issue #1 |
+
+---
+
+## 4. 代理与网络验证术语
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| OKX 出站代理 | `okx_proxy` | K 线服务与桌面端访问 OKX REST/WebSocket 时使用的代理配置键；只表达代理地址与类型，不表示已连通 | okxProxy、exchange_proxy | 技术方案 §5、#10 |
+| K 线服务出站代理 | `kline_service_proxy` | 桌面端访问远端 K 线服务 REST/WebSocket 时使用的独立代理配置键，与 `okx_proxy` 分别配置、分别验证 | service_proxy、remote_proxy | 技术方案 §5、#10 |
+| 代理类型 | `proxy_type` | 仅 `http`、`https`、`socks5` 三种字面量的枚举 | scheme、protocol、proxy_kind | #10 |
+| 代理链路 | `proxy_link` | 一条独立出站路径，取值为 `okx` 或 `kline_service`；一条链路通过不代表另一条 | proxy_path、route | #10 |
+| 代理 fail-closed | `proxy_fail_closed` | 显式启用代理后，代理不可达、认证失败或连接中断即失败，禁止回退直连的行为约束 | failover、fallback | 技术方案 §5/§7、REQ-M0-05 |
+| 静默直连 | `proxy_bypass` | 代理已显式启用却绕过代理直连的被禁止行为；判定以受控端点与代理两侧请求计数为准 | bypass、fallback direct | #10 |
+| 受控测试端点 | `controlled_test_endpoint` | 本票自建、可重复、可记录请求的 HTTP/HTTPS/WebSocket 测试服务，不访问第三方 | mock server、echo | #10 |
+| 测试代理 | `test_proxy` | 本票自建、支持三种协议、认证与故障注入的代理，仅用于验证 | fake proxy、本地代理 | #10 |
+| 测试认证标记 | `proxy_auth_canary` | 只用于证明认证值未泄露的唯一测试字符串；真实凭证不得使用 | test password、dummy token | #10 |

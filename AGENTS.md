@@ -26,6 +26,8 @@
   - 历史否决范围台账：`.out-of-scope/`
 - **一次性原型目录 `prototypes/`**：边界与目录结构由 `ArchBot` 定义；`prototypes/kline-bootstrap/` 仅在所关联 Issue（#7）范围内允许 `BackendBot` 写入，票结后冻结。原型不并入产品构建链，不得被产品目录引用。
 - **原型工具脚本**：`scripts/build-kline-prototype.sh`、`scripts/measure-prototype.sh` 由 `ArchBot` 维护，`BackendBot` 可在对应 Issue 内使用但不改接口。
+- **代理验证原型（#10）**：`prototypes/proxy-harness/`（受控测试端点、三种协议的测试代理、测试 CA、故障注入、矩阵 runner、canary 扫描）与 `prototypes/proxy-probe/`（Go 出站代理探测）仅允许 `BackendBot` 在 #10 范围内写入，票结即冻结，整目录可丢弃。
+- **桌面样机可写窗口**：`prototypes/desktop-spike/` 在 #8 与 #10 内允许 `FrontendBot` 写入；#10 只补代理配置与探测入口，#10 关闭后冻结。
 - **严格禁止任何 Bot 修改**：`.env`、`.env.local`、`.env.production`、生产部署密钥与 CI 安全策略文件。真实凭证文件不得读取、输出、提交或打包。
 - **共享文件变更**：研发 Bot 发现契约、术语或架构决策需要变化时，暂停相关改动并上报 `@ArchBot`；不得在业务分支直接改写上述专属文件。
 
@@ -62,6 +64,13 @@
 - 单元测试（在原型目录执行）：`cd prototypes/kline-bootstrap && go test ./...`
 - 配置校验：`./dist/kline-prototype-<os>-<arch> validate --config prototypes/kline-bootstrap/config.example.json`
 - 资源测量：`./scripts/measure-prototype.sh dist/kline-prototype-<os>-<arch>`
+
+### M0 一次性代理验证（`prototypes/proxy-harness`、`prototypes/proxy-probe`，不并入产品构建链）
+
+- 启动受控测试面（代理与端点端口均由环境变量传入）：`cd prototypes/proxy-harness && ./run.sh`
+- 构建 Go 出站探测：`cd prototypes/proxy-probe && go build ./...`
+- 跑完整代理矩阵（输出到 `output/issue-10/`）：`cd prototypes/proxy-harness && ./run-matrix.sh`
+- canary 零泄露扫描：`cd prototypes/proxy-harness && ./scan-canary.sh <path>...`
 
 ## 4. 端口与测试数据隔离约定
 
