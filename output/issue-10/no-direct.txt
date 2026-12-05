@@ -1,0 +1,33 @@
+# 零直连判定：端点按对端地址记账，非代理源地址（127.0.0.3）的请求即直连
+# 期望：每格 direct=0，合计 0；direct=-1 表示记账接口不可达，按失败计
+
+cell	direct
+success/go-okx/http/rest	0
+success/go-okx/http/ws	0
+success/go-okx/https/rest	0
+success/go-okx/https/ws	0
+success/go-okx/socks5/rest	0
+success/go-okx/socks5/ws	0
+success/go-okx/http/https-target/rest	0
+success/go-okx/http/https-target/ws	0
+success/go-okx/socks5/https-target/rest	0
+success/go-okx/socks5/https-target/ws	0
+success/go-okx/http/forward-uri/rest	0
+fail/go-okx/http/unreachable	0
+fail/go-okx/http/auth	0
+fail/go-okx/http/cut	0
+fail/go-okx/https/unreachable	0
+fail/go-okx/https/auth	0
+fail/go-okx/https/cut	0
+fail/go-okx/socks5/unreachable	0
+fail/go-okx/socks5/auth	0
+fail/go-okx/socks5/cut	0
+fail/go-okx/http/refused	0
+fail/go-okx/https/refused	0
+fail/go-okx/socks5/refused	0
+reconnect/go-okx/http	0
+reconnect/go-okx/https	0
+reconnect/go-okx/socks5	0
+
+total_direct_requests=0
+direct_unavailable_cells=0

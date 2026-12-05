@@ -1,0 +1,13 @@
+# run-matrix.sh 完整输出（2026-12-05T02:03Z，干净 worktree，head 0a3082a，基线 83d594db）
+$ ./prototypes/proxy-harness/run-matrix.sh
+matrix: all implemented cells as expected; desktop cells pending
+canary_hits=0
+rc=0
+
+# 汇总
+success_matrix_pass=11
+fail_matrix_pass=12
+reconnect_pass=3
+pending_cells=36
+total_direct_requests=0
+direct_unavailable_cells=0

@@ -1,0 +1,53 @@
+# 可写边界核对
+
+基线：origin/main = 83d594db，证据 head = 0a3082a
+生成命令：git diff --name-only 83d594db...0a3082a（34 个文件）
+
+允许写入（本 PR 实际改动）：
+- prototypes/proxy-harness/**
+- prototypes/proxy-probe/**
+- output/issue-10/**
+- AGENTS.md（仅一处：ArchBot 删除 §3 的“随 WP1/WP2 落地启用”过渡说明一行；§9 未动）
+
+明确未改（PR diff 中不出现）：
+- prototypes/kline-bootstrap/**（#7 已冻结）
+- prototypes/desktop-spike/**（等 #8 / Q1）
+- 产品目录、CI、scripts/ci-local.sh
+- GLOSSARY.md / docs/**
+- 根 go.work / 根 go.mod（无新增）
+
+完整文件清单：
+AGENTS.md
+output/issue-10/README.md
+output/issue-10/boundary.txt
+output/issue-10/env.txt
+output/issue-10/fail-matrix.txt
+output/issue-10/no-direct.txt
+output/issue-10/ports.txt
+output/issue-10/raw/.gitignore
+output/issue-10/reconnect.txt
+output/issue-10/redaction.txt
+output/issue-10/run-matrix.txt
+output/issue-10/success-matrix.txt
+output/issue-10/summary.md
+prototypes/proxy-harness/.gitignore
+prototypes/proxy-harness/README.md
+prototypes/proxy-harness/cmd/harness/admin.go
+prototypes/proxy-harness/cmd/harness/main.go
+prototypes/proxy-harness/cmd/harness/tls.go
+prototypes/proxy-harness/cmd/matrix/main.go
+prototypes/proxy-harness/go.mod
+prototypes/proxy-harness/go.sum
+prototypes/proxy-harness/internal/certs/certs.go
+prototypes/proxy-harness/internal/endpoint/endpoint.go
+prototypes/proxy-harness/internal/testproxy/proxy.go
+prototypes/proxy-harness/run-matrix.sh
+prototypes/proxy-harness/run.sh
+prototypes/proxy-harness/scan-canary.sh
+prototypes/proxy-probe/README.md
+prototypes/proxy-probe/cmd/probe/connect.go
+prototypes/proxy-probe/cmd/probe/main.go
+prototypes/proxy-probe/cmd/probe/main_test.go
+prototypes/proxy-probe/cmd/probe/socks5.go
+prototypes/proxy-probe/go.mod
+prototypes/proxy-probe/go.sum

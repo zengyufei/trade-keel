@@ -1,0 +1,15 @@
+# 重连矩阵：3 链路 × 3 代理入口 = 9 格
+# 口径：WS 先建立并完成一次收发 → 代理切断已建立连接 → 同端口停止注入 → 探针重连成功
+# 每格记录 established_ms / cut_at_ms / recovery_ms / attempts / final=recovered
+# （旧 --reconnect 2 语义为总尝试 3 次，仅保留给手工单次探测，矩阵不再使用）
+
+cell	status	class	direct	detail
+reconnect/go-okx/http	pass	none	0	probe result=expected mode=recover proxy=http://127.0.0.1:50636 target=ws://127.0.0.1:50632/reconnect_go-okx_http/ws attempts=2 class=none established_ms=3 cut_at_ms=603 recovery_ms=2561 final=recovered (exit=0)
+reconnect/go-okx/https	pass	none	0	probe result=expected mode=recover proxy=https://127.0.0.1:50660 target=ws://127.0.0.1:50655/reconnect_go-okx_https/ws attempts=2 class=none established_ms=8 cut_at_ms=606 recovery_ms=2566 final=recovered (exit=0)
+reconnect/go-okx/socks5	pass	none	0	probe result=expected mode=recover proxy=socks5://127.0.0.1:50681 target=ws://127.0.0.1:50674/reconnect_go-okx_socks5/ws attempts=2 class=none established_ms=4 cut_at_ms=605 recovery_ms=2568 final=recovered (exit=0)
+reconnect/desktop-okx/http	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-okx/https	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-okx/socks5	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/http	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/https	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
+reconnect/desktop-kline_service/socks5	pending		0	runner 接口占位，等 #8 合并后由 FrontendBot 接入
