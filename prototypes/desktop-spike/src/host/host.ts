@@ -3,6 +3,7 @@ import path from 'node:path';
 import { configDir, markerMatches, parseDotEnv, parsePort, redact } from './logic';
 import { ReconnectController } from './reconnect';
 import { connectWsThroughProxy } from './ws-client';
+import { parseProxy } from '../proxy/proxy-connect';
 
 const { DatabaseSync } = require('node:sqlite') as {
   DatabaseSync: new (file: string) => {
@@ -113,7 +114,18 @@ let ws: ReconnectController | null = null;
 let received = 0;
 const wsPort = parsePort(env.SPIKE_WS_PORT);
 const proxyUrl = env.SPIKE_WS_PROXY;
-if (wsPort !== null && proxyUrl) {
+// Parse/validate the configured proxy scheme up front so a bad .env fails with a
+// clear lifecycle error instead of only inside the first connect attempt.
+let proxyConfig: ReturnType<typeof parseProxy> | null = null;
+if (proxyUrl) {
+  try {
+    proxyConfig = parseProxy(proxyUrl);
+  } catch (error) {
+    emit({ type: 'error', stage: 'proxy-config', message: redact(String(error)) });
+    proxyConfig = null;
+  }
+}
+if (wsPort !== null && proxyConfig) {
   ws = new ReconnectController({
     connect: handlers =>
       connectWsThroughProxy(
