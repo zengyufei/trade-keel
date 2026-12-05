@@ -184,14 +184,7 @@ async function runCell(spec) {
 
     let args = [spec.proto, '--proxy', proxyUrl, '--target', target, '--timeout', '5s'];
     if (spec.recover) args = args.concat(['--recover', '8', '--recover-deadline', '20s']);
-    let result;
-    if (spec.refused) {
-      await adminCall(info.admin_port, `/_admin/proxy/close?scheme=${spec.scheme}`);
-      await sleep(150);
-      result = await runProbe(args, probeEnv);
-    } else {
-      result = await runProbe(args, probeEnv);
-    }
+    const result = await runProbe(args, probeEnv);
     fs.writeFileSync(path.join(dir, 'probe.log'), `${result.stdout}${result.stderr}`, { mode: 0o600 });
     const line = result.stdout.trim().split('\n').at(-1) ?? '';
     const directA = await directCount(info.endpoints.A.addr, info.endpoints.A.http_port);
@@ -217,9 +210,15 @@ async function runCell(spec) {
   }
 }
 
-function writeMatrix(file, header, rows) {
-  const body = [`# ${header}`, '# 桌面链路：prototypes/desktop-spike 的 Node 代理栈（http/https/socks5 + TLS 解耦）', '', 'cell\tstatus\tclass\tdirect\tdetail'];
-  for (const row of rows) body.push(`${row.name}\t${row.status}\t${row.class}\t${row.direct}\t${row.detail}`);
+function writeMatrix(file, header, rows, withExpect = false) {
+  const columns = withExpect ? 'cell\tstatus\tclass\texpect_class\tdirect\tdetail' : 'cell\tstatus\tclass\tdirect\tdetail';
+  const body = [`# ${header}`, '# 桌面链路：prototypes/desktop-spike 的 Node 代理栈（http/https/socks5 + TLS 解耦）', '', columns];
+  for (const row of rows) {
+    const line = withExpect
+      ? `${row.name}\t${row.status}\t${row.class}\t${row.expect_class ?? ''}\t${row.direct}\t${row.detail}`
+      : `${row.name}\t${row.status}\t${row.class}\t${row.direct}\t${row.detail}`;
+    body.push(line);
+  }
   fs.writeFileSync(path.join(outDir, file), `${body.join('\n')}\n`);
 }
 
@@ -230,7 +229,7 @@ for (const spec of specs) {
 }
 
 writeMatrix('success-matrix.txt', '成功矩阵（桌面 12 格）', results.filter(r => r.cell === 'success'));
-writeMatrix('fail-matrix.txt', '失败矩阵（桌面 18 格）', results.filter(r => r.cell === 'fail'));
+writeMatrix('fail-matrix.txt', '失败矩阵（桌面 18 格）', results.filter(r => r.cell === 'fail'), true);
 writeMatrix('reconnect.txt', '重连矩阵（桌面 6 格）', results.filter(r => r.cell === 'reconnect'));
 
 // Supplementary cells (NOT part of the 36-cell contract): they make the

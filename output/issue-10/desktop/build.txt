@@ -2,7 +2,6 @@
 # Two consumers of the same code revision: the 36-cell matrix uses dist/proxy/probe.js,
 # the installed app uses the packaged dmg. After the #110 fix round both are built from
 # commit 1aa291c, so one on-disk dmg serves both rows (recomputable with shasum).
-date_utc=2026-12-05T08:50:00Z
 matrix_build_utc=2026-12-05T14:21:22Z
 app_build_utc=2026-12-05T14:21:22Z
 git_status_porcelain_before_build=clean

@@ -7,9 +7,10 @@
 
 **口径**：
 - 这 36 格由 desktop-spike 的 Node 出站栈执行（`dist/proxy/probe.js`，源码 `src/proxy/**`），不是 Linux 目标机证据；
-  证据在 `success-matrix.txt` / `fail-matrix.txt` / `reconnect.txt`，matrix build = `407c699` / dmg `666f99fd…`。
+  证据在 `success-matrix.txt` / `fail-matrix.txt` / `reconnect.txt`，build = `1aa291c` / dmg `c3431e74…`
+  （与下方安装版 app 同 commit、同包，`build.txt` 两行都指向这个可复算的包）。
 - 安装版 app 另做 3 条 smoke（http/https/socks5），见 `app-smoke.txt`，**三条全绿**；host 与 probe 共用同一 `src/proxy` 栈，
-  app build = `e78c47c` / dmg `84bad02d…`（两个 dmg 不同，别混用）。
+  同一 build = `1aa291c` / dmg `c3431e74…`（matrix 与 app 同一次构建，不再区分两个包）。
   精度：安装版 host 当前只连 `ws://` 目标（spike 的 .env 配置是 ws 目标）；`wss`（目标 TLS）覆盖来自 probe 矩阵，不是安装版实测。
 - 两者都不是 Linux 目标机证据。
 
@@ -32,8 +33,8 @@
 
 - `ws-lifecycle` 事件已进 renderer（新增“生命周期事件/事件时间”行）与 `launch-report.json`（`lifecycle` 字段）；
   安装版实测 `lifecycle.event=ws-connected` 落盘。
-  **错误口径**：没有独立的 `ws-error` 事件；连接/收发错误只经 lifecycle 里的 `class` 字段（`auth/unreachable/disconnect/timeout`）表达，
-  `launch-report` 不另设 `wsError` 字段。
+  **错误口径**：`wsError` 是保留的兼容字段，当前恒为 null（`src/main.ts` 与 `launch-report-*.json` 里仍存在，renderer 的 `ws-error` 分支不会被触发）；
+  连接/收发错误只经 lifecycle 里的 `class` 字段（`auth/unreachable/disconnect/timeout`）表达。
 - 连接超时按阶段分类：代理/TLS/握手阶段无字节 → `class=timeout`；407/认证失败 → `class=auth`；
   refused → `unreachable`；RST/断开 → `disconnect`；重连日志带 `class`。#107 的重连语义保持不变（见 §4 用例）。
 
@@ -44,6 +45,7 @@
 - 桌面 `refused`（监听关闭）与 absolute-URI 转发未纳入 36 格；`refused`/`timeout` 由补充 2 格覆盖，WP2 Go 链路已有对应实现。
 - 已支持：chunked REST 响应解析、socks5 no-auth 与 username/password 两种方法、WebSocket 帧长 16/64 位编码
   （control frame payload 上限 125 字节）。WS 连接在握手后不再有绝对死线，改为按数据重置的空闲死线（默认 60 s，`SPIKE_WS_IDLE_MS` 可覆盖）。
+- 已知资源泄漏（本轮未修，后续单独处理）：`proxy-connect.ts` 失败路径 detach 后未 destroy socket，`ws-socket.ts` 非 101 响应未关 socket。
 - Electron 主进程的 renderer 展示只做了事件行，未做完整 UI 设计。
 
 ## 4. 复跑命令
