@@ -1,1 +1,29 @@
-rows_after_lifecycle_and_rss_runs: see counts above (each launch appends one sqlite_probe; ws rows come from S5)
+# database: <home>/Library/Application Support/trade-keel-spike/spike.db
+schema:
+CREATE TABLE spike_events (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL)
+CREATE TABLE sqlite_sequence(name,seq)
+counts: [{"kind":"sqlite_probe","n":2},{"kind":"ws_message","n":335}]
+latest_rows:
+[
+  {
+    "id": 337,
+    "kind": "ws_message",
+    "payload": "{\"seq\":16,\"body\":\"{\\\"seq\\\":16,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118632}\"}",
+    "created_at": "2026-12-05T05:21:58.634Z"
+  },
+  {
+    "id": 336,
+    "kind": "ws_message",
+    "payload": "{\"seq\":15,\"body\":\"{\\\"seq\\\":15,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118382}\"}",
+    "created_at": "2026-12-05T05:21:58.383Z"
+  },
+  {
+    "id": 335,
+    "kind": "ws_message",
+    "payload": "{\"seq\":14,\"body\":\"{\\\"seq\\\":14,\\\"source\\\":\\\"spike-ws-server\\\",\\\"at\\\":1796448118131}\"}",
+    "created_at": "2026-12-05T05:21:58.132Z"
+  }
+]
+marker_bytes_in_sqlite=no
+persistence: sqlite_probe rows went 1 -> 2 after one extra launch of the installed app; the DB stays at <home>/Library/Application Support/trade-keel-spike/spike.db
+env_integrity: marker_bytes_in_sqlite=no (raw DB bytes searched for the 32-hex marker)

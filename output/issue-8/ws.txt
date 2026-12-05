@@ -1,5 +1,8 @@
-# test WebSocket through self-written HTTP CONNECT proxy
-ws_server: node tools/ws-server.mjs (SPIKE_WS_PORT from env)
-proxy: node tools/connect-proxy.mjs (SPIKE_PROXY_PORT from env, HTTP CONNECT)
-ws_listen_port=62540 proxy_listen_port=62541
-host reads SPIKE_WS_PORT/SPIKE_WS_PROXY from the fixed .env, connects via proxy, inserts each message into SQLite
+# test WebSocket through a self-written HTTP CONNECT proxy
+commands:
+  SPIKE_WS_PORT=62540 node tools/ws-server.mjs
+  SPIKE_PROXY_PORT=62541 node tools/connect-proxy.mjs
+  open -a /Applications/TradeKeelSpike.app
+host reads SPIKE_WS_PORT/SPIKE_WS_PROXY from the fixed .env, tunnels via HTTP CONNECT, and inserts every message into SQLite
+db_counts: [{"kind":"sqlite_probe","n":2},{"kind":"ws_message","n":335}]
+note: ws_message rows include only runs against the current DB; earlier runs are in lifecycle/rss reports
