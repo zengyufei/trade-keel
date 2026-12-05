@@ -1,0 +1,61 @@
+# k1-cli-and-config — K1 运行入口与配置契约（冻结）
+
+> **状态**：**已确认**（ADR-0007 `Accepted`，owner 于 #13 拍板）
+> **适用**：Kline 0.1（K1）。本文件是 `services/kline/` 实现期必须遵守的配置与命令契约；`prototypes/kline-bootstrap/` 为冻结参考，不是契约。
+
+## 1. 子命令
+
+| 子命令 | 行为 | 退出码 |
+| :--- | :--- | :--- |
+| `validate --config <path>` | 加载并严格校验配置；成功向 stdout 打印 `ok config=<path>` | `0` 通过 / `2` 配置错误 / `1` IO 或用法错误 |
+| `run --config <path>` | 校验配置 → stdout 打印 `ready` → 等 SIGINT/SIGTERM → 在 `shutdown_timeout_seconds` 内优雅退出 | `0` 正常 / `2` 配置错误 / `1` 其它 |
+| `health --config <path>` | 纯 CLI 诊断，**不监听端口**；分类报告「进程就绪 / 配置有效 / 各外部依赖状态」 | 依赖全部可用或未接入 `0`；已配置依赖探测失败非零；配置错误 `2` |
+
+退出码约定之外不得引入；`health`（命令）≠ `data_health`（行情新鲜度四态），见 GLOSSARY。
+
+## 2. 配置 schema（K1 `version=1`，全部字段必填）
+
+| 字段 | 类型 | 约束 |
+| :--- | :--- | :--- |
+| `version` | 整数 | 必须为 `1` |
+| `service.name` | 字符串 | 非空，≤ 64 字节 |
+| `service.environment` | 字符串 | `dev` / `staging` / `prod` |
+| `logging.level` | 字符串 | `debug` / `info` / `warn` / `error` |
+| `logging.format` | 字符串 | `text` / `json` |
+| `shutdown_timeout_seconds` | 整数 | `1`–`300` |
+
+- 配置为 JSON，标准库解析；**每一层未知键一律拒绝**。
+- 保留但 K1 不解析的分节（由后续票增量加入）：`database`（#15/#17）、`okx`（#17）、`proxy`（#88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
+- 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
+
+## 3. 坏配置矩阵（10 类，继承原型 `testdata/bad/` 并固化）
+
+| # | 类别 | 期望 |
+| :-- | :--- | :--- |
+| 1 | 缺必填字段（如缺 `service.environment`） | exit `2`，定位到字段 |
+| 2 | 类型错误 | exit `2`，定位到字段 |
+| 3 | 未知键（顶层或子对象内） | exit `2`，报未知键路径 |
+| 4 | 非法枚举（`logging.level`/`format`/`environment`） | exit `2` |
+| 5 | 数值越界（`shutdown_timeout_seconds` 为 0 或 301） | exit `2` |
+| 6 | 空文件 | exit `2` |
+| 7 | JSON 语法错（第 3 行缺逗号） | exit `2`，带行列 |
+| 8 | 顶层是数组而非对象 | exit `2` |
+| 9 | 配置文件不存在 | exit `2`（IO 归类为配置错误） |
+| 10 | 路径是目录 | exit `2` |
+
+## 4. `health` 报告语义
+
+- 三类分区输出：`process_ready`、`config_valid`、各外部依赖（`postgres`、`okx` 等）。
+- K1 未接入依赖必须显式标 `unconfigured` / `not_connected`，**任何情况下不得输出 `healthy`**。
+- 仅当「已配置依赖探测失败」时以非零退出；未配置依赖不导致非零退出。
+
+## 5. 干净目标机验收口径
+
+- macOS Apple Silicon：出**实测**证据（`validate`/`run`/`health` 三命令 + 优雅退出）。
+- Linux x86_64：只做**构建 + 容器冒烟**，实机运行标「未验证」。
+- Windows：不承诺、不声明。
+- 证据落 `output/issue-13/`，脱敏（家目录、凭证、绝对路径）。
+
+## 6. 与原型的关系
+
+`prototypes/kline-bootstrap/`（#7）保持冻结只读。产品代码位于 `services/kline/`（独立 Go module），**不得 import 或复制原型包路径**；可参考其校验、错误定位与优雅退出纪律，但以本契约与 ADR-0007 为准。
