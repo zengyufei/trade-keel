@@ -1,5 +1,13 @@
 # M0 kline-bootstrap 原型验证摘要（Issue #7）
 
+## 2026-12-05 follow-up（Issue #103）
+
+旧附件 `vcs.modified=true`，无法证明构建自干净源码。已从干净 worktree
+（HEAD `133086f54d47a7a1a2eccb15428e1001762441e1`，`git status --porcelain`
+为空）重建并重发 `prototype-m0-02` 附件：两个二进制现在均为
+`vcs.revision=133086f54d47a7a1a2eccb15428e1001762441e1`、`vcs.modified=false`，
+证据见 `output/issue-103/build.txt`。旧附件已删除，release 中只保留新产物。
+
 - 分支：`feat/be-7-kline-prototype`
 - 原型目录：`prototypes/kline-bootstrap/`（独立 `go.mod`，仅标准库）
 - 构建：`./scripts/build-kline-prototype.sh`，详见 `build.txt`

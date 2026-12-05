@@ -1,0 +1,37 @@
+# 构建记录（Issue #103 follow-up，2026-12-05T05:27Z）
+
+## 可复现事实
+
+- 构建 commit：133086f54d47a7a1a2eccb15428e1001762441e1（133086f5）
+- 构建前 `git status --porcelain`：空
+- 构建前 `git rev-parse HEAD`：133086f54d47a7a1a2eccb15428e1001762441e1
+- `.gitignore` 含 `dist/`；`git ls-files dist` 为空
+- 命令：`./scripts/build-kline-prototype.sh`
+- VCS stamping：保留（未使用 `-buildvcs=false`）
+- 构建机：Darwin arm64，go version go1.27.4 darwin/arm64
+- 交叉编译：`CGO_ENABLED=0 GOOS=<os> GOARCH=<arch> go build -trimpath -ldflags "-s -w -X main.version=133086f5"`
+
+## 核心验收：go version -m 原样输出
+
+dist/kline-prototype-darwin-arm64:
+	build	vcs.revision=133086f54d47a7a1a2eccb15428e1001762441e1
+	build	vcs.modified=false
+
+dist/kline-prototype-linux-amd64:
+	build	vcs.revision=133086f54d47a7a1a2eccb15428e1001762441e1
+	build	vcs.modified=false
+
+## 产物
+
+dist/kline-prototype-darwin-arm64
+  bytes=1961362
+  b1b34c49b4feac95c189d2af8a9ee65e185ef886323f05f7ba599c45155d320d
+dist/kline-prototype-linux-amd64
+  bytes=1990816
+  87f34c63c2700cd5229552a645594682f96e31ae3ff8f6941dcf1e3c9e88df89
+
+## 说明
+
+- 修复方式是让工作区干净（忽略 dist/），不是抹掉 VCS 信息。
+- 未使用兜底 `-buildvcs=false`。
+- 旧附件（vcs.modified=true）已删除并由本次附件替换，release 中只保留一份。
