@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>TradeKeel M0 Spike</title>
+    <style>
+      :root { color-scheme: dark; --bg:#0e1420; --card:#161f30; --line:#26344d; --text:#e8eefc; --muted:#8fa3c4; --ok:#38d39f; --bad:#ff6b6b; --accent:#5aa9ff; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      .sub { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+      .card h2 { font-size: 13px; color: var(--accent); margin: 0 0 12px; letter-spacing: .3px; }
+      .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed #1d2940; }
+      .row:last-child { border-bottom: 0; }
+      .k { color: var(--muted); }
+      .v { text-align: right; word-break: break-all; max-width: 70%; }
+      .ok { color: var(--ok); }
+      .bad { color: var(--bad); }
+      footer { margin-top: 20px; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+      button { background: #23324d; color: var(--text); border: 1px solid #35507a; border-radius: 7px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+      button:hover { border-color: var(--accent); }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>TradeKeel M0 Desktop Spike</h1>
+    <div class="sub" id="version">Electron / Node 版本加载中…</div>
+    <div class="grid">
+      <section class="card">
+        <h2>固定配置目录（REQ-M0-08）</h2>
+        <div class="row"><span class="k">.env 已加载</span><span class="v" id="cfgLoaded">—</span></div>
+        <div class="row"><span class="k">唯一标记校验</span><span class="v" id="cfgMarker">—</span></div>
+        <div class="row"><span class="k">配置目录（脱敏）</span><span class="v" id="cfgPath">—</span></div>
+        <div class="row"><span class="k">宿主启动 CWD</span><span class="v" id="cfgCwd">—</span></div>
+      </section>
+      <section class="card">
+        <h2>SQLite 小样（S4）</h2>
+        <div class="row"><span class="k">表内行数</span><span class="v" id="dbRows">—</span></div>
+        <div class="row"><span class="k">数据库文件</span><span class="v" id="dbFile">—</span></div>
+        <div class="row"><span class="k">.env 泄漏进库</span><span class="v" id="dbLeak">—</span></div>
+      </section>
+      <section class="card">
+        <h2>测试 WebSocket（S5）</h2>
+        <div class="row"><span class="k">连接</span><span class="v" id="wsState">—</span></div>
+        <div class="row"><span class="k">代理（脱敏）</span><span class="v" id="wsProxy">—</span></div>
+        <div class="row"><span class="k">已收消息</span><span class="v" id="wsMessages">0</span></div>
+        <div class="row"><span class="k">最新消息</span><span class="v" id="wsLast">—</span></div>
+      </section>
+      <section class="card">
+        <h2>本地 Node 宿主（S1/S6）</h2>
+        <div class="row"><span class="k">宿主 PID</span><span class="v" id="hostPid">—</span></div>
+        <div class="row"><span class="k">宿主 CWD</span><span class="v" id="hostCwd">—</span></div>
+        <div class="row"><span class="k">退出状态</span><span class="v" id="hostState">运行中</span></div>
+        <p class="sub">关闭窗口不会终止宿主；用菜单「退出（终止宿主）」或下方按钮显式退出。</p>
+      </section>
+    </div>
+    <footer>
+      <button id="quit">退出应用（终止宿主）</button>
+      <span>M0 一次性原型 · 不接实盘 · 不读取真实凭证</span>
+    </footer>
+    <script src="./renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-app/
+*.dmg
+*.dmg.blockmap
+.env
+.expected-marker
+*.log
