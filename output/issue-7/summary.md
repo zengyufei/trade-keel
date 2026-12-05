@@ -2,11 +2,12 @@
 
 ## 2026-12-05 follow-up（Issue #103）
 
-旧附件 `vcs.modified=true`，无法证明构建自干净源码。已从干净 worktree
-（HEAD `133086f54d47a7a1a2eccb15428e1001762441e1`，`git status --porcelain`
-为空）重建并重发 `prototype-m0-02` 附件：两个二进制现在均为
-`vcs.revision=133086f54d47a7a1a2eccb15428e1001762441e1`、`vcs.modified=false`，
-证据见 `output/issue-103/build.txt`。旧附件已删除，release 中只保留新产物。
+旧 tag `eec845a9` 与附件 `vcs.revision` 不一致；`#104` 合并后已把
+`prototype-m0-02` 重指到 `d42e90f5ad09dec69a96539c91fea85b4603af6a`，并从该 commit
+的干净 worktree（`git status --porcelain` 为空）重建。两个二进制现在均为
+`vcs.revision=d42e90f5ad09dec69a96539c91fea85b4603af6a`、`vcs.modified=false`，
+证据见 `output/issue-103/build.txt`；复验用 `scripts/check-release-provenance.sh`。
+旧附件已删除，release 中只保留新产物。
 
 - 分支：`feat/be-7-kline-prototype`
 - 原型目录：`prototypes/kline-bootstrap/`（独立 `go.mod`，仅标准库）
