@@ -1,0 +1,1 @@
+{"version":1,"service":{"name":"kline","environment":"dev","credential":"sk-test-fake"},"logging":{"level":"info","format":"text"},"shutdown_timeout_seconds":2}

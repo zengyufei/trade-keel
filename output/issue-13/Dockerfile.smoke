@@ -1,0 +1,5 @@
+FROM alpine:3.21
+COPY output/issue-13/kline-linux-amd64 /usr/local/bin/kline
+COPY services/kline/testdata/valid.json /etc/kline/valid.json
+ENTRYPOINT ["kline"]
+CMD ["validate", "--config", "/etc/kline/valid.json"]

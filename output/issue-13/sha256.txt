@@ -1,0 +1,2 @@
+84b01308ed36fc876a5ef3c1c231dc38f7286dd47c059b4236d600d5399caf05  output/issue-13/kline-darwin-arm64
+298300fab669c2bc5ac11982df6f6bd5186d97c612817c9344301949a60bbac0  output/issue-13/kline-linux-amd64
