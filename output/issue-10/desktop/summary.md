@@ -5,6 +5,11 @@
 
 ## 1. 结果
 
+**口径**：这 36 格由 desktop-spike 的 Node 出站栈执行（`dist/proxy/probe.js`，源码 `src/proxy/**`），
+**不是打包后的 Electron app 进程**；安装版 app 的代理验证见 `app-smoke.txt`（S7 取证后补）。
+矩阵证明的是桌面侧代理实现的协议能力（http/https CONNECT、socks5、目标 TLS 解耦、故障分类、重连），
+不代表 Electron 安装包已在每条 scheme 上实跑。
+
 | 分组 | 格数 | pass | 说明 |
 | --- | --- | --- | --- |
 | 成功矩阵 | 12 | 12 | 2 链路 × 3 代理入口 × REST/WS；https 入口走 TLS，ws 目标为 wss（含 http 代理 + wss、socks5 + wss） |

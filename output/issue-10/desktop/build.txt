@@ -1,6 +1,6 @@
 # build environment (Issue #10 WP3 desktop)
 date_utc=2026-12-05T08:50:00Z
-git_head=f24d3eaee37859424201ca1447386c393c4e5b98
+git_head=407c69900dc8b9e96a43736be2cfd90cb7784c1f
 git_status_porcelain_before_build=clean
 macos=27.0.1 arch=arm64
 cpu=Apple M3
@@ -13,5 +13,5 @@ commands:
   npm run build:dmg
 
 dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
-dmg_bytes=120766793
-dmg_sha256=29944a49e6cf971f0acae2f96ff939afd263112234319807c6612a7aa0a205d9
+dmg_bytes=120766827
+dmg_sha256=666f99fdf01fd35253783ddafe5d717dc06f3f8d071525cab279658034273c28
