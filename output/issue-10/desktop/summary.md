@@ -5,10 +5,12 @@
 
 ## 1. 结果
 
-**口径**：这 36 格由 desktop-spike 的 Node 出站栈执行（`dist/proxy/probe.js`，源码 `src/proxy/**`），
-**不是打包后的 Electron app 进程**；安装版 app 的代理验证见 `app-smoke.txt`（S7 取证后补）。
-矩阵证明的是桌面侧代理实现的协议能力（http/https CONNECT、socks5、目标 TLS 解耦、故障分类、重连），
-不代表 Electron 安装包已在每条 scheme 上实跑。
+**口径**：
+- 这 36 格由 desktop-spike 的 Node 出站栈执行（`dist/proxy/probe.js`，源码 `src/proxy/**`），不是 Linux 目标机证据；
+  证据在 `success-matrix.txt` / `fail-matrix.txt` / `reconnect.txt`，matrix build = `407c699` / dmg `666f99fd…`。
+- 安装版 app 另做 3 条 smoke（http/https/socks5），见 `app-smoke.txt`，**三条全绿**；host 与 probe 共用同一 `src/proxy` 栈，
+  app build = `e78c47c` / dmg `84bad02d…`（两个 dmg 不同，别混用）。
+- 两者都不是 Linux 目标机证据。
 
 | 分组 | 格数 | pass | 说明 |
 | --- | --- | --- | --- |

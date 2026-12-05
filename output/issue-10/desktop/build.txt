@@ -1,17 +1,24 @@
 # build environment (Issue #10 WP3 desktop)
 date_utc=2026-12-05T08:50:00Z
-git_head=407c69900dc8b9e96a43736be2cfd90cb7784c1f
 git_status_porcelain_before_build=clean
 macos=27.0.1 arch=arm64
 cpu=Apple M3
 host_node=v24.11.1 npm=11.6.2
 electron=45.6.1 / node 24.23.0 electron_builder=26.18.0
-
 commands:
   cd prototypes/desktop-spike && npm install
   npm test
   npm run build:dmg
 
-dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
-dmg_bytes=120766827
-dmg_sha256=666f99fdf01fd35253783ddafe5d717dc06f3f8d071525cab279658034273c28
+# --- matrix build (36 格证据 output/issue-10/desktop/{success,fail,reconnect}-matrix.txt) ---
+matrix_git_head=407c69900dc8b9e96a43736be2cfd90cb7784c1f
+matrix_dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
+matrix_dmg_bytes=120766827
+matrix_dmg_sha256=666f99fdf01fd35253783ddafe5d717dc06f3f8d071525cab279658034273c28
+
+# --- app build (安装版 3 条 smoke 证据 output/issue-10/desktop/app-smoke.txt) ---
+# host 已接线到 src/proxy 栈（http/https CONNECT、socks5），故该包可在三条 scheme 上建连。
+app_git_head=e78c47cb78179debbdc772a4fc7df275df31a444
+app_dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
+app_dmg_bytes=120760070
+app_dmg_sha256=84bad02d2a4769083b8b0b296d92b2950f7e6cf827dd7922d2d4585685bea272

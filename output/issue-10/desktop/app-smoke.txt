@@ -1,0 +1,33 @@
+# #10 WP3 — 安装版 app 代理 smoke（http / https / socks5）
+
+口径：跑的是安装版 TradeKeelSpike.app，用 WP3 app build（含 host 接线 commit e78c47c）构建的 dmg。
+app build 与 36 格矩阵的 matrix build（407c699 / 666f99fd…）是两个不同的包，见 build.txt。
+
+app build
+  commit=e78c47cb78179debbdc772a4fc7df275df31a444
+  dmg=TradeKeelSpike-0.1.0-arm64.dmg
+  dmg_bytes=120760070
+  dmg_sha256=84bad02d2a4769083b8b0b296d92b2950f7e6cf827dd7922d2d4585685bea272
+  electron=45.6.1 / node 24.23.0
+
+方式：从 / 直接启动 app 二进制（保留 cwd=/），每次改 <config>/.env 的 SPIKE_WS_PORT / SPIKE_WS_PROXY 指向该格
+ws-server 与代理；https 格用 NODE_EXTRA_CA_CERTS 指向 harness 测试 CA 以信任测试代理 TLS；socks5/https 用占位测试凭据。
+host 与矩阵 probe 共用 src/proxy 栈（http/https CONNECT、socks5、目标 TLS 解耦）。
+
+## 结果（全部重跑，未沿用早先只 http 通过的那轮）
+
+| scheme | app 启动 UTC | launch-report ws.connected | launch-report ws.proxy | 新 ws_message | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| http   | 2026-12-05T13:00:41Z | true | http://127.0.0.1:52628 | +20（report messages=21） | PASS |
+| https  | 2026-12-05T13:00:52Z | true | https://proxy_user:<redacted>@127.0.0.1:52654 | +20（report messages=21） | PASS |
+| socks5 | 2026-12-05T13:01:00Z | true | socks5://proxy_user:<redacted>@127.0.0.1:52672 | +20（report messages=20） | PASS |
+
+三条均 dmg_sha256=84bad02d…a272；每格 ws_message 继续增长、经代理。
+（早先基于 matrix build 666f99fd… 的那轮：http PASS、https/socks5 FAIL，原因是那时 host 仍走只认 http:// 的旧 ws-client；
+本 app build 已把 host 接到 src/proxy 栈，故三 scheme 全绿。）
+
+## 配置与进程恢复
+
+- smoke 结束后 <config>/.env 已恢复为运行前原占位（与备份逐字节一致，0600）。
+- app 已退出，无残留 ws-server / connect-proxy / harness 进程。
+- S7 已由 owner 取消，不再恢复 S7 的 app 运行态。
