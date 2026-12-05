@@ -1,0 +1,7 @@
+# 补充 2 格（不计入 36 格契约）
+# 用途：36 格里 unreachable 是 accept 后 RST（class=disconnect）；这里单独覆盖
+#   refused（监听关闭 -> ECONNREFUSED -> class=unreachable）与 timeout（代理静默 -> class=timeout）两档。
+
+cell	expect_class	status	class	detail
+extra/refused	unreachable	pass	unreachable	probe result=unexpected mode=rest proxy=http://127.0.0.1:64696 target=http://127.0.0.1:64692/extra_refused/rest/ok attempts=1 class=unreachable detail=message="http proxy connect: connection refused" (exit=1)
+extra/timeout	timeout	pass	timeout	probe result=unexpected mode=rest proxy=http://127.0.0.1:64702 target=http://127.0.0.1:9/extra/rest/ok attempts=1 class=timeout detail=message="http CONNECT: no bytes within 1200ms" (exit=1)

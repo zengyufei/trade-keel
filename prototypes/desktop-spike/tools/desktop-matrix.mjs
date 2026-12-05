@@ -276,7 +276,10 @@ async function runExtraCells() {
     const dir = path.join(rawDir, 'extra_timeout');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    const silentSockets = new Set();
     const silent = net.createServer(socket => {
+      silentSockets.add(socket);
+      socket.on('close', () => silentSockets.delete(socket));
       socket.on('error', () => {});
       // Intentionally never respond.
     });
@@ -290,7 +293,8 @@ async function runExtraCells() {
       const cls = field(line, 'class');
       rows.push({ name: slug, expect: 'timeout', cls, status: result.code === 1 && cls === 'timeout' ? 'pass' : 'FAIL', detail: `${line} (exit=${result.code})` });
     } finally {
-      await new Promise(resolve => silent.close(resolve));
+      for (const socket of silentSockets) socket.destroy();
+      silent.close();
     }
   }
 

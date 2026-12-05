@@ -1,32 +1,38 @@
 # #10 WP3 — 安装版 app 代理 smoke（http / https / socks5）
 
-口径：跑的是安装版 TradeKeelSpike.app，用 WP3 app build（含 host 接线 commit e78c47c）构建的 dmg。
-app build 与 36 格矩阵的 matrix build（407c699 / 666f99fd…）是两个不同的包，见 build.txt。
+口径：跑的是安装版 TradeKeelSpike.app，用 app build（含 host 接线与 #110 修复）构建的 dmg。
+app build 与 36 格矩阵同为 commit 1aa291c（matrix 证据由同 commit 的 dist/proxy/probe.js 产生），
+所以 build.txt 里两行指向同一个可复算的 dmg。
 
 app build
-  commit=e78c47cb78179debbdc772a4fc7df275df31a444
-  dmg=TradeKeelSpike-0.1.0-arm64.dmg
-  dmg_bytes=120760070
-  dmg_sha256=84bad02d2a4769083b8b0b296d92b2950f7e6cf827dd7922d2d4585685bea272
+  commit=1aa291c31902749baf8653f170d24a4ffdd0bb04
+  dmg=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
+  dmg_bytes=120766923
+  dmg_sha256=c3431e7429fb135ec9ee1c7b436ca5e6f7b5c7d34aaec3884a391b7d6c48bfb6
   electron=45.6.1 / node 24.23.0
 
-方式：先把这个 dmg 安装到 /Applications，再从 `/Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike`
-直接启动（不是 `open -a`，也不是从工作树 `dist-app/` 里跑）；为保留 cwd=/ 在 `/` 下以后台方式启动该绝对路径。
-每次改 `<config>/.env`（`~/Library/Application Support/trade-keel-spike/.env`）的 SPIKE_WS_PORT / SPIKE_WS_PROXY 指向该格
-ws-server 与代理；https 格用 NODE_EXTRA_CA_CERTS 指向 harness 测试 CA 以信任测试代理 TLS；socks5/https 用占位测试凭据。
+方式：先把该 dmg 安装到 /Applications，再从
+`/Applications/TradeKeelSpike.app/Contents/MacOS/TradeKeelSpike` 直接启动（不是 `open -a`，也不是从工作树
+`dist-app/` 里跑）；为保留 cwd=/ 在 `/` 下后台启动该绝对路径。每次改
+`~/Library/Application Support/trade-keel-spike/.env` 的 SPIKE_WS_PORT / SPIKE_WS_PROXY 指向该格 ws-server 与代理；
+https 格用 NODE_EXTRA_CA_CERTS 指向 harness 测试 CA 以信任测试代理 TLS；socks5/https 用占位测试凭据。
 host 与矩阵 probe 共用 src/proxy 栈（http/https CONNECT、socks5、目标 TLS 解耦）。
 
-## 结果（全部重跑，未沿用早先只 http 通过的那轮）
+## 结果（每格留档 launch-report-<scheme>.json，脱敏后入库）
 
-| scheme | app 启动 UTC | launch-report ws.connected | launch-report ws.proxy | 新 ws_message | 结果 |
-| --- | --- | --- | --- | --- | --- |
-| http   | 2026-12-05T13:00:41Z | true | http://127.0.0.1:52628 | +20（report messages=21） | PASS |
-| https  | 2026-12-05T13:00:52Z | true | https://proxy_user:<redacted>@127.0.0.1:52654 | +20（report messages=21） | PASS |
-| socks5 | 2026-12-05T13:01:00Z | true | socks5://proxy_user:<redacted>@127.0.0.1:52672 | +20（report messages=20） | PASS |
+| scheme | app 启动 UTC | build commit | launch-report 文件 | ws.connected | ws.proxy（脱敏） | 新 ws_message | raw launch-report sha256 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| http   | 2026-12-05T14:26:02Z | 1aa291c | `launch-report-http.json` | true | http://127.0.0.1:64785 | +20（messages=21） | 544585a5d05b4ca4e7326e54bb10e5b7236612b7320461b945cbea0527f595bc |
+| https  | 2026-12-05T14:26:12Z | 1aa291c | `launch-report-https.json` | true | https://proxy_user:<redacted>@127.0.0.1:64809 | +20（messages=20） | e5b6d11918aabc6a1a229d0a18b8ca30ea7e178156281807037d2d5c24dd637b |
+| socks5 | 2026-12-05T14:26:19Z | 1aa291c | `launch-report-socks5.json` | true | socks5://proxy_user:<redacted>@127.0.0.1:64829 | +20（messages=20） | f30f3047a1ac7348959a408f37ea801626512ad145314f7d47fa3923900c4df6 |
 
-三条均 dmg_sha256=84bad02d…a272；每格 ws_message 继续增长、经代理。
-（早先基于 matrix build 666f99fd… 的那轮：http PASS、https/socks5 FAIL，原因是那时 host 仍走只认 http:// 的旧 ws-client；
-本 app build 已把 host 接到 src/proxy 栈，故三 scheme 全绿。）
+三条均 dmg_sha256=c3431e74…bfb6；每格 ws_message 继续增长、经代理。
+留档文件内 meta 记 scheme / launch_utc / build_commit / dmg_sha256 / raw_launch_report_sha256，以及 ws_fields
+（connected / proxy 脱敏后 / messages）；`launch_report` 为脱敏后的原始 launch-report。脱敏：代理口令 → `<redacted>`，
+家目录 → `<home>`。
+
+（早先基于 matrix build 666f99fd… 的那轮：http PASS、https/socks5 FAIL，原因是那时 host 仍走只认 http:// 的旧
+ws-client；本 app build 已把 host 接到 src/proxy 栈，故三 scheme 全绿。该旧包已被新包覆盖，不再留盘。）
 
 ## 配置与进程恢复
 

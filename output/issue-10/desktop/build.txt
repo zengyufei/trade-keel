@@ -1,7 +1,10 @@
 # build environment (Issue #10 WP3 desktop)
+# Two consumers of the same code revision: the 36-cell matrix uses dist/proxy/probe.js,
+# the installed app uses the packaged dmg. After the #110 fix round both are built from
+# commit 1aa291c, so one on-disk dmg serves both rows (recomputable with shasum).
 date_utc=2026-12-05T08:50:00Z
-matrix_build_utc=2026-12-05T08:50:00Z
-app_build_utc=2026-12-05T12:59:41Z
+matrix_build_utc=2026-12-05T14:21:22Z
+app_build_utc=2026-12-05T14:21:22Z
 git_status_porcelain_before_build=clean
 macos=27.0.1 arch=arm64
 cpu=Apple M3
@@ -12,15 +15,14 @@ commands:
   npm test
   npm run build:dmg
 
-# --- matrix build (36 格证据 output/issue-10/desktop/{success,fail,reconnect}-matrix.txt) ---
-matrix_git_head=407c69900dc8b9e96a43736be2cfd90cb7784c1f
+# --- matrix build (36 格 + 补充 2 格证据: output/issue-10/desktop/{success,fail,reconnect,extra-cells}.txt) ---
+matrix_git_head=1aa291c31902749baf8653f170d24a4ffdd0bb04
 matrix_dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
-matrix_dmg_bytes=120766827
-matrix_dmg_sha256=666f99fdf01fd35253783ddafe5d717dc06f3f8d071525cab279658034273c28
+matrix_dmg_bytes=120766923
+matrix_dmg_sha256=c3431e7429fb135ec9ee1c7b436ca5e6f7b5c7d34aaec3884a391b7d6c48bfb6
 
-# --- app build (安装版 3 条 smoke 证据 output/issue-10/desktop/app-smoke.txt) ---
-# host 已接线到 src/proxy 栈（http/https CONNECT、socks5），故该包可在三条 scheme 上建连。
-app_git_head=e78c47cb78179debbdc772a4fc7df275df31a444
+# --- app build (安装版 3 条 smoke 证据: output/issue-10/desktop/app-smoke.txt + launch-report-<scheme>.json) ---
+app_git_head=1aa291c31902749baf8653f170d24a4ffdd0bb04
 app_dmg_path=prototypes/desktop-spike/dist-app/TradeKeelSpike-0.1.0-arm64.dmg
-app_dmg_bytes=120760070
-app_dmg_sha256=84bad02d2a4769083b8b0b296d92b2950f7e6cf827dd7922d2d4585685bea272
+app_dmg_bytes=120766923
+app_dmg_sha256=c3431e7429fb135ec9ee1c7b436ca5e6f7b5c7d34aaec3884a391b7d6c48bfb6
