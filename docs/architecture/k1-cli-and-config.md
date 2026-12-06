@@ -32,10 +32,12 @@
 | `database.dbname` | 字符串 | 非空 |
 | `database.user` | 字符串 | 非空 |
 | `database.sslmode` | 字符串 | `disable` / `require` / `verify-ca` / `verify-full`；`disable` 仅限隔离测试库，生产按 #12 至少 `require`/`verify-*` |
-| `okx` | 对象 | 可选分节；出现时以下三个字段全部必填（#17） |
+| `okx` | 对象 | 可选分节；出现时以下五个字段全部必填（#17） |
 | `okx.rest_base_url` | 字符串 | HTTPS URL，非空、无末尾 `/` |
 | `okx.request_timeout_seconds` | 整数 | `1`–`120` |
 | `okx.requests_per_second` | 整数 | `1`–`10` |
+| `okx.inst_ids` | 数组 | 非空、无重复；仅 `BTC-USDT` / `ETH-USDT`（SPOT）与 `BTC-USDT-SWAP` / `ETH-USDT-SWAP`（SWAP），`-SWAP` 后缀即 category |
+| `okx.bars` | 数组 | 非空、无重复；仅 `5m` / `1h` / `4h` / `1d` |
 | `proxy` | 对象 | 可选；当前仅定义 `proxy.okx`（#17） |
 | `proxy.okx.type` | 字符串 | `http` / `https` / `socks5` |
 | `proxy.okx.host` | 字符串 | 非空主机名或 IP |
@@ -48,7 +50,7 @@
 - 显式配置 `proxy.okx` 后，代理不可达/认证失败/中断即失败，禁止回退直连。
 - 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
 
-## 3. 坏配置矩阵（20 类，继承原型 `testdata/bad/` 并固化）
+## 3. 坏配置矩阵（22 类，继承原型 `testdata/bad/` 并固化）
 
 | # | 类别 | 期望 |
 | :-- | :--- | :--- |
@@ -72,6 +74,8 @@
 | 18 | `proxy.okx` 存在但缺 `type`/`host`/`port` 或端口越界 | exit `2` |
 | 19 | `proxy.okx.type` 非法枚举 | exit `2` |
 | 20 | `okx`/`proxy` 内未知键 | exit `2`，报未知键路径 |
+| 21 | `okx.inst_ids` 为空、含白名单外标的或重复项 | exit `2`，定位到字段 |
+| 22 | `okx.bars` 为空、含枚举外周期或重复项 | exit `2`，定位到字段 |
 
 ## 4. `health` 报告语义
 
