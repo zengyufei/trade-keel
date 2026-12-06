@@ -28,13 +28,13 @@ K1 单 worker 的采集/回补任务记录，用幂等键去重。
 
 | 列 | 语义 |
 | :--- | :--- |
-| `task_key` | 幂等键，由 `(exchange, category, inst_id, bar, range_start, range_end, task_type)` 组成，唯一 |
+| `exchange` / `category` / `inst_id` / `bar` / `range_start` / `range_end` / `task_type` | 幂等键 `task_key` 的组成列，按这七列建唯一约束；不另存哈希列 |
 | `state` | `pending` \| `running` \| `succeeded` \| `failed` \| `cancelled` |
 | `attempt` / `max_attempts` | 重试计数与上限 |
 | `priority` | 调度优先级 |
 | `created_at` / `updated_at` / `last_error` | 生命周期与脱敏错误摘要 |
 
-- 唯一键：`task_key`。重复提交（字段完全相同）返回既有行，不新建；重试复用同一行并递增 `attempt`，不新建。`succeeded`/`cancelled` 的既有行同样按幂等键返回；需要新范围时由不同 `range_*` 产生新键。
+- 唯一键：七列组成列上的唯一约束（逻辑名 `task_key`）。重复提交（字段完全相同）返回既有行，不新建；重试复用同一行并递增 `attempt`，不新建。`succeeded`/`cancelled` 的既有行同样按幂等键返回；需要新范围时由不同 `range_*` 产生新键。
 
 ### `backfill_cursor`
 
@@ -55,7 +55,7 @@ K1 单 worker 的采集/回补任务记录，用幂等键去重。
 | :--- | :--- |
 | `version` | 迁移版本号，主键 |
 | `name` | 迁移名称，便于评审 |
-| `checksum` | Up 与 Down 合并校验和；任一漂移即硬失败 |
+| `checksum_up` / `checksum_down` | Up 与 Down 各自的校验和；任一漂移即硬失败 |
 | `applied_at` | 应用时间 |
 
 整库 `down` 到 base 时保留本表；空库/基线时 `status` 报版本 `0`。
@@ -65,7 +65,7 @@ K1 单 worker 的采集/回补任务记录，用幂等键去重。
 - `migrate up --config <path>`：按版本顺序应用未应用项，单事务 + advisory lock。
 - `migrate down --config <path> [--to <version>] [--force]`：只响应显式命令；执行前打印将删除的对象与行数；目标表有数据且未带 `--force` 时拒绝。
 - `migrate status --config <path>`：只读报告当前版本与待应用版本。
-- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；checksum 漂移为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）；任一失败整体回滚。
+- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；`status` 检测到 checksum 漂移为 `1`，`up`/`down` 遇漂移同为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）；任一失败整体回滚。
 
 ## 3. Up/Down 数据影响
 

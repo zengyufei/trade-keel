@@ -40,9 +40,9 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
 | `down` 遇到有数据且未带 `--force` | `1` | 打印对象与行数后拒绝，不做变更 |
 | checksum 漂移 | `1` | 硬失败，不自动修复 |
 | 两个 `up` 并发 | 后到者等待 advisory lock，获得锁后若已最新则 `0` 并打印 `already up to date`；锁等待超时 `1` | 不并行执行迁移 |
-| `status` | `0` | 始终只读；仅配置/连接错误返回 `2`/`1` |
+| `status` | `0`（无漂移）/ `1`（checksum 漂移） | 始终只读；配置错误 `2`、连接错误 `1`；检测到校验和漂移时 `1` 并明确报告 |
 
-3. **迁移纪律**：每个版本含一对可评审的 Up/Down，内嵌在二进制；单事务执行并持 advisory lock；`schema_migration` 记录版本、`name`、Up 校验和、Down 校验和与应用时间；重复执行按上表语义反馈；任一校验和漂移都是硬失败，不得自动修复。整库 `down` 到 base 时保留 `schema_migration` 表本身，使 `status` 在空库/基线时报告版本 `0`。
+3. **迁移纪律**：每个版本含一对可评审的 Up/Down，内嵌在二进制；单事务执行并持 advisory lock；`schema_migration` 记录版本、`name`、`checksum_up`、`checksum_down` 与应用时间；重复执行按上表语义反馈；任一校验和漂移都是硬失败，不得自动修复。整库 `down` 到 base 时保留 `schema_migration` 表本身，使 `status` 在空库/基线时报告版本 `0`。
 4. **Down 的数据保护**：Down 执行前打印将删除的对象与行数；目标表有数据时必须带 `--force` 才继续；任一失败整体回滚，不留半完成状态。
 5. **`health` 的 postgres**：配置了 `database` 但 K1 按设计不建立连接时，`postgres` 报 `not_connected`（不是 `ok`、不是 `healthy`，也不导致非零退出）；未配置时报 `unconfigured`。
 6. **实测版本**：PostgreSQL 只承诺 18 与 19（PGDG 官方容器）实测；其它主版本不承诺，SQL 不使用超出该范围必需的专有特性。

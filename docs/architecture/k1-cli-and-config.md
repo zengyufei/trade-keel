@@ -38,7 +38,7 @@
 - 连接密码只从环境变量 `TRADE_KEEL_DB_PASSWORD` 读取；配置中无密码字段，任何日志、错误与证据不得包含其值。
 - 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
 
-## 3. 坏配置矩阵（10 类，继承原型 `testdata/bad/` 并固化）
+## 3. 坏配置矩阵（14 类，继承原型 `testdata/bad/` 并固化）
 
 | # | 类别 | 期望 |
 | :-- | :--- | :--- |
@@ -67,8 +67,8 @@
 ## 4.1 迁移与 schema
 
 - schema v1 的表、唯一键、状态与 Up/Down 数据影响见 `docs/architecture/k1-postgres-schema.md`。
-- `migrate` 的每个版本含可评审的 Up/Down，内嵌于二进制；单事务 + advisory lock；`schema_migration` 记录版本、`name`、Up/Down 校验和与应用时间。
-- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；checksum 漂移为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）。
+- `migrate` 的每个版本含可评审的 Up/Down，内嵌于二进制；单事务 + advisory lock；`schema_migration` 记录版本、`name`、`checksum_up`、`checksum_down` 与应用时间。
+- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；`status` 检测到 checksum 漂移为 `1`，`up`/`down` 遇漂移同为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）。
 - 整库 `down` 到 base 保留 `schema_migration` 表，空库/基线时 `status` 报版本 `0`。
 - Down 只响应显式命令，有数据时必须 `--force`，执行前打印对象与行数。
 - 实测只承诺 PostgreSQL 18/19（PGDG 容器）；其它主版本不承诺。

@@ -29,7 +29,7 @@
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
 | 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |
 | 回补游标 | `backfill_cursor` | K1 持久化的「最后确认的 `open_time`」，按 `(instId, bar, task)` 记录回补进度；是时间点，不是事件序号 | `seq`、offset、cursor_id、last_id | ADR-0002、REQ-K1-02、#15 |
-| 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键只允许一条活动记录 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
+| 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键唯一，重复提交返回既有行（含终态），不新建 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
 | 部署单元 | `deployment_unit` | 可独立构建、独立发版、独立部署、独立回滚的最小运行体；本项目有两个：Kline 服务、Trade 桌面端 | 服务、进程、容器 | ADR-0003 |
 
 > **数据库列名映射**：配置、JSON、API 与契约使用 `instId`；数据库列统一 snake_case，`inst_id` ↔ `instId` 一一映射，`candle_key` 在库内为 `(exchange, inst_id, bar, open_time)`。实现与测试断言按库内列名。
