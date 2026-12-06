@@ -73,3 +73,16 @@
 | 受控测试端点 | `controlled_test_endpoint` | 本票自建、可重复、可记录请求的 HTTP/HTTPS/WebSocket 测试服务，不访问第三方 | mock server、echo | #10 |
 | 测试代理 | `test_proxy` | 本票自建、支持三种协议、认证与故障注入的代理，仅用于验证 | fake proxy、本地代理 | #10 |
 | 测试认证标记 | `proxy_auth_canary` | 只用于证明认证值未泄露的唯一测试字符串；真实凭证不得使用 | test password、dummy token | #10 |
+
+---
+
+## 5. 桌面端宿主术语
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 桌面宿主 | `desktop_host` | Electron 主进程内的服务宿主，负责启动/停止各 `host_service` 并维护其状态；首版默认主进程内，不引入独立守护进程 | backend、daemon、sidecar | ADR-0008、#14 |
+| 宿主服务 | `host_service` | 由 `desktop_host` 管理的可启动服务单元（如 K 线服务客户端、代理、状态查询/存储适配器），有独立 `service_state` | module、plugin、worker | ADR-0008、#14 |
+| 服务状态 | `service_state` | 单个宿主服务的状态：`starting` \| `ready` \| `failed` \| `skipped` \| `stopped`；`skipped` 表示因依赖失败而隔离启动。UI 逐模块显示，同时保留顶层 `host_state`，不得用 `service_state` 合成单一全局状态 | status、health、ready | ADR-0008、#14 |
+| 宿主状态 | `host_state` | 顶层宿主状态：`starting` \| `ready` \| `degraded` \| `not_ready` \| `stopping` \| `stopped`；`not_ready` 表示必需服务失败、宿主未就绪 | overall status、app health | ADR-0008、#14 |
+| 登录启动 | `launch_at_login` | 用户级开关，默认关闭；开启后登录时静默启动到 Dock，不自动弹主窗口；唯一例外是启动后 `host_state=not_ready`（见 ADR-0008） | autostart、startup、boot | ADR-0008、#14 |
+| 显式退出 | `explicit_quit` | 用户主动退出应用的唯一动作，结束宿主与窗口；关闭窗口不等于退出 | close、terminate、kill | ADR-0008、#14 |

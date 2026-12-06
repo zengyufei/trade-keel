@@ -14,7 +14,7 @@
 
 ## 2. 目录边界与文件所有权（防并行冲突）
 
-- **交易桌面端可写目录**：暂未配置（待 M4 按“UI / 宿主与风控”边界拆分目录后，由 `ArchBot` 确定各目录的维护归属，不预先指定接手 Bot）。
+- **交易桌面端产品目录（#14 起生效）**：`apps/desktop/`，由 `FrontendBot` 维护；宿主、窗口与服务状态的边界见 ADR-0008。M4 只在该目录内做“UI / 宿主与风控”进一步拆分，不再改变产品根目录归属。`prototypes/desktop-spike/` 保持冻结参考，不并入产品构建链。
 - **K 线服务可写目录（#13 起生效）**：`services/kline/`，由 `BackendBot` 维护。约定结构：`services/kline/cmd/kline/`（单二进制入口，`main` 只做装配）、`services/kline/internal/`（按职责分包，禁止跨包反向依赖）、`services/kline/testdata/`（坏配置与 fixture，不含真实凭证）、`services/kline/go.mod`（独立 Go module，仅标准库起步，新增依赖须在 ADR 记录）。`prototypes/kline-bootstrap/` 保持冻结只读，产品代码不得 import 或复制其包路径；可参考其校验与错误定位纪律。
 - **`ArchBot` 专属维护目录与文件（其余 Bot 只读）**：
   - 共享接口契约与架构草案目录：`docs/architecture/`
