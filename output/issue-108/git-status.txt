@@ -1,0 +1,5 @@
+ M prototypes/desktop-spike/README.md
+ M prototypes/desktop-spike/src/main.ts
+?? output/issue-108/
+?? prototypes/desktop-spike/src/power/
+?? prototypes/desktop-spike/test/power-lifecycle.test.mjs

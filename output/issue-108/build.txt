@@ -1,0 +1,4 @@
+
+> trade-keel-desktop-spike@0.1.0 build
+> tsc -p tsconfig.json && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.js dist/renderer/
+

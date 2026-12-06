@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { HostPowerBridge } from './power/power-bridge';
+
 const mainStartedAt = Date.now();
 const spikeConfigDir = path.join(os.homedir(), 'Library', 'Application Support', 'trade-keel-spike');
 const reportPath = path.join(spikeConfigDir, 'launch-report.json');
@@ -16,6 +18,7 @@ let quitting = false;
 let hostReadyAt: number | null = null;
 let windowReadyAt: number | null = null;
 const latest: Record<string, Record<string, unknown>> = {};
+const hostPower = new HostPowerBridge({ monitor: powerMonitor });
 
 function argValue(name: string): number | null {
   const prefix = `--${name}=`;
@@ -74,15 +77,18 @@ function forward(event: Record<string, unknown>): void {
 }
 
 function startHost(): void {
+  if (host && !hostExited) stopHost();
   const hostPath = path.join(__dirname, 'host', 'host.js');
-  host = spawn(process.execPath, [hostPath], {
+  const child = spawn(process.execPath, [hostPath], {
     cwd: os.homedir(),
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
+  host = child;
+  hostPower.start(child);
   hostExited = false;
   let buffered = '';
-  host.stdout?.on('data', (chunk: Buffer) => {
+  child.stdout?.on('data', (chunk: Buffer) => {
     buffered += chunk.toString('utf8');
     const lines = buffered.split('\n');
     buffered = lines.pop() ?? '';
@@ -100,14 +106,27 @@ function startHost(): void {
       }
     }
   });
-  host.stderr?.on('data', (chunk: Buffer) => {
+  child.stderr?.on('data', (chunk: Buffer) => {
     forward({ type: 'host-stderr', message: chunk.toString('utf8').slice(0, 400) });
   });
-  host.on('exit', (code, signal) => {
+  child.on('exit', (code, signal) => {
+    if (host !== child) {
+      forward({ type: 'host-exit', code, signal, stale: true });
+      if (quitting) app.quit();
+      return;
+    }
     hostExited = true;
+    hostPower.stop();
     forward({ type: 'host-exit', code, signal });
     if (quitting) app.quit();
   });
+}
+
+function stopHost(): void {
+  hostPower.stop();
+  const child = host;
+  host = null;
+  if (child && child.exitCode === null && !child.killed) child.kill('SIGTERM');
 }
 
 function createWindow(): void {
@@ -200,8 +219,6 @@ if (!singleInstance) {
   app.whenReady().then(() => {
     buildMenu();
     startHost();
-    powerMonitor.on('suspend', () => host?.stdin?.write('suspend\n'));
-    powerMonitor.on('resume', () => host?.stdin?.write('resume\n'));
     createWindow();
     app.on('activate', () => {
       if (!window) createWindow();
@@ -213,11 +230,11 @@ if (!singleInstance) {
 app.on('window-all-closed', () => {});
 
 app.on('before-quit', event => {
-  if (hostExited || quitting) return;
+  if (!host || hostExited || quitting) return;
   event.preventDefault();
   quitting = true;
-  host?.kill('SIGTERM');
   const child = host;
+  stopHost();
   setTimeout(() => {
     if (child && !hostExited) child.kill('SIGKILL');
     app.quit();
