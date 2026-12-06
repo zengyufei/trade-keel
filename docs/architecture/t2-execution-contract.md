@@ -1,0 +1,213 @@
+# T2 交易执行契约（已确认）
+
+> 关联：REQ-T2-01～T2-19、REQ-G-04、REQ-G-05、ADR-0008、ADR-0009
+> 来源：`交易策略与产品方案.md` §2.1、§2.5、§3.1.1–3.1.4、§3.3、§5.1（原文为准）；本文只做实现口径冻结，不改写产品规则。
+> 状态：**已确认**。#20 起的所有 T2 票按本文实现；与本文冲突时先停下报 ArchBot，不得各自发明。
+
+## 1. 目录与归属
+
+- T2 领域代码：`apps/desktop/src/trade/`，纯 TypeScript，**不得 import Electron / Node API**，可无窗口单测。
+- UI：`apps/desktop/src/renderer/`；IPC 扩展按 ADR-0009 的 manifest 机制（第 12 节）。
+- `apps/desktop/` 仍归 FrontendBot；不新开进程、不新开服务、不改产品根目录。
+- SQLite 只在主进程打开；渲染进程只能经 IPC 读快照/提交意图。
+
+## 2. 数值与取整
+
+- **禁止浮点**：价格、数量、金额、费率统一用定点 `Decimal`（内部整数 + scale，JSON/SQLite 用字符串）。`number` 只用于序号、计数、时间戳。
+- 标度：价格 8 位小数、数量 8 位小数、金额 8 位小数、费率 8 位小数；比较一律用 Decimal。
+- 数量向 **下** 取交易单位（`floor(qty / lot) * lot`）；价格按 tick 取整：
+  - 买入限价 `C × 1.001` **向下**取 tick；卖开限价 `C × 0.999` **向上**取 tick；
+  - 止损按 tick 向风险更不利方向取整：多头向下、空头向上；
+  - 压力目标向上取 tick。
+- 止损距离校验用取整后的止损 `S` 与 `P_plan`：`abs(P_plan - S) / P_plan <= 1%`；超限直接弃单，不缩量、不缩窄止损。
+- 交易单位/最小量/合约面值不可核实时不发单。
+
+## 3. 模式与命名空间
+
+| 模式 | 取值 | 凭证 | 执行 |
+| :--- | :--- | :--- | :--- |
+| 实盘行情沙盘 | `sandbox` | 无交易密钥 | 本地模拟撮合 |
+| OKX 虚拟盘 | `demo` | 本机 `.env`（模拟盘） | OKX 模拟环境 |
+| OKX 实盘 | `live` | 本机 `.env`（实盘） | OKX 真实下单 |
+
+- 所有持久化实体、意图 ID、审计事件都必须带 `(mode, account_id)`；跨模式读写一律拒绝。
+- `account_id` 是逻辑标识，不得是 API key、UID 明文或路径。
+- 意图 ID 生成：`intent_<mode>_<account_id>_<ulid>`；重复提交同一 `client_intent_id` 返回既有意图，不新建。
+- 首版只有 `sandbox` 可执行；`demo`/`live` 只允许用禁用连接状态与合成数据验证隔离，不宣称已接入。
+
+## 4. 资金基数 T 与预算
+
+- `sandbox` 默认 `T0 = 1000 USDT`，可配置。
+- `T = T0 + 已实现盈亏 + 净入金 - 净出金`；**未实现盈亏不改变 T**。
+- 底牌比例 `r ∈ [0, 0.329]`；基础权重固定 `35.7 : 31.4`：
+  - `day_budget = (1 - r) × T × 35.7 / 67.1`
+  - `swing_budget = (1 - r) × T × 31.4 / 67.1`
+  - `reserve = r × T`
+- 区分 `budget_base` / `reserved`（订单与持仓占用）/ `available`；占用只扣一次，不得重复计算。
+- 日内与波段预算不互借；底牌不进入自动交易。
+
+## 5. 账户风险 E 与停机
+
+- `E = max(0, min(day_budget + swing_budget, equity_ex_unrealized))`；`equity_ex_unrealized = T`（本文口径）。
+- 单笔计划风险：默认 `0.5% × E`，硬上限 `1% × E`；杠杆不改变风险额度。
+- 现有持仓 + 未成交入场单的合计止损风险 ≤ `1.5% × E`；手动/外部可归属仓位一并计入。
+- `R` = 启用自动交易时锁定的单笔计划风险金额（USDT），在本次启用周期内不变。
+- 停机阈值（先到先锁，`Asia/Shanghai` 日/周：日 00:00、周一 00:00 起算）：
+  - 日亏损 ≥ `1.5% × 日初 E` 或 `3R` → 锁定新开仓至次日，**不自动恢复**；
+  - 周亏损 ≥ `3% × 周初 E` 或 `6R` → 锁定至人工复核；
+  - 资金高水位回撤 ≥ `5%` → 硬停机，两策略新开仓暂停，人工复核后重新启用。
+- 亏损统计含已实现 + 浮动净损益、手续费、资金费；外部入/出金单独记账，不算盈亏。
+- 停机动作：撤销未成交入场单，保留保护单，继续管理已有持仓；平仓、减仓、撤单可用。
+- 无法归属或无法核对风险的仓位 → `risk_unknown_position`，暂停新增风险。
+
+## 6. 订单意图（intent）状态机
+
+```text
+draft → risk_rejected
+draft → awaiting_submit → submitted → acknowledged → partially_filled → filled
+submitted | acknowledged → unknown → reconciled_filled | reconciled_canceled | reconciled_partial
+awaiting_submit | submitted | acknowledged → cancel_pending → canceled
+任何未入场状态 → expired
+已入场状态 → position_managed
+```
+
+- 一次触发只产生一次自动入场机会；触发收盘到提交必须 `< 30 秒`，超时即 `expired`，不补单。
+- 回报未知先查单/查成交，风险继续占用，不发第二笔。
+- 部分成交只管理已成交量，余量不补；`Q0` 在全部入场回报对账后锁定。
+
+## 7. 订单 / 成交 / 持仓 / 保护 / 退出计划
+
+| 实体 | 状态 | 关键不变量 |
+| :--- | :--- | :--- |
+| `order` | `new → open → partially_filled → filled`；`open/partially_filled → canceled`；`→ rejected` | 每个 order 关联唯一 intent；`client_order_id` 唯一 |
+| `fill` | `recorded`（不可变） | 只追加；成交数量/价格/费用逐笔可复算 |
+| `position` | `opening → open → closing → closed`；外部仓位 `external` | 同一 `(mode, account_id, instId)` 只有一条策略持仓；外部仓位单独标记 |
+| `protection` | `none → pending → active → triggered`；`pending/active → failed/canceled` | 只有 OKX 回报确认覆盖实际仓量的保护才算 `active`；只收紧不放宽 |
+| `exit_plan` | `draft → active → completed/canceled` | 目标价锁定后不随行情改线；全平意图存在时不再发分批单 |
+
+退出执行顺序（冲突时）：`保护止损/风险退出 → 结构失效或到期全平 → 最终目标全平 → 首次分批 → 止损上移`。有全平意图就不再发分批。
+
+## 8. SQLite schema 与迁移
+
+表（全部含 `mode TEXT NOT NULL`、`account_id TEXT NOT NULL`）：
+
+| 表 | 主键 / 唯一键 | 说明 |
+| :--- | :--- | :--- |
+| `trading_accounts` | `(mode, account_id)` | 模式/账户元数据，不含凭证 |
+| `order_intents` | `(mode, account_id, client_intent_id)` | 状态、来源、策略版本、请求关联 |
+| `orders` | `(mode, account_id, client_order_id)` | `intent_id` 外键；交易所订单号可空 |
+| `fills` | `(mode, account_id, fill_id)` | 不可变成交记录 |
+| `positions` | `(mode, account_id, position_id)`；唯一 `(mode, account_id, instId, ownership)` | `ownership = strategy | external` |
+| `protections` | `(mode, account_id, protection_id)` | 保护类型、数量、状态、交易所确认 |
+| `exit_plans` | `(mode, account_id, exit_plan_id)` | 目标、分批、时限 |
+| `ledger_entries` | `(mode, account_id, entry_id)` | 已实现盈亏、费用、资金费、入出金 |
+| `audit_events` | `(mode, account_id, event_id)` | 追加写，不更新不删除 |
+| `schema_migrations` | `version` | Up/Down 记录、校验和、应用时间 |
+
+- 金额/价格/数量/费率为 `TEXT` 十进制；时间 `TEXT` RFC3339 UTC。
+- 所有 Up/Down 迁移在隔离测试库验证，`down` 不静默丢数据；版本未知/迁移失败明确报错，不覆盖旧库。
+- 重启恢复：持仓、订单、保护、预算占用与停机锁必须与重启前一致；恢复前不开放新风险。
+
+## 9. 审计事件与原因码
+
+### 9.1 事件 schema（REQ-G-05）
+
+```json
+{
+  "event_id": "evt_...",
+  "occurred_at": "2026-12-07T00:00:00Z",
+  "actor": "user | system | strategy_a | strategy_b",
+  "mode": "sandbox",
+  "account_id": "acct_...",
+  "action": "order_intent.submit | order.cancel | risk.reject | protection.update | config.change | host.toggle",
+  "entity_type": "order_intent | order | position | protection | config",
+  "entity_id": "...",
+  "request_id": "...",
+  "client_intent_id": "... | null",
+  "before_state": { },
+  "after_state": { },
+  "reason_code": "... | null",
+  "payload": { }
+}
+```
+
+- 五要素必须齐全：操作者、模式、时间、前后状态、关联请求标识；缺字段写入失败并告警，不静默丢记录。
+- `payload` 只放脱敏后的业务字段；不得含凭证、代理认证、绝对路径。
+
+### 9.2 稳定原因码
+
+| 组 | 码 |
+| :--- | :--- |
+| 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_stop_too_wide`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
+| 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
+| 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap` |
+| 执行 | `duplicate_intent`、`intent_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
+
+原因码是领域码，与 IPC 的 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal` 不同层，不得混用。
+
+## 10. 策略 A 常量（按 `交易策略与产品方案.md` 冻结）
+
+### 10.1 共用
+
+- warm-up：目标 K 线 + 前 199 根连续 K 线；EMA 用首 N 个 close 简单平均初始化，之后 `2/(N+1)` 递推。
+- ATR：首 14 个 TR 均值初始化，Wilder 递推；TR 定义见 §3.1.1。
+- ADX：Wilder 14；`+DM/‑DM` 规则、`+DI/‑DI`、`DX`、ADX 首 14 DX 均值后 Wilder，全按 §3.1.1。
+- 摆动点：左右各 N 根严格比较，平高/平低不算；右侧第 N 根收盘后确认，不回填。
+- 触发到提交 `< 30 秒`；报价年龄 ≤ `2 秒`。
+- 限价：买入 ≤ `C×1.001` 向下取 tick；卖开 ≥ `C×0.999` 向上取 tick。
+- 止损滑点缓冲 `0.1%×S`；资金费单次 `max(0.01%, |最近已结算费率|, |当前预计费率|)`，按最长持有期结算次数预留。
+
+### 10.2 v0.1（日内趋势回撤）
+
+| 常量 | 冻结值 |
+| :--- | :--- |
+| 趋势门槛 | 4h close > EMA(50)；4h EMA(50) > 3 根前；1h EMA(20) > EMA(50)；1h EMA(20) > 3 根前；1h ADX(14) > 20 |
+| 回撤带 | t0 的 1h EMA20 ↔ EMA50；`[low, high]` 与带相交；多头 close > EMA50，空头 close < EMA50 |
+| 确认窗口 | t0 后第 1–12 根 5m 收盘；第 12 根可触发，第 13 根过期 |
+| 摆动点 | 左右各 2 根；中心 K 线收盘在 t0 后，确认早于触发 K 线收盘 |
+| 穿越条件 | 多头：当根 close > open，前 close ≤ 摆动价，当根 close > 摆动价；空头镜像 |
+| 初始止损 | 启动 1h 至触发的最低 low − 0.2×ATR(14,5m)（空头：最高 high + 缓冲） |
+| 退出 | +1R 减 50%；余仓按扣费保本价与确认 5m 摆动低点 − 0.2×ATR 收紧；+3R 全平；首笔成交满 24h 市价全平 |
+
+### 10.3 v0.2（日线下降趋势线突破回踩做多）
+
+| 常量 | 冻结值 |
+| :--- | :--- |
+| 锚点 | 最近 180 根 UTC 日线，最近两个已确认日线摆动高点（左右各 3 根）；较新 < 较旧；日序号差 ≥ 5 |
+| 趋势线 | 普通价格坐标，`L(日序号)`；不用对数轴 |
+| 日门槛 | `H = max(L(当日) + 0.25×当日 ATR(14,1d), 较新锚点 high)`；前日 close ≤ 前日门槛，突破日 close > 当日门槛；盘中刺穿不算 |
+| 冻结量 | `A0 = 突破日 ATR(14,1d)`；`B = L(突破日) + 0.25×A0`；回踩区 `[B−0.25×A0, B+0.25×A0]` |
+| 等待窗口 | 突破日 UTC 收盘后的 1h 起，最迟 `30×24h` 前提交；触及不续期 |
+| 取消 | 首次触及前 1h high > 突破日 high + A0；或任一已收盘日线 close < 区间下沿；同根同时回踩+冲高按取消；与 1h 触发同刻先取消 |
+| 触发 | 首次触及的 1h 起，第一根 close > open 且 close > `B + 0.1×ATR(14,1h)` 的已收盘 1h |
+| 止损 | 首次触及至触发的最低 low − 0.2×ATR(14,1h)，ATR 取触发值 |
+| 第一目标 | 信号时已知 180 根日线摆动高点中 P_plan 上方最近一处（同价取较新）− 0.25×最新日线 ATR；不足 1.5×最不利计划风险则拒单 |
+| 退出 | +1R 只把止损抬到扣费保本；到第一目标减 50%；+3R / 日线 close < 下沿 / 保护止损 / 满 72h 任一即全平；+3R 先到则直接全平 |
+
+## 11. 同根冲突与互斥
+
+- 同一账户、同一基础币（现货 + 永续合计）A 只允许一笔入场意图或一笔 A 持仓。
+- 相同收盘时刻：先纳入所有到期必需高周期 K 线 → 判失效 → 处理优先级 → 最后判触发。
+- v0.2 已确认突破并进入等待回踩/1h 确认时优先于 v0.1；v0.1 待触发状态作废，需等新 1h 回撤。
+- 同币同刻多产品争同一自动位：先 setup 优先级，同级做多优先已授权现货；败选只展示，不换产品重试。
+- v0.1 已成交则管理现有仓，v0.2 只展示不进场。
+
+## 12. IPC 扩展（#30）
+
+新增通道必须走 ADR-0009：先改 `docs/architecture/desktop-ipc-contract.md` 与 `ipc-manifest.ts`，再加白名单测试。首版最小集：
+
+| 通道 | 方向 | 参数 | 返回 |
+| :--- | :--- | :--- | :--- |
+| `trade:snapshot` | renderer → main | 无 | 当前模式的账户/持仓/订单/预算/停机状态快照（只读、字段白名单） |
+| `trade:intent-submit` | renderer → main | 一个 `TradeIntentRequest`（mode/account 取自当前会话，不从渲染进程传入） | `{client_intent_id, state}` |
+| `trade:intent-cancel` | renderer → main | `{client_intent_id}` | `{state}` |
+| `trade:position-close` | renderer → main | `{position_id, fraction?}` | `{state}` |
+
+- 渲染进程不得传 `mode`/`account_id` 以外的凭证；模式与账户由主进程当前上下文决定，参数里的 mode/account 只用于一致性校验。
+- 所有新通道同样做 sender/参数校验、错误只回稳定码、快照字段白名单。
+
+## 13. 非目标
+
+- 不实现交易桌面之外的账户服务、AI 托管或提币。
+- 不在本契约冻结策略 B（T4）与 AI 额度（REQ-AI-02）。
+- 不把回测收益当作上线前置；回放规则见 §3.1.4 末尾。
