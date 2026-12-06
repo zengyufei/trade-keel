@@ -32,6 +32,8 @@
 | 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键只允许一条活动记录 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
 | 部署单元 | `deployment_unit` | 可独立构建、独立发版、独立部署、独立回滚的最小运行体；本项目有两个：Kline 服务、Trade 桌面端 | 服务、进程、容器 | ADR-0003 |
 
+> **数据库列名映射**：配置、JSON、API 与契约使用 `instId`；数据库列统一 snake_case，`inst_id` ↔ `instId` 一一映射，`candle_key` 在库内为 `(exchange, inst_id, bar, open_time)`。实现与测试断言按库内列名。
+
 ---
 
 ## 2. 关键状态机与枚举值

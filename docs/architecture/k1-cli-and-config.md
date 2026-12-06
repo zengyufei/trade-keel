@@ -29,9 +29,9 @@
 | `database` | 对象 | 可选分节；出现时以下五个字段全部必填 |
 | `database.host` | 字符串 | 非空主机名或 IP |
 | `database.port` | 整数 | `1`–`65535` |
-| `database.dbname` | 字符串 | 非空；测试库必须带测试前缀并唯一命名 |
+| `database.dbname` | 字符串 | 非空 |
 | `database.user` | 字符串 | 非空 |
-| `database.sslmode` | 字符串 | `disable` / `require` / `verify-ca` / `verify-full` |
+| `database.sslmode` | 字符串 | `disable` / `require` / `verify-ca` / `verify-full`；`disable` 仅限隔离测试库，生产按 #12 至少 `require`/`verify-*` |
 
 - 配置为 JSON，标准库解析；**每一层未知键一律拒绝**。
 - `database` 已由 #15 增量冻结（见上表）。仍由后续票增量加入的分节：`okx`（#17）、`proxy`（REQ-M0-05 / K1-03，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
@@ -52,6 +52,10 @@
 | 8 | 顶层是数组而非对象 | exit `2` |
 | 9 | 配置文件不存在 | exit `2`（IO 归类为配置错误） |
 | 10 | 路径是目录 | exit `2` |
+| 11 | `database` 存在但缺字段（如缺 `database.host`） | exit `2`，定位到字段 |
+| 12 | `database.port` 为 0 或 65536 | exit `2` |
+| 13 | `database.sslmode` 非法枚举 | exit `2` |
+| 14 | `database` 内未知键（如 `database.timeout_seconds`） | exit `2`，报未知键路径 |
 
 ## 4. `health` 报告语义
 
@@ -63,9 +67,16 @@
 ## 4.1 迁移与 schema
 
 - schema v1 的表、唯一键、状态与 Up/Down 数据影响见 `docs/architecture/k1-postgres-schema.md`。
-- `migrate` 的每个版本含可评审的 Up/Down，内嵌于二进制；单事务 + advisory lock；`schema_migration` 记录版本、校验和与应用时间。
-- 重复执行按声明语义明确反馈；校验和漂移硬失败；Down 只响应显式命令，有数据时必须 `--force`，执行前打印对象与行数。
+- `migrate` 的每个版本含可评审的 Up/Down，内嵌于二进制；单事务 + advisory lock；`schema_migration` 记录版本、`name`、Up/Down 校验和与应用时间。
+- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；checksum 漂移为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）。
+- 整库 `down` 到 base 保留 `schema_migration` 表，空库/基线时 `status` 报版本 `0`。
+- Down 只响应显式命令，有数据时必须 `--force`，执行前打印对象与行数。
 - 实测只承诺 PostgreSQL 18/19（PGDG 容器）；其它主版本不承诺。
+
+## 4.2 测试库约束
+
+- 测试库必须唯一命名并带测试前缀（如 `tk_test_<run-id>`），避免碰到共享或生产库；这是测试环境要求，不是生产库名规则。
+- 连接密码只从 `TRADE_KEEL_DB_PASSWORD` 读取；证据脱敏。
 
 ## 5. 干净目标机验收口径
 
