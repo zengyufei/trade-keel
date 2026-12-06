@@ -1,0 +1,7 @@
+image: postgres:19
+image digest: postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+container: tk17-pg19
+mapped endpoint: 127.0.0.1:32785
+server version: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+host: Darwin 27.0.0 arm64
+go: go version go1.27.4 darwin/arm64

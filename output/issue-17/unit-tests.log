@@ -1,0 +1,9 @@
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline	[no test files]
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	0.749s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/collect	2.562s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	0.315s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	0.310s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	0.284s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/okx	0.672s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	0.335s
+?   	github.com/zengyufei/trade-keel/services/kline/internal/store	[no test files]

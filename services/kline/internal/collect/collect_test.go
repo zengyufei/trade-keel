@@ -50,7 +50,9 @@ func newFakeEndpoint(t *testing.T, rows func(instID, bar string) [][]string) *fa
 }
 
 // syntheticRows builds a descending series of rows for one instrument and
-// bar. The newest row is provisional, every older row is closed.
+// bar. The newest row is provisional, every older row is closed. For 1d the
+// series deliberately carries the former OKX 1D grid (16:00 UTC): those rows
+// must be rejected by the validation layer rather than stored.
 func syntheticRows(instID, bar string) [][]string {
 	base, step := int64(1796515200000), int64(86400000)
 	switch bar {
@@ -60,6 +62,10 @@ func syntheticRows(instID, bar string) [][]string {
 		base, step = 1796580000000, 3600000
 	case "4h":
 		base, step = 1796572800000, 14400000
+	case "1d":
+		// The control source still answers with 1D-style timestamps; the
+		// normalizer has to refuse them.
+		base += 57600000
 	}
 	rows := make([][]string, 0, 500)
 	for index := 0; index < 500; index++ {
@@ -138,20 +144,22 @@ func TestFetchWindowFillsTwoHundredClosedCandles(t *testing.T) {
 }
 
 // TestFetchWindowAcceptsTheDailyUtcGrid proves the positive sample of the
-// #125 ruling: an aligned daily row is collected.
+// #125 ruling across all four instruments: an aligned daily row is collected.
 func TestFetchWindowAcceptsTheDailyUtcGrid(t *testing.T) {
 	fake := newFakeEndpoint(t, syntheticRows)
 	client := testClient(t, fake.server.URL)
-	candles, _, err := fetchWindow(context.Background(), client, "BTC-USDT", "1d", func(string) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(candles) != InitialWindow {
-		t.Fatalf("candles=%d, want %d", len(candles), InitialWindow)
-	}
-	for _, candle := range candles {
-		if !strings.HasSuffix(candle.OpenTime, "T00:00:00Z") {
-			t.Fatalf("the daily grid must open at 00:00 UTC: %s", candle.OpenTime)
+	for _, instID := range []string{"BTC-USDT", "BTC-USDT-SWAP", "ETH-USDT", "ETH-USDT-SWAP"} {
+		candles, _, err := fetchWindow(context.Background(), client, instID, "1d", func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(candles) != InitialWindow {
+			t.Fatalf("%s candles=%d, want %d", instID, len(candles), InitialWindow)
+		}
+		for _, candle := range candles {
+			if !strings.HasSuffix(candle.OpenTime, "T00:00:00Z") {
+				t.Fatalf("the daily grid must open at 00:00 UTC: %s", candle.OpenTime)
+			}
 		}
 	}
 }
@@ -177,19 +185,21 @@ func TestFetchWindowRejectsTheDailyPlusEightGrid(t *testing.T) {
 	}
 	fake := newFakeEndpoint(t, rows)
 	client := testClient(t, fake.server.URL)
-	warnings := 0
-	candles, stats, err := fetchWindow(context.Background(), client, "BTC-USDT", "1d", func(string) { warnings++ })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(candles) != 0 {
-		t.Fatalf("candles=%d, want 0", len(candles))
-	}
-	if stats.Rejected == 0 {
-		t.Fatal("the misaligned rows must be counted as rejected")
-	}
-	if warnings == 0 {
-		t.Fatal("the misaligned rows must produce a warning")
+	for _, instID := range []string{"BTC-USDT", "BTC-USDT-SWAP", "ETH-USDT", "ETH-USDT-SWAP"} {
+		warnings := 0
+		candles, stats, err := fetchWindow(context.Background(), client, instID, "1d", func(string) { warnings++ })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(candles) != 0 {
+			t.Fatalf("%s candles=%d, want 0", instID, len(candles))
+		}
+		if stats.Rejected == 0 {
+			t.Fatalf("%s: the misaligned rows must be counted as rejected", instID)
+		}
+		if warnings == 0 {
+			t.Fatalf("%s: the misaligned rows must produce a warning", instID)
+		}
 	}
 }
 

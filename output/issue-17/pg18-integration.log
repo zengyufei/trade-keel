@@ -1,0 +1,12 @@
+=== RUN   TestCollectIntegration
+applied version 1 (k1_schema_v1)
+    collect_test.go:156: first sync: combinations=8 collected=1600 written=1600 noop=0 skipped=0 rejected=0
+    collect_test.go:187: second sync: combinations=8 collected=1600 written=0 noop=1600 skipped=0 rejected=0
+--- PASS: TestCollectIntegration (7.22s)
+=== RUN   TestCollectRevisionIntegration
+applied version 1 (k1_schema_v1)
+    collect_test.go:262: third sync: combinations=1 collected=200 written=1 noop=199 skipped=0 rejected=0
+    collect_test.go:295: poll: combinations=1 collected=0 written=1 noop=98 skipped=1 rejected=0
+--- PASS: TestCollectRevisionIntegration (1.07s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	8.416s

@@ -138,7 +138,7 @@ func TestCollectIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	instIDs := []string{"BTC-USDT", "ETH-USDT"}
-	bars := []string{"5m", "1d"}
+	bars := []string{"5m", "1h", "4h", "1d"}
 	var warnings strings.Builder
 	collector := collect.New(collect.Options{
 		Client:  client,
@@ -170,8 +170,13 @@ func TestCollectIntegration(t *testing.T) {
 	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE state <> 'closed'"); got != "0" {
 		t.Fatalf("rows that are not closed: %s", got)
 	}
-	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE bar = '1d' AND open_time::text NOT LIKE '%T00:00:00Z'"); got != "0" {
+	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE bar = '1d' AND to_char(open_time AT TIME ZONE 'UTC', 'HH24:MI:SS') <> '00:00:00'"); got != "0" {
 		t.Fatalf("daily rows that do not open at 00:00 UTC: %s", got)
+	}
+	for _, bar := range []string{"5m", "1h", "4h"} {
+		if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE bar = '"+bar+"'"); got != strconv.Itoa(len(instIDs)*collect.InitialWindow) {
+			t.Fatalf("bar %s rows=%s, want %d", bar, got, len(instIDs)*collect.InitialWindow)
+		}
 	}
 
 	fingerprint := candleFingerprint(t, conn)
@@ -269,6 +274,9 @@ func TestCollectRevisionIntegration(t *testing.T) {
 		t.Fatalf("the revised row kept its updated_at: %s", after)
 	}
 
+	// A provisional row is only observed by a poll, so the regression is
+	// exercised through PollOnce: the poll reports the closed candle as
+	// provisional and the stored closed row must survive.
 	time.Sleep(50 * time.Millisecond)
 	source.setMutate(func(instID, bar string, row []string) []string {
 		if row[0] == "1796580900000" {
@@ -280,14 +288,11 @@ func TestCollectRevisionIntegration(t *testing.T) {
 		return row
 	})
 	warnings.Reset()
-	fourth, err := collector.SyncOnce(ctx)
+	poll, err := collector.PollOnce(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fourth sync: %s", fourth.String())
-	if fourth.Written != 0 {
-		t.Fatalf("the fourth sync wrote %d rows, want 0", fourth.Written)
-	}
+	t.Logf("poll: %s", poll.String())
 	if got := scalar(t, conn, "SELECT state FROM candle WHERE inst_id = 'BTC-USDT' AND bar = '5m' AND open_time = '"+target+"'"); got != "closed" {
 		t.Fatalf("state=%s, want closed", got)
 	}
@@ -296,5 +301,15 @@ func TestCollectRevisionIntegration(t *testing.T) {
 	}
 	if !strings.Contains(warnings.String(), "must not regress to provisional") {
 		t.Fatalf("the regression must be reported: %q", warnings.String())
+	}
+	// The poll stores the forming candle as provisional.
+	if got := scalar(t, conn, "SELECT state FROM candle WHERE inst_id = 'BTC-USDT' AND bar = '5m' AND open_time = '2026-12-06T18:20:00Z'"); got != "provisional" {
+		t.Fatalf("state=%s, want provisional", got)
+	}
+	if got := scalar(t, conn, "SELECT revision FROM candle WHERE inst_id = 'BTC-USDT' AND bar = '5m' AND open_time = '2026-12-06T18:20:00Z'"); got != "1" {
+		t.Fatalf("revision=%s, want 1", got)
+	}
+	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE trade_count IS NOT NULL"); got != "0" {
+		t.Fatalf("rows with a trade count: %s", got)
 	}
 }
