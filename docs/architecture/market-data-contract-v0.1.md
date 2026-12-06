@@ -177,7 +177,7 @@
 | :--- | :--- | :--- | :--- |
 | 200 | — | 正常；允许 `covered_ratio < 1` 并给出 `gaps` | 按 C7 判断是否可用 |
 | 400 | `unsupported_bar` | `bar` 不在 4.1 枚举内（含 `1H` 之类大小写变体） | 修正请求；不得猜测降级 |
-| 400 | `invalid_time_range` | `end <= start`、`end > now`、区间超上限 | 修正请求 |
+| 400 | `invalid_time_range` | `end <= start`、`end > now`（区间超上限见 9.1 `range_too_large`） | 修正请求 |
 | 400 | `invalid_request` | 缺字段、类型错误、`limit` 越界 | 修正请求 |
 | 409 | `contract_version_unsupported` | 请求头 `X-Contract-Version` 主版本未知 | 按 C1 拒绝依赖该数据开新仓 |
 
@@ -331,18 +331,20 @@
 | client → server | `ping` | 无业务字段 |
 | server → client | `subscribed` | `channel`、`instId`、`bar`、`from_seq` |
 | server → client | `unsubscribed` | `channel`、`instId`、`bar` |
-| server → client | `rejected` | `channel`、`instId`、`bar`、`code`、`message` |
+| server → client | `rejected` | `channel`、`instId`、`bar`、`code`、`message`；`code=cursor_expired` 时另带 `oldest_available_seq` |
 | server → client | `pong` | `server_time` |
+| server → client | `heartbeat` | `seq`、`server_time`（维持连接，不携带 candle） |
 | server → client | `error` | `code`、`message`（连接级错误，随后关闭） |
 
 游标语义（冻结）：
 
 - `cursor` 是该 `(instId, bar)` 频道**上次已处理的最大 `seq`**；不得使用全局游标。
-- `from_seq` 是服务端即将发送的第一条事件 `seq`：有 `cursor` 时为 `cursor+1`（该区间的第一条可用事件）；省略 `cursor` 时为当前 head + 1，只推新事件。
+- `from_seq` 是服务端即将发送的第一条事件 `seq`：有 `cursor` 时为 `cursor+1`（该区间的第一条可用事件）；省略 `cursor` 时为「订阅时刻该频道已分配的最大 seq + 1」，只推新事件。
 - `seq` 按 `(instId, bar)` 单调递增；出现 `seq` 跳号即视为丢事件，消费方必须按 9.3 走 REST 补齐，不得直接继续消费。
 - 服务端保留窗口不足时回 `rejected` 且 `code=cursor_expired`，附 `oldest_available_seq`；消费方必须 REST 补齐后**不带 cursor** 重新订阅。
 - 订阅被拒只影响该频道，其它频道继续；`rejected` 的 `code` 取 `unsupported_bar` / `instrument_not_found` / `cursor_expired`。
 - 慢消费者不得静默丢事件：发送队列超过服务端上限时，服务端发 `error` `code=slow_consumer` 后关闭连接；消费方按 9.3 恢复。
+- 连接级 `error.code` 只使用本契约已定义的码：`contract_version_unsupported`、`invalid_request`、`slow_consumer`；实现不得自造新码。
 - 心跳：服务端按固定间隔发送 `heartbeat`（间隔待校准，见第 1 节）；客户端连续 3 个间隔未收到即重连。重连后按 9.3 处理。
 
 ### 9.3 先补缺、后续订（REQ-K2-06，规范顺序）
@@ -373,6 +375,6 @@
 | `data_age_ms < 10000` 但请求窗口仍有缺口 | `delayed`（缺口不得被新消息掩盖） |
 
 - `data_age_ms = now − (last_closed_open_time + bar 时长)`，非负；时钟不可信时给 `null` 并置 `unavailable`，不得给 0。
-- `service.status` 无请求窗口，按该 `(instId, bar)` 最新已收盘 K 线判定，并额外带 `unresolved_gaps` 计数；存在未解决缺口时最高只能报 `delayed`。
+- `service.status` 无请求窗口，按该 `(instId, bar)` 最新已收盘 K 线判定，并额外带 `unresolved_gaps`（**未解决缺口段数**，不是根数）；存在未解决缺口时最高只能报 `delayed`。
 - 解除行情暂停需同时满足：所需收盘数据已补齐（`gaps == []`）且服务连接正常（非 `unavailable`）。只有连通或只有补齐都不够。
 - 输出字段必须与第 4.4 节一致，不得新增未列出的诊断字段；错误与状态文本按脱敏规则输出。
