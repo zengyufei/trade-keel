@@ -1,7 +1,11 @@
 image: postgres:19
 image digest: postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
-container: tk15-pg19-95513
-mapped endpoint: 127.0.0.1:32771
+container: tk15-pg19-11984
+mapped endpoint: 127.0.0.1:32778
 server version: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+image default ssl: off (ssl_cert_file=server.crt, ssl_key_file=server.key)
+run container ssl: on
+run container ssl_cert_file: /etc/ssl/certs/ssl-cert-snakeoil.pem
+run container ssl_key_file: /etc/ssl/private/ssl-cert-snakeoil.key
 host: Darwin 27.0.0 arm64
 go: go version go1.27.4 darwin/arm64

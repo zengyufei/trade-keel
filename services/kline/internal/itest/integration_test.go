@@ -78,12 +78,26 @@ func (e environment) connection(database string) pgwire.Config {
 
 func connect(t *testing.T, cfg pgwire.Config) *pgwire.Conn {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	conn, err := pgwire.Dial(ctx, cfg)
+	var (
+		conn *pgwire.Conn
+		err  error
+	)
+	// The container entrypoint restarts the server once during init, so a
+	// connection can briefly race that restart.
+	for attempt := 0; attempt < 5; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		conn, err = pgwire.Dial(ctx, cfg)
+		cancel()
+		if err == nil {
+			break
+		}
+		time.Sleep(time.Second)
+	}
 	if err != nil {
 		t.Fatalf("connect to %s:%d/%s: %v", cfg.Host, cfg.Port, cfg.Database, err)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	if err := migrate.Prepare(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
@@ -187,14 +201,19 @@ func buildBinary(t *testing.T, root string) string {
 
 func writeConfig(t *testing.T, env environment, database string) string {
 	t.Helper()
+	return writeConfigWithSSLMode(t, env, database, "disable")
+}
+
+func writeConfigWithSSLMode(t *testing.T, env environment, database, sslmode string) string {
+	t.Helper()
 	content := fmt.Sprintf(`{
   "version": 1,
   "service": {"name": "kline", "environment": "dev"},
   "logging": {"level": "info", "format": "text"},
   "shutdown_timeout_seconds": 2,
-  "database": {"host": %q, "port": %d, "dbname": %q, "user": %q, "sslmode": "disable"}
+  "database": {"host": %q, "port": %d, "dbname": %q, "user": %q, "sslmode": %q}
 }
-`, env.host, env.port, database, env.user)
+`, env.host, env.port, database, env.user, sslmode)
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
@@ -724,6 +743,67 @@ func TestIntegration(t *testing.T) {
 		if got := scalar(t, concurrentConn, "SELECT count(*) FROM schema_migration"); got != "1" {
 			t.Fatalf("schema_migration rows=%s after concurrent up, want 1", got)
 		}
+	})
+
+	t.Run("tls_require_with_scram", func(t *testing.T) {
+		tlsDatabase := "tk_test_" + env.runID + "_tls"
+		execSQL(t, admin, "DROP DATABASE IF EXISTS "+tlsDatabase)
+		execSQL(t, admin, "CREATE DATABASE "+tlsDatabase)
+		t.Cleanup(func() {
+			_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+tlsDatabase+" WITH (FORCE)")
+		})
+		tlsConfigPath := writeConfigWithSSLMode(t, env, tlsDatabase, "require")
+
+		up := runCLI(t, binary, tlsConfigPath, "migrate", "up")
+		requireCode(t, up, 0, "up over sslmode=require")
+		requireContains(t, up.stdout, "applied version 1 (k1_schema_v1)", "up over sslmode=require")
+		status := runCLI(t, binary, tlsConfigPath, "migrate", "status")
+		requireCode(t, status, 0, "status over sslmode=require")
+		requireContains(t, status.stdout, "current_version: 1", "status over sslmode=require")
+
+		settings := env.connection(tlsDatabase)
+		settings.SSLMode = "require"
+		tlsConn := connect(t, settings)
+		negotiated := query(t, tlsConn, "SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+		inUse, _ := negotiated.Value(0, 0)
+		tlsVersion, _ := negotiated.Value(0, 1)
+		cipher, _ := negotiated.Value(0, 2)
+		t.Logf("tls session: ssl=%s version=%s cipher=%s", inUse, tlsVersion, cipher)
+		if inUse != "t" || tlsVersion == "" || cipher == "" {
+			t.Fatalf("expected a TLS session, got ssl=%q version=%q cipher=%q", inUse, tlsVersion, cipher)
+		}
+		if !strings.HasPrefix(tlsVersion, "TLSv1.") {
+			t.Fatalf("unexpected TLS version %q", tlsVersion)
+		}
+
+		// The connection comes from the container bridge, so the catch-all host
+		// rule is the one that applies; loopback trust rules must not cover it.
+		loopback := scalar(t, tlsConn, "SELECT inet_client_addr() << '127.0.0.0/8'::inet")
+		if loopback != "f" {
+			t.Fatalf("expected a non-loopback client address, got loopback=%s", loopback)
+		}
+		catchAll := scalar(t, tlsConn, "SELECT auth_method FROM pg_hba_file_rules WHERE type IN ('host', 'hostssl') AND address = 'all' AND auth_method IS NOT NULL ORDER BY line_number DESC LIMIT 1")
+		trustCatchAll := scalar(t, tlsConn, "SELECT count(*) FROM pg_hba_file_rules WHERE type IN ('host', 'hostssl') AND address = 'all' AND auth_method = 'trust'")
+		t.Logf("client is non-loopback; catch-all host auth_method=%s; catch-all trust rules=%s", catchAll, trustCatchAll)
+		if catchAll != "scram-sha-256" || trustCatchAll != "0" {
+			t.Fatalf("expected the catch-all host rule to enforce SCRAM-SHA-256, got auth_method=%q trust_rules=%s", catchAll, trustCatchAll)
+		}
+		if got := scalar(t, tlsConn, "SELECT count(*) FROM schema_migration"); got != "1" {
+			t.Fatalf("schema_migration rows=%s over TLS, want 1", got)
+		}
+
+		// Negative control: the same TLS endpoint must reject a wrong secret,
+		// which proves authentication really ran over the encrypted channel.
+		wrong := settings
+		wrong.Secret = "not-the-database-secret"
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_, err := pgwire.Dial(ctx, wrong)
+		var pgErr *pgwire.Error
+		if !errors.As(err, &pgErr) || pgErr.Code != "28P01" {
+			t.Fatalf("expected SQLSTATE 28P01 for a wrong secret over TLS, got %v", err)
+		}
+		t.Logf("wrong secret over TLS rejected: %s", pgErr.Code)
 	})
 }
 

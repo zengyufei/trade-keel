@@ -16,6 +16,7 @@ user=${PG_USER:-kline}
 : "${TRADE_KEEL_DB_PASSWORD:?TRADE_KEEL_DB_PASSWORD must be set}"
 
 container="tk15-${label}-$$"
+probe="${container}-probe"
 work=$(mktemp -d)
 up_sql="$repo/services/kline/internal/migrate/sql/0001_k1_schema_v1.up.sql"
 down_sql="$repo/services/kline/internal/migrate/sql/0001_k1_schema_v1.down.sql"
@@ -32,29 +33,77 @@ restore_sql() {
 
 cleanup() {
 	restore_sql
-	docker rm -f "$container" >/dev/null 2>&1 || true
+	docker rm -f "$container" "$probe" >/dev/null 2>&1 || true
 	rm -rf "$work"
 }
 trap cleanup EXIT INT TERM
 
 mkdir -p "$out"
 
+# query_value runs one statement inside a container, retrying while the
+# entrypoint is still restarting the server during its init phase.
+query_value() {
+	target=$1
+	statement=$2
+	attempt=0
+	while [ "$attempt" -lt 45 ]; do
+		attempt=$((attempt + 1))
+		value=$(docker exec "$target" psql -U "$user" -d postgres -Atc "$statement" 2>/dev/null || true)
+		if [ -n "$value" ]; then
+			printf '%s' "$value"
+			return 0
+		fi
+		sleep 1
+	done
+	printf 'unavailable'
+	return 0
+}
+
+wait_ready() {
+	target=$1
+	attempt=0
+	until [ "$(query_value "$target" 'SELECT 1')" = "1" ]; do
+		attempt=$((attempt + 1))
+		if [ "$attempt" -gt 90 ]; then
+			echo "container $target did not become ready" >&2
+			return 1
+		fi
+		sleep 1
+	done
+	return 0
+}
+
+# The PGDG images ship ssl=off with ssl_cert_file=server.crt, which does not
+# exist in a fresh cluster. Probe that default for the record, then start the
+# run container with SSL enabled on the image's own snakeoil certificate so the
+# sslmode=require scenario has a real TLS endpoint.
+docker run -d --name "$probe" \
+	-e POSTGRES_PASSWORD="$TRADE_KEEL_DB_PASSWORD" \
+	-e POSTGRES_USER="$user" \
+	-e POSTGRES_DB=postgres \
+	"$image" >/dev/null
+if ! wait_ready "$probe"; then
+	docker rm -f "$probe" >/dev/null 2>&1 || true
+	exit 1
+fi
+default_ssl=$(query_value "$probe" "SHOW ssl")
+default_cert=$(query_value "$probe" "SHOW ssl_cert_file")
+default_key=$(query_value "$probe" "SHOW ssl_key_file")
+docker rm -f "$probe" >/dev/null 2>&1 || true
+
 docker run -d --name "$container" \
 	-e POSTGRES_PASSWORD="$TRADE_KEEL_DB_PASSWORD" \
 	-e POSTGRES_USER="$user" \
 	-e POSTGRES_DB=postgres \
 	-p "${host}::5432" \
-	"$image" >/dev/null
+	"$image" \
+	-c ssl=on \
+	-c ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem \
+	-c ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key >/dev/null
 
-attempt=0
-until docker exec "$container" pg_isready -U "$user" -d postgres >/dev/null 2>&1; do
-	attempt=$((attempt + 1))
-	if [ "$attempt" -gt 90 ]; then
-		echo "postgres container did not become ready" >&2
-		exit 1
-	fi
-	sleep 1
-done
+if ! wait_ready "$container"; then
+	exit 1
+fi
 
 port=$(docker port "$container" 5432/tcp | sed -n "s/^${host}://p" | head -1)
 if [ -z "$port" ]; then
@@ -68,6 +117,10 @@ fi
 	echo "container: $container"
 	echo "mapped endpoint: ${host}:${port}"
 	echo "server version: $(docker exec "$container" postgres --version)"
+	echo "image default ssl: $default_ssl (ssl_cert_file=$default_cert, ssl_key_file=$default_key)"
+	echo "run container ssl: $(query_value "$container" "SHOW ssl")"
+	echo "run container ssl_cert_file: $(query_value "$container" "SHOW ssl_cert_file")"
+	echo "run container ssl_key_file: $(query_value "$container" "SHOW ssl_key_file")"
 	echo "host: $(uname -srm)"
 	echo "go: $(go version)"
 } >"$out/${label}-environment.txt"

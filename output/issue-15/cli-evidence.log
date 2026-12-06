@@ -3,11 +3,11 @@ $ go vet ./...
 vet exit=0
 $ go test ./... -count=1
 ?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline	[no test files]
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	0.532s
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	0.096s
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	0.111s
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	0.098s
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	0.144s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	1.109s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	0.323s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	0.089s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	0.729s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	0.775s
 ?   	github.com/zengyufei/trade-keel/services/kline/internal/store	[no test files]
 test exit=0
 # validate and health
@@ -106,6 +106,6 @@ exit=2
 # migrate without a secret and against an unreachable server
 database secret environment variable TRADE_KEEL_DB_PASSWORD is not set
 exit=1
-$ kline migrate up --config /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tmp.u4y8a0zeib/unreachable-config.json
+$ kline migrate up --config /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tmp.k2DZXrdU2C/unreachable-config.json
 postgres: unable to connect to 127.0.0.1:1: dial tcp 127.0.0.1:1: connect: connection refused
 exit=1

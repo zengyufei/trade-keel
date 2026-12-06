@@ -55,6 +55,7 @@ Per-version details: `pg18-environment.txt`, `pg19-environment.txt`.
 | failure injection | PASS — see below | same |
 | concurrent `up` | PASS — one run prints `applied version 1`, the other `already up to date`, exactly one `schema_migration` row | same |
 | advisory lock timeout | PASS — exit `1` after 30 s while another session holds the lock | same |
+| `sslmode=require` + SCRAM over a real container endpoint | PASS — see below | same |
 
 ### Down refusal (verbatim, PostgreSQL 18)
 
@@ -77,6 +78,40 @@ exit=0 stdout="schema_migration: absent\ncurrent_version: 0\napplied: none\npend
 
 `candle` and `collect_task` do not exist afterwards, and the pre-existing
 `backfill_cursor` still has only its original `blocker` column.
+
+### TLS and SCRAM over a real container endpoint (verbatim, PostgreSQL 18)
+
+The PGDG images do **not** enable SSL by default. The run probes a throwaway
+container first and records the default, then starts the run container with the
+image's own snakeoil certificate:
+
+```
+image default ssl: off (ssl_cert_file=server.crt, ssl_key_file=server.key)
+run container ssl: on
+run container ssl_cert_file: /etc/ssl/certs/ssl-cert-snakeoil.pem
+run container ssl_key_file: /etc/ssl/private/ssl-cert-snakeoil.key
+```
+
+`server.crt` / `server.key` do not exist in a fresh cluster, which is why the
+container is started with `-c ssl=on -c ssl_cert_file=… -c ssl_key_file=…`
+(the `postgres` user is in the `ssl-cert` group and can read the snakeoil key).
+With that endpoint in place:
+
+```
+$ kline migrate up --config <test config>          # sslmode=require
+exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+$ kline migrate status --config <test config>       # sslmode=require
+exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+tls session: ssl=t version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384
+client is non-loopback; catch-all host auth_method=scram-sha-256; catch-all trust rules=0
+wrong secret over TLS rejected: 28P01
+```
+
+The negotiated parameters come from `pg_stat_ssl` on the same session, so the
+handshake is proven rather than assumed. SCRAM is proven by the catch-all
+`pg_hba` rule that applies to a non-loopback client plus the negative control:
+a wrong secret over the same TLS endpoint fails with SQLSTATE `28P01`, which a
+`trust` rule would have accepted.
 
 ### Checksum drift by modifying Up/Down (verbatim, PostgreSQL 18)
 
@@ -116,30 +151,36 @@ embedded sql restored: yes
 
 ## Not verified
 
-- `sslmode` `require` / `verify-ca` / `verify-full` against a real PostgreSQL TLS
-  endpoint: only `disable` was used against containers. `require` is covered by a
-  unit test against a self-signed fake server; `verify-ca` / `verify-full` are
-  implemented but exercised by no test.
+- `sslmode` `verify-ca` / `verify-full`: still **not verified**. `require` is now
+  verified against real PostgreSQL 18 and 19 endpoints (TLS + SCRAM above), but
+  certificate verification is not, and the snakeoil certificate used here would
+  not pass it anyway (self-signed, CN unrelated to the endpoint). `verify-ca` and
+  `verify-full` are implemented in `internal/pgwire` and exercised by no test.
 - MD5 and cleartext authentication against a real server (unit-tested against a
   scripted fake server only). Container runs used the default SCRAM-SHA-256.
 - Physical Linux x86_64 execution (build only).
 - PostgreSQL major versions other than 18 and 19 (not promised by the contract).
 - Lock-wait timeout is a fixed 30 s; there is no configuration knob for it.
 
-## Interpretations that need an architecture decision
+## Rulings received (ArchBot, 2026-12-07) and what this PR does about them
 
 1. **Unknown-key errors now report the full dotted path** (`service.credential`,
    `database.timeout_seconds`) instead of the bare key. This is required by
    `docs/architecture/k1-cli-and-config.md` §3 row 14 and changes the line recorded
-   in `output/issue-13/` for `unknown-key.json`.
+   in `output/issue-13/` for `unknown-key.json`. Approved; the issue-13 evidence is
+   historical and is not rewritten, the difference is noted here and in the PR.
 2. **`down --to <applied version>`** has no ADR row; it exits `0` and prints
-   `already at version <n>` (a new literal next to `already up to date` /
-   `already at base`).
+   `already at version <n>`. Approved with that exact literal; ArchBot owns the
+   docs increment that freezes it, this PR does not touch docs.
 3. **`closed` → `provisional` regression is refused** in the canonical candle
    upsert (`NOT (candle.state = 'closed' AND EXCLUDED.state = 'provisional')`),
    reading "closed 可被更高 revision 覆盖，不得回退" as a state-regression guard.
+   Approved.
 4. **`trade_count` is written as `NULL` by the store layer only**; there is no
    `CHECK (trade_count IS NULL)` so a later ticket can start collecting it.
+   Approved.
 5. **PostgreSQL client is standard-library only** (`internal/pgwire`, simple query
    protocol, literals quoted with `standard_conforming_strings` semantics), so
-   `go.mod` gains no dependency and no ADR entry is required.
+   `go.mod` gains no dependency and no ADR entry is required. Approved; the
+   correctness risk is now covered by the real `sslmode=require` + SCRAM scenario
+   above, on both 18 and 19.
