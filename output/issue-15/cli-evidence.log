@@ -1,0 +1,111 @@
+# unit tests and static checks
+$ go vet ./...
+vet exit=0
+$ go test ./... -count=1
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline	[no test files]
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	1.109s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	0.323s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	0.089s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	0.729s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	0.775s
+?   	github.com/zengyufei/trade-keel/services/kline/internal/store	[no test files]
+test exit=0
+# validate and health
+$ kline validate --config testdata/valid.json
+ok config=testdata/valid.json
+exit=0
+$ kline health --config testdata/valid.json
+process_ready: ready
+config_valid: valid
+postgres: unconfigured
+okx: unconfigured
+exit=0
+$ kline health --config testdata/valid-database.json
+process_ready: ready
+config_valid: valid
+postgres: not_connected
+okx: unconfigured
+exit=0
+$ kline validate --config testdata/valid-database.json
+ok config=testdata/valid-database.json
+exit=0
+# bad configuration matrix (classes 1-14)
+$ kline validate --config testdata/bad/database-missing-field.json
+config error: testdata/bad/database-missing-field.json:1:1: database.host: required field is missing
+exit=2
+$ kline validate --config testdata/bad/database-port-65536.json
+config error: testdata/bad/database-port-65536.json:1:164: database.port: must be between 1 and 65535
+exit=2
+$ kline validate --config testdata/bad/database-port-zero.json
+config error: testdata/bad/database-port-zero.json:1:164: database.port: must be between 1 and 65535
+exit=2
+$ kline validate --config testdata/bad/database-sslmode-invalid.json
+config error: testdata/bad/database-sslmode-invalid.json:1:218: database.sslmode: must be disable, require, verify-ca, or verify-full
+exit=2
+$ kline validate --config testdata/bad/database-unknown-key.json
+config error: testdata/bad/database-unknown-key.json:1:238: database.timeout_seconds: unknown field
+exit=2
+$ kline validate --config testdata/bad/empty.json
+config error: testdata/bad/empty.json:1:1: $: configuration is empty
+exit=2
+$ kline validate --config testdata/bad/invalid-enum.json
+config error: testdata/bad/invalid-enum.json:1:40: service.environment: must be dev, staging, or prod
+exit=2
+$ kline validate --config testdata/bad/missing-field.json
+config error: testdata/bad/missing-field.json:1:1: service.environment: required field is missing
+exit=2
+$ kline validate --config testdata/bad/syntax-error.json
+config error: testdata/bad/syntax-error.json:3:3: service: invalid JSON
+exit=2
+$ kline validate --config testdata/bad/timeout-301.json
+config error: testdata/bad/timeout-301.json:1:104: shutdown_timeout_seconds: must be between 1 and 300
+exit=2
+$ kline validate --config testdata/bad/timeout-zero.json
+config error: testdata/bad/timeout-zero.json:1:104: shutdown_timeout_seconds: must be between 1 and 300
+exit=2
+$ kline validate --config testdata/bad/top-level-array.json
+config error: testdata/bad/top-level-array.json:1:3: $: invalid type
+exit=2
+$ kline validate --config testdata/bad/type-error.json
+config error: testdata/bad/type-error.json:1:137: version: invalid type
+exit=2
+$ kline validate --config testdata/bad/unknown-key.json
+config error: testdata/bad/unknown-key.json:1:60: service.credential: unknown field
+exit=2
+$ kline validate --config testdata/bad/no-such-file.json
+config error: testdata/bad/no-such-file.json:1:1: $: unable to read configuration
+exit=2
+$ kline validate --config testdata/bad
+config error: testdata/bad:1:1: $: unable to read configuration
+exit=2
+# migrate usage and exit-code contract (no database contacted)
+$ kline migrate
+usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]
+exit=2
+$ kline migrate sideways --config testdata/valid-database.json
+usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]
+exit=2
+$ kline migrate up
+usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]
+exit=2
+$ kline migrate up --config testdata/valid.json
+config error: testdata/valid.json:1:1: database: section is required for migrate
+exit=2
+$ kline migrate up --config testdata/bad/database-port-zero.json
+config error: testdata/bad/database-port-zero.json:1:164: database.port: must be between 1 and 65535
+exit=2
+$ kline migrate down --config testdata/valid-database.json --to 9
+--to 9 is not a known migration version
+exit=2
+$ kline migrate down --config testdata/valid-database.json --to abc
+usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]
+exit=2
+$ kline migrate up --config testdata/valid-database.json --force
+usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]
+exit=2
+# migrate without a secret and against an unreachable server
+database secret environment variable TRADE_KEEL_DB_PASSWORD is not set
+exit=1
+$ kline migrate up --config /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tmp.k2DZXrdU2C/unreachable-config.json
+postgres: unable to connect to 127.0.0.1:1: dial tcp 127.0.0.1:1: connect: connection refused
+exit=1

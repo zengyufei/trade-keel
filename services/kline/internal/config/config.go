@@ -20,7 +20,18 @@ type Config struct {
 		Level  string `json:"level"`
 		Format string `json:"format"`
 	} `json:"logging"`
-	ShutdownTimeoutSeconds int `json:"shutdown_timeout_seconds"`
+	ShutdownTimeoutSeconds int       `json:"shutdown_timeout_seconds"`
+	Database               *Database `json:"database"`
+}
+
+// Database is the frozen #15 section. The connection secret is never part of the
+// configuration; it is read from TRADE_KEEL_DB_PASSWORD only.
+type Database struct {
+	Host    string `json:"host"`
+	Port    int    `json:"port"`
+	DBName  string `json:"dbname"`
+	User    string `json:"user"`
+	SSLMode string `json:"sslmode"`
 }
 
 type Error struct {
@@ -53,6 +64,11 @@ func Load(path string) (Config, error) {
 		if errors.As(err, &syntax) {
 			line, column = position(data, syntax.Offset-1)
 			field = fieldAt(data, syntax.Offset-1)
+		} else if reason == "unknown field" {
+			if path, offset, ok := unknownKeyPath(data, field); ok {
+				field = path
+				line, column = position(data, offset)
+			}
 		}
 		return Config{}, configError(data, path, line, column, field, reason)
 	}
@@ -64,6 +80,10 @@ func Load(path string) (Config, error) {
 		return Config{}, configError(data, path, 1, 1, "$", "top-level value must be an object")
 	}
 	raw := decodeObject(data)
+	if value, ok := raw["database"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		line, column := keyPosition(data, "database")
+		return Config{}, configError(data, path, line, column, "database", "must be an object")
+	}
 	if field := missingField(raw); field != "" {
 		line, column := keyPosition(data, field)
 		return Config{}, configError(data, path, line, column, field, "required field is missing")
@@ -100,6 +120,15 @@ func missingField(raw map[string]json.RawMessage) string {
 			return "logging." + field
 		}
 	}
+	if value, ok := raw["database"]; ok {
+		var database map[string]json.RawMessage
+		_ = json.Unmarshal(value, &database)
+		for _, field := range []string{"host", "port", "dbname", "user", "sslmode"} {
+			if _, ok := database[field]; !ok {
+				return "database." + field
+			}
+		}
+	}
 	return ""
 }
 
@@ -118,6 +147,24 @@ func validate(cfg Config, raw map[string]json.RawMessage) string {
 	case cfg.ShutdownTimeoutSeconds < 1 || cfg.ShutdownTimeoutSeconds > 300:
 		return "shutdown_timeout_seconds"
 	}
+	if _, ok := raw["database"]; ok {
+		database := cfg.Database
+		if database == nil {
+			return "database"
+		}
+		switch {
+		case strings.TrimSpace(database.Host) == "":
+			return "database.host"
+		case database.Port < 1 || database.Port > 65535:
+			return "database.port"
+		case strings.TrimSpace(database.DBName) == "":
+			return "database.dbname"
+		case strings.TrimSpace(database.User) == "":
+			return "database.user"
+		case database.SSLMode != "disable" && database.SSLMode != "require" && database.SSLMode != "verify-ca" && database.SSLMode != "verify-full":
+			return "database.sslmode"
+		}
+	}
 	return ""
 }
 
@@ -135,6 +182,14 @@ func validationReason(field string) string {
 		return "must be text or json"
 	case "shutdown_timeout_seconds":
 		return "must be between 1 and 300"
+	case "database":
+		return "must be an object"
+	case "database.host", "database.dbname", "database.user":
+		return "must be non-empty"
+	case "database.port":
+		return "must be between 1 and 65535"
+	case "database.sslmode":
+		return "must be disable, require, verify-ca, or verify-full"
 	default:
 		return "required field is missing"
 	}
@@ -162,12 +217,131 @@ func fieldAt(data []byte, offset int64) string {
 		return "$"
 	}
 	text := string(lines[line-1])
-	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "name", "environment", "level", "format"} {
+	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "database", "name", "environment", "level", "format", "host", "port", "dbname", "user", "sslmode"} {
 		if strings.Contains(text, `"`+key+`"`) {
 			return key
 		}
 	}
 	return "$"
+}
+
+var allowedKeyPaths = map[string]bool{
+	"version":                  true,
+	"service":                  true,
+	"service.name":             true,
+	"service.environment":      true,
+	"logging":                  true,
+	"logging.level":            true,
+	"logging.format":           true,
+	"shutdown_timeout_seconds": true,
+	"database":                 true,
+	"database.host":            true,
+	"database.port":            true,
+	"database.dbname":          true,
+	"database.user":            true,
+	"database.sslmode":         true,
+}
+
+// unknownKeyPath resolves the decoder's bare unknown-field name to the full
+// dotted key path and the offset of that key token, so nested unknown keys are
+// reported with their owning section.
+func unknownKeyPath(data []byte, key string) (string, int64, bool) {
+	for _, ref := range indexKeys(data) {
+		if !allowedKeyPaths[ref.path] && lastSegment(ref.path) == key {
+			return ref.path, ref.offset, true
+		}
+	}
+	return "", 0, false
+}
+
+func lastSegment(path string) string {
+	if index := strings.LastIndex(path, "."); index >= 0 {
+		return path[index+1:]
+	}
+	return path
+}
+
+type keyRef struct {
+	path   string
+	offset int64
+}
+
+// indexKeys walks the document with the standard library token stream and
+// records every object key with its dotted path, in document order.
+func indexKeys(data []byte) []keyRef {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	type frame struct {
+		object   bool
+		awaitKey bool
+		pathLen  int
+	}
+	var (
+		refs   []keyRef
+		path   []string
+		frames []frame
+	)
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return refs
+		}
+		top := len(frames) - 1
+		switch value := token.(type) {
+		case json.Delim:
+			switch value {
+			case '{', '[':
+				frames = append(frames, frame{object: value == '{', awaitKey: value == '{', pathLen: len(path)})
+			case '}', ']':
+				if top < 0 {
+					return refs
+				}
+				path = path[:frames[top].pathLen]
+				frames = frames[:top]
+				if top-1 >= 0 && frames[top-1].object && !frames[top-1].awaitKey {
+					path = path[:len(path)-1]
+					frames[top-1].awaitKey = true
+				}
+			}
+		case string:
+			if top >= 0 && frames[top].object && frames[top].awaitKey {
+				path = append(path, value)
+				refs = append(refs, keyRef{path: strings.Join(path, "."), offset: tokenStart(data, decoder.InputOffset())})
+				frames[top].awaitKey = false
+				continue
+			}
+			if top >= 0 && frames[top].object && !frames[top].awaitKey {
+				path = path[:len(path)-1]
+				frames[top].awaitKey = true
+			}
+		default:
+			if top >= 0 && frames[top].object && !frames[top].awaitKey {
+				path = path[:len(path)-1]
+				frames[top].awaitKey = true
+			}
+		}
+	}
+}
+
+// tokenStart returns the offset of the opening quote of the string token that
+// ends at end.
+func tokenStart(data []byte, end int64) int64 {
+	index := int(end) - 1
+	if index < 0 || index >= len(data) || data[index] != '"' {
+		return end
+	}
+	for index--; index >= 0; index-- {
+		if data[index] != '"' {
+			continue
+		}
+		backslashes := 0
+		for scan := index - 1; scan >= 0 && data[scan] == '\\'; scan-- {
+			backslashes++
+		}
+		if backslashes%2 == 0 {
+			return int64(index)
+		}
+	}
+	return end
 }
 
 func keyPosition(data []byte, field string) (int, int) {
