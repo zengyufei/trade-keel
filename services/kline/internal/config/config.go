@@ -6,9 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 )
+
+// ProxyPasswordEnv is the only source of the OKX proxy secret. It is never
+// part of the configuration and is never printed.
+const ProxyPasswordEnv = "TRADE_KEEL_OKX_PROXY_PASSWORD"
 
 type Config struct {
 	Version int `json:"version"`
@@ -22,6 +27,8 @@ type Config struct {
 	} `json:"logging"`
 	ShutdownTimeoutSeconds int       `json:"shutdown_timeout_seconds"`
 	Database               *Database `json:"database"`
+	OKX                    *OKX      `json:"okx"`
+	Proxy                  *Proxy    `json:"proxy"`
 }
 
 // Database is the frozen #15 section. The connection secret is never part of the
@@ -33,6 +40,36 @@ type Database struct {
 	User    string `json:"user"`
 	SSLMode string `json:"sslmode"`
 }
+
+// OKX is the frozen #17 section. It carries no credential: the public history
+// endpoint needs none, and the proxy secret lives in the environment.
+type OKX struct {
+	RestBaseURL           string   `json:"rest_base_url"`
+	RequestTimeoutSeconds int      `json:"request_timeout_seconds"`
+	RequestsPerSecond     int      `json:"requests_per_second"`
+	InstIDs               []string `json:"inst_ids"`
+	Bars                  []string `json:"bars"`
+}
+
+// Proxy is the frozen #17 section. Only proxy.okx exists in K1.
+type Proxy struct {
+	OKX *ProxyLink `json:"okx"`
+}
+
+// ProxyLink is one explicit outbound proxy. When Username is set the secret
+// must come from ProxyPasswordEnv; the secret is never stored here.
+type ProxyLink struct {
+	Type     string `json:"type"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+}
+
+// AllowedInstIDs and AllowedBars are the frozen #124 whitelists.
+var (
+	AllowedInstIDs = []string{"BTC-USDT", "ETH-USDT", "BTC-USDT-SWAP", "ETH-USDT-SWAP"}
+	AllowedBars    = []string{"5m", "1h", "4h", "1d"}
+)
 
 type Error struct {
 	Path   string
@@ -46,7 +83,14 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s:%d:%d: %s: %s", e.Path, e.Line, e.Column, e.Field, e.Reason)
 }
 
+// Load reads and validates a configuration using the process environment.
 func Load(path string) (Config, error) {
+	return LoadWithEnvironment(path, os.LookupEnv)
+}
+
+// LoadWithEnvironment is Load with an injectable environment lookup, so the
+// proxy secret rules are testable without touching the process environment.
+func LoadWithEnvironment(path string, lookup func(string) (string, bool)) (Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, &Error{path, 1, 1, "$", "unable to read configuration"}
@@ -80,17 +124,27 @@ func Load(path string) (Config, error) {
 		return Config{}, configError(data, path, 1, 1, "$", "top-level value must be an object")
 	}
 	raw := decodeObject(data)
-	if value, ok := raw["database"]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-		line, column := keyPosition(data, "database")
-		return Config{}, configError(data, path, line, column, "database", "must be an object")
+	for _, section := range []string{"database", "okx", "proxy"} {
+		if value, ok := raw[section]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			line, column := keyPosition(data, section)
+			return Config{}, configError(data, path, line, column, section, "must be an object")
+		}
+	}
+	if value, ok := raw["proxy"]; ok {
+		var proxy map[string]json.RawMessage
+		_ = json.Unmarshal(value, &proxy)
+		if inner, ok := proxy["okx"]; ok && bytes.Equal(bytes.TrimSpace(inner), []byte("null")) {
+			line, column := keyPosition(data, "proxy.okx")
+			return Config{}, configError(data, path, line, column, "proxy.okx", "must be an object")
+		}
 	}
 	if field := missingField(raw); field != "" {
 		line, column := keyPosition(data, field)
 		return Config{}, configError(data, path, line, column, field, "required field is missing")
 	}
-	if field := validate(cfg, raw); field != "" {
+	if field, reason := validate(cfg, raw, lookup); field != "" {
 		line, column := keyPosition(data, field)
-		return Config{}, configError(data, path, line, column, field, validationReason(field))
+		return Config{}, configError(data, path, line, column, field, reason)
 	}
 	return cfg, nil
 }
@@ -129,70 +183,169 @@ func missingField(raw map[string]json.RawMessage) string {
 			}
 		}
 	}
+	if value, ok := raw["okx"]; ok {
+		var okx map[string]json.RawMessage
+		_ = json.Unmarshal(value, &okx)
+		for _, field := range []string{"rest_base_url", "request_timeout_seconds", "requests_per_second", "inst_ids", "bars"} {
+			if _, ok := okx[field]; !ok {
+				return "okx." + field
+			}
+		}
+	}
+	if value, ok := raw["proxy"]; ok {
+		var proxy map[string]json.RawMessage
+		_ = json.Unmarshal(value, &proxy)
+		inner, ok := proxy["okx"]
+		if !ok {
+			return "proxy.okx"
+		}
+		var link map[string]json.RawMessage
+		_ = json.Unmarshal(inner, &link)
+		for _, field := range []string{"type", "host", "port"} {
+			if _, ok := link[field]; !ok {
+				return "proxy.okx." + field
+			}
+		}
+	}
 	return ""
 }
 
-func validate(cfg Config, raw map[string]json.RawMessage) string {
+func validate(cfg Config, raw map[string]json.RawMessage, lookup func(string) (string, bool)) (string, string) {
 	switch {
 	case cfg.Version != 1:
-		return "version"
+		return "version", "must be 1"
 	case cfg.Service.Name == "" || len([]byte(cfg.Service.Name)) > 64:
-		return "service.name"
+		return "service.name", "must be non-empty and at most 64 bytes"
 	case cfg.Service.Environment != "dev" && cfg.Service.Environment != "staging" && cfg.Service.Environment != "prod":
-		return "service.environment"
+		return "service.environment", "must be dev, staging, or prod"
 	case cfg.Logging.Level != "debug" && cfg.Logging.Level != "info" && cfg.Logging.Level != "warn" && cfg.Logging.Level != "error":
-		return "logging.level"
+		return "logging.level", "must be debug, info, warn, or error"
 	case cfg.Logging.Format != "text" && cfg.Logging.Format != "json":
-		return "logging.format"
+		return "logging.format", "must be text or json"
 	case cfg.ShutdownTimeoutSeconds < 1 || cfg.ShutdownTimeoutSeconds > 300:
-		return "shutdown_timeout_seconds"
+		return "shutdown_timeout_seconds", "must be between 1 and 300"
 	}
 	if _, ok := raw["database"]; ok {
 		database := cfg.Database
 		if database == nil {
-			return "database"
+			return "database", "must be an object"
 		}
 		switch {
 		case strings.TrimSpace(database.Host) == "":
-			return "database.host"
+			return "database.host", "must be non-empty"
 		case database.Port < 1 || database.Port > 65535:
-			return "database.port"
+			return "database.port", "must be between 1 and 65535"
 		case strings.TrimSpace(database.DBName) == "":
-			return "database.dbname"
+			return "database.dbname", "must be non-empty"
 		case strings.TrimSpace(database.User) == "":
-			return "database.user"
+			return "database.user", "must be non-empty"
 		case database.SSLMode != "disable" && database.SSLMode != "require" && database.SSLMode != "verify-ca" && database.SSLMode != "verify-full":
-			return "database.sslmode"
+			return "database.sslmode", "must be disable, require, verify-ca, or verify-full"
 		}
 	}
-	return ""
+	if _, ok := raw["okx"]; ok {
+		okx := cfg.OKX
+		if okx == nil {
+			return "okx", "must be an object"
+		}
+		switch {
+		case !validRestBaseURL(okx.RestBaseURL):
+			return "okx.rest_base_url", "must be an https URL without a trailing slash"
+		case okx.RequestTimeoutSeconds < 1 || okx.RequestTimeoutSeconds > 120:
+			return "okx.request_timeout_seconds", "must be between 1 and 120"
+		case okx.RequestsPerSecond < 1 || okx.RequestsPerSecond > 10:
+			return "okx.requests_per_second", "must be between 1 and 10"
+		case !validList(okx.InstIDs, AllowedInstIDs):
+			return "okx.inst_ids", "must be a non-empty list of unique allowed instruments"
+		case !validList(okx.Bars, AllowedBars):
+			return "okx.bars", "must be a non-empty list of unique allowed bars"
+		}
+	}
+	if _, ok := raw["proxy"]; ok {
+		proxy := cfg.Proxy
+		if proxy == nil || proxy.OKX == nil {
+			return "proxy.okx", "must be an object"
+		}
+		link := proxy.OKX
+		switch {
+		case link.Type != "http" && link.Type != "https" && link.Type != "socks5":
+			return "proxy.okx.type", "must be http, https, or socks5"
+		case strings.TrimSpace(link.Host) == "":
+			return "proxy.okx.host", "must be non-empty"
+		case link.Port < 1 || link.Port > 65535:
+			return "proxy.okx.port", "must be between 1 and 65535"
+		}
+		if field, reason := validateProxySecret(raw, link, lookup); field != "" {
+			return field, reason
+		}
+	}
+	return "", ""
 }
 
-func validationReason(field string) string {
-	switch field {
-	case "version":
-		return "must be 1"
-	case "service.name":
-		return "must be non-empty and at most 64 bytes"
-	case "service.environment":
-		return "must be dev, staging, or prod"
-	case "logging.level":
-		return "must be debug, info, warn, or error"
-	case "logging.format":
-		return "must be text or json"
-	case "shutdown_timeout_seconds":
-		return "must be between 1 and 300"
-	case "database":
-		return "must be an object"
-	case "database.host", "database.dbname", "database.user":
-		return "must be non-empty"
-	case "database.port":
-		return "must be between 1 and 65535"
-	case "database.sslmode":
-		return "must be disable, require, verify-ca, or verify-full"
-	default:
-		return "required field is missing"
+// validateProxySecret enforces the #124 pairing between proxy.okx.username and
+// ProxyPasswordEnv. The reason never contains the secret or the username.
+func validateProxySecret(raw map[string]json.RawMessage, link *ProxyLink, lookup func(string) (string, bool)) (string, string) {
+	present := false
+	if value, ok := raw["proxy"]; ok {
+		var proxy map[string]json.RawMessage
+		_ = json.Unmarshal(value, &proxy)
+		if inner, ok := proxy["okx"]; ok {
+			var fields map[string]json.RawMessage
+			_ = json.Unmarshal(inner, &fields)
+			_, present = fields["username"]
+		}
 	}
+	secret, set := lookup(ProxyPasswordEnv)
+	if !present {
+		if set {
+			return "proxy.okx.username", "must be present when " + ProxyPasswordEnv + " is set"
+		}
+		return "", ""
+	}
+	if strings.TrimSpace(link.Username) == "" {
+		return "proxy.okx.username", "must be non-empty when present"
+	}
+	if !set || secret == "" {
+		return "proxy.okx.username", "requires " + ProxyPasswordEnv + " to be set and non-empty"
+	}
+	return "", ""
+}
+
+// validRestBaseURL accepts only an https URL with a host and no trailing slash.
+func validRestBaseURL(value string) bool {
+	if value == "" || strings.TrimSpace(value) != value || strings.HasSuffix(value, "/") {
+		return false
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.Opaque != "" {
+		return false
+	}
+	return true
+}
+
+// validList rejects an empty list, a duplicate entry and an entry outside the
+// whitelist.
+func validList(values []string, allowed []string) bool {
+	if len(values) == 0 {
+		return false
+	}
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		if !contains(allowed, value) || seen[value] {
+			return false
+		}
+		seen[value] = true
+	}
+	return true
+}
+
+func contains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 func decoderField(err error) (string, string) {
@@ -217,7 +370,7 @@ func fieldAt(data []byte, offset int64) string {
 		return "$"
 	}
 	text := string(lines[line-1])
-	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "database", "name", "environment", "level", "format", "host", "port", "dbname", "user", "sslmode"} {
+	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "database", "okx", "proxy", "name", "environment", "level", "format", "host", "port", "dbname", "user", "sslmode", "rest_base_url", "request_timeout_seconds", "requests_per_second", "inst_ids", "bars", "type", "username"} {
 		if strings.Contains(text, `"`+key+`"`) {
 			return key
 		}
@@ -226,20 +379,32 @@ func fieldAt(data []byte, offset int64) string {
 }
 
 var allowedKeyPaths = map[string]bool{
-	"version":                  true,
-	"service":                  true,
-	"service.name":             true,
-	"service.environment":      true,
-	"logging":                  true,
-	"logging.level":            true,
-	"logging.format":           true,
-	"shutdown_timeout_seconds": true,
-	"database":                 true,
-	"database.host":            true,
-	"database.port":            true,
-	"database.dbname":          true,
-	"database.user":            true,
-	"database.sslmode":         true,
+	"version":                     true,
+	"service":                     true,
+	"service.name":                true,
+	"service.environment":         true,
+	"logging":                     true,
+	"logging.level":               true,
+	"logging.format":              true,
+	"shutdown_timeout_seconds":    true,
+	"database":                    true,
+	"database.host":               true,
+	"database.port":               true,
+	"database.dbname":             true,
+	"database.user":               true,
+	"database.sslmode":            true,
+	"okx":                         true,
+	"okx.rest_base_url":           true,
+	"okx.request_timeout_seconds": true,
+	"okx.requests_per_second":     true,
+	"okx.inst_ids":                true,
+	"okx.bars":                    true,
+	"proxy":                       true,
+	"proxy.okx":                   true,
+	"proxy.okx.type":              true,
+	"proxy.okx.host":              true,
+	"proxy.okx.port":              true,
+	"proxy.okx.username":          true,
 }
 
 // unknownKeyPath resolves the decoder's bare unknown-field name to the full
@@ -345,14 +510,28 @@ func tokenStart(data []byte, end int64) int64 {
 }
 
 func keyPosition(data []byte, field string) (int, int) {
-	key := field
-	if index := strings.LastIndex(field, "."); index >= 0 {
-		key = field[index+1:]
+	// Walk the dotted path so a nested key is reported under its own section
+	// instead of at the first same-named key anywhere in the document.
+	var (
+		searchFrom int64
+		keyOffset  int64 = -1
+	)
+	for _, segment := range strings.Split(field, ".") {
+		token := []byte(`"` + segment + `"`)
+		index := bytes.Index(data[searchFrom:], token)
+		if index < 0 {
+			if keyOffset < 0 {
+				return 1, 1
+			}
+			return position(data, keyOffset)
+		}
+		keyOffset = searchFrom + int64(index)
+		searchFrom = keyOffset + int64(len(token))
 	}
-	if offset := bytes.Index(data, []byte(`"`+key+`"`)); offset >= 0 {
-		return position(data, int64(offset))
+	if keyOffset < 0 {
+		return 1, 1
 	}
-	return 1, 1
+	return position(data, keyOffset)
 }
 
 func position(data []byte, offset int64) (int, int) {

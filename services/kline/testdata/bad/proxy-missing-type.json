@@ -1,0 +1,1 @@
+{"version":1,"service":{"name":"kline","environment":"dev"},"logging":{"level":"info","format":"text"},"shutdown_timeout_seconds":2,"proxy":{"okx":{"host":"127.0.0.1","port":10808}}}

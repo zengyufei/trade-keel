@@ -56,6 +56,77 @@ func TestHealthReportsUnconfiguredWithoutHealthy(t *testing.T) {
 	}
 }
 
+// TestHealthReportsOkxAsNotConnected keeps the #17 health semantics: a
+// configured okx section is reported as not_connected because health never
+// starts a collection probe.
+func TestHealthReportsOkxAsNotConnected(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"health", "--config", filepath.Join("..", "..", "testdata", "valid-okx.json")}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "okx: not_connected") {
+		t.Fatalf("unexpected health report: %q", stdout.String())
+	}
+	if strings.Contains(stdout.String(), "healthy") || strings.Contains(stdout.String(), "okx: ok") {
+		t.Fatalf("unexpected health report: %q", stdout.String())
+	}
+}
+
+// TestRunWithOkxNeedsADatabase covers the configuration rule of #17: with the
+// okx section present the database section is required.
+func TestRunWithOkxNeedsADatabase(t *testing.T) {
+	content := `{"version":1,"service":{"name":"kline","environment":"dev"},"logging":{"level":"info","format":"text"},` +
+		`"shutdown_timeout_seconds":2,"okx":{"rest_base_url":"https://www.okx.com","request_timeout_seconds":15,` +
+		`"requests_per_second":5,"inst_ids":["BTC-USDT"],"bars":["5m"]}}`
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"run", "--config", path}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("exit=%d, want 2", code)
+	}
+	if !strings.HasPrefix(stderr.String(), "config error: ") {
+		t.Fatalf("stderr=%q", stderr.String())
+	}
+	if strings.Count(stderr.String(), "\n") != 1 {
+		t.Fatalf("the error is not one line: %q", stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "database") {
+		t.Fatalf("the error must name the field: %q", stderr.String())
+	}
+}
+
+// TestRunWithOkxFailsWithoutAReachableDatabase covers the fatal error path: a
+// single line on stderr and no ready line.
+func TestRunWithOkxFailsWithoutAReachableDatabase(t *testing.T) {
+	content := `{"version":1,"service":{"name":"kline","environment":"dev"},"logging":{"level":"info","format":"text"},` +
+		`"shutdown_timeout_seconds":2,"database":{"host":"127.0.0.1","port":1,"dbname":"tk_test_missing","user":"kline","sslmode":"disable"},` +
+		`"okx":{"rest_base_url":"https://www.okx.com","request_timeout_seconds":15,` +
+		`"requests_per_second":5,"inst_ids":["BTC-USDT"],"bars":["5m"]}}`
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(databaseSecretEnv, "not-a-real-secret")
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"run", "--config", path}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("exit=%d, want 1; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	if strings.Contains(stdout.String(), "ready") {
+		t.Fatalf("the process must not report ready: %q", stdout.String())
+	}
+	if strings.Count(stderr.String(), "\n") != 1 {
+		t.Fatalf("the error is not one line: %q", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "not-a-real-secret") {
+		t.Fatalf("the database secret was disclosed: %q", stderr.String())
+	}
+}
+
 func TestRunExitsOnSIGTERM(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
