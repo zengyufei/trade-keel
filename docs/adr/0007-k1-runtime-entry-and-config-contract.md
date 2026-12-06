@@ -47,3 +47,19 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
 5. **`health` 的 postgres**：配置了 `database` 但 K1 按设计不建立连接时，`postgres` 报 `not_connected`（不是 `ok`、不是 `healthy`，也不导致非零退出）；未配置时报 `unconfigured`。
 6. **实测版本**：PostgreSQL 只承诺 18 与 19（PGDG 官方容器）实测；其它主版本不承诺，SQL 不使用超出该范围必需的专有特性。
 7. **数据库列名映射**：配置、JSON、API 与契约继续使用 `instId`；数据库列统一 snake_case，`inst_id` ↔ `instId` 一一映射，`candle_key` 在库内写作 `(exchange, inst_id, bar, open_time)`。映射写入 GLOSSARY 与 schema 页，实现与测试断言都按库内列名。
+
+## 增量（2026-12-07，#17）：`okx` 与 `proxy` 分节
+
+1. **`okx` 分节**：`okx` 从「保留但 K1 不解析」转为已冻结分节，字段：
+   - `rest_base_url`：HTTPS URL，非空、无末尾 `/`；
+   - `request_timeout_seconds`：整数 `1`–`120`；
+   - `requests_per_second`：整数 `1`–`10`，仅约束公开 REST 采集速率。
+   出现该分节时三个字段全部必填。
+2. **`proxy` 分节**：可选的 `proxy.okx` 对象，字段：
+   - `type`：`http` / `https` / `socks5`；
+   - `host`：非空主机名或 IP；
+   - `port`：`1`–`65535`；
+   - `username`：可选、非空字符串。
+   出现 `proxy.okx` 时 `type`/`host`/`port` 必填。代理密码只从环境变量 `TRADE_KEEL_OKX_PROXY_PASSWORD` 读取：有 `username` 时该变量必须存在，无 `username` 时必须不设置；密码不得写入 JSON、日志、错误或证据。
+3. **失败语义**：显式配置代理后，代理不可达、认证失败或连接中断必须失败（fail-closed），禁止回退直连；错误只报代理链路类别，不回显地址、用户名或密码。
+4. **`health`**：`okx` 未配置报 `unconfigured`；已配置但 `health` 不发起采集探测时报 `not_connected`；不得因配置存在就报 `ok`。

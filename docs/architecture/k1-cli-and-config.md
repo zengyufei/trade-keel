@@ -32,13 +32,23 @@
 | `database.dbname` | 字符串 | 非空 |
 | `database.user` | 字符串 | 非空 |
 | `database.sslmode` | 字符串 | `disable` / `require` / `verify-ca` / `verify-full`；`disable` 仅限隔离测试库，生产按 #12 至少 `require`/`verify-*` |
+| `okx` | 对象 | 可选分节；出现时以下三个字段全部必填（#17） |
+| `okx.rest_base_url` | 字符串 | HTTPS URL，非空、无末尾 `/` |
+| `okx.request_timeout_seconds` | 整数 | `1`–`120` |
+| `okx.requests_per_second` | 整数 | `1`–`10` |
+| `proxy` | 对象 | 可选；当前仅定义 `proxy.okx`（#17） |
+| `proxy.okx.type` | 字符串 | `http` / `https` / `socks5` |
+| `proxy.okx.host` | 字符串 | 非空主机名或 IP |
+| `proxy.okx.port` | 整数 | `1`–`65535` |
+| `proxy.okx.username` | 字符串 | 可选；出现时代理密码必须由 `TRADE_KEEL_OKX_PROXY_PASSWORD` 提供 |
 
 - 配置为 JSON，标准库解析；**每一层未知键一律拒绝**。
-- `database` 已由 #15 增量冻结（见上表）。仍由后续票增量加入的分节：`okx`（#17）、`proxy`（REQ-M0-05 / K1-03，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
-- 连接密码只从环境变量 `TRADE_KEEL_DB_PASSWORD` 读取；配置中无密码字段，任何日志、错误与证据不得包含其值。
+- `database` 由 #15、`okx`/`proxy` 由 #17 增量冻结（见上表）。仍由后续票增量加入的分节：其它代理链路（REQ-M0-05，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
+- 数据库密码只从 `TRADE_KEEL_DB_PASSWORD` 读取；OKX 代理密码只从 `TRADE_KEEL_OKX_PROXY_PASSWORD` 读取。配置中无密码字段，任何日志、错误与证据不得包含其值。
+- 显式配置 `proxy.okx` 后，代理不可达/认证失败/中断即失败，禁止回退直连。
 - 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
 
-## 3. 坏配置矩阵（14 类，继承原型 `testdata/bad/` 并固化）
+## 3. 坏配置矩阵（20 类，继承原型 `testdata/bad/` 并固化）
 
 | # | 类别 | 期望 |
 | :-- | :--- | :--- |
@@ -56,12 +66,19 @@
 | 12 | `database.port` 为 0 或 65536 | exit `2` |
 | 13 | `database.sslmode` 非法枚举 | exit `2` |
 | 14 | `database` 内未知键（如 `database.timeout_seconds`） | exit `2`，报未知键路径 |
+| 15 | `okx` 存在但缺字段（如缺 `okx.rest_base_url`） | exit `2`，定位到字段 |
+| 16 | `okx.rest_base_url` 非 HTTPS 或带末尾 `/` | exit `2` |
+| 17 | `okx.request_timeout_seconds` / `requests_per_second` 越界 | exit `2` |
+| 18 | `proxy.okx` 存在但缺 `type`/`host`/`port` 或端口越界 | exit `2` |
+| 19 | `proxy.okx.type` 非法枚举 | exit `2` |
+| 20 | `okx`/`proxy` 内未知键 | exit `2`，报未知键路径 |
 
 ## 4. `health` 报告语义
 
 - 三类分区输出：`process_ready`、`config_valid`、各外部依赖（`postgres`、`okx` 等）。
 - 每个外部依赖状态字面量固定为 `ok` | `unconfigured` | `not_connected` | `unreachable`：`ok`=已配置且探测可达；`unconfigured`=配置无该分节；`not_connected`=已配置但按设计不连接；`unreachable`=已配置且探测失败（非零退出）。**任何情况下不得对依赖输出 `healthy`**。
 - K1 配置了 `database` 时 `postgres` 必须报 `not_connected`：K1 的 `run`/`health` 不建立 PostgreSQL 连接，只有 `migrate` 会连接。不得因配置存在就报 `ok`，也不得尝试连接后报 `unreachable`。
+- `okx` 未配置报 `unconfigured`；已配置但 `health` 不发起采集探测时报 `not_connected`；不得因配置存在就报 `ok`。
 - 仅当存在 `unreachable`（已配置依赖探测失败）时进程非零退出；`unconfigured` / `not_connected` 不导致非零退出。
 
 ## 4.1 迁移与 schema
