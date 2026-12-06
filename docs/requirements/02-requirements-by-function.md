@@ -1,6 +1,6 @@
 # 需求清单（二）：按功能点挂载
 
-- 文档状态：PMBot 整理稿 v0.1，待 owner 评审
+- 文档状态：PMBot 整理稿 v0.1，owner 已于 2026-12-06 评审（Q1–Q5 按推荐默认采纳）
 - 整理日期：2026-12-04
 - 关联 Issue：[#4](https://github.com/zengyufei/trade-keel/issues/4)
 - 需求来源与编号：与[按交付顺序的版本](./01-requirements-by-sequence.md)**完全一致**（同一批 `REQ-*`，不新增、不改写）

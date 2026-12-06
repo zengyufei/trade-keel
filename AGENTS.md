@@ -18,6 +18,7 @@
 - **K 线服务可写目录（#13 起生效）**：`services/kline/`，由 `BackendBot` 维护。约定结构：`services/kline/cmd/kline/`（单二进制入口，`main` 只做装配）、`services/kline/internal/`（按职责分包，禁止跨包反向依赖）、`services/kline/testdata/`（坏配置与 fixture，不含真实凭证）、`services/kline/go.mod`（独立 Go module，仅标准库起步，新增依赖须在 ADR 记录）。`prototypes/kline-bootstrap/` 保持冻结只读，产品代码不得 import 或复制其包路径；可参考其校验与错误定位纪律。
 - **`ArchBot` 专属维护目录与文件（其余 Bot 只读）**：
   - 共享接口契约与架构草案目录：`docs/architecture/`
+  - 需求清单目录：`docs/requirements/`（目录规范由 `ArchBot` 维护，`PMBot` 提交需求变更）
   - 契约样本与机器可读副本：`contracts/`（`schema.json` 由契约文档生成，`--check-sync` 防漂移）
   - 契约离线校验脚本：`scripts/check-kline-contract.py`
   - 仓库协作规范：`AGENTS.md`
