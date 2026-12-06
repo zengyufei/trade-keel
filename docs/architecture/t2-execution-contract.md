@@ -37,7 +37,7 @@
 
 ## 4. 资金基数 T 与预算
 
-- `sandbox` 默认 `T0 = 1000 USDT`，可配置。
+- `T0` 按模式确定：`live`/`demo` 取交易所账户余额快照（统一折算 USDT）；`sandbox` 才使用默认 `1000 USDT` 的可配置模拟本金。
 - `T = T0 + 已实现盈亏 + 净入金 - 净出金`；**未实现盈亏不改变 T**。
 - 底牌比例 `r ∈ [0, 0.329]`；基础权重固定 `35.7 : 31.4`：
   - `day_budget = (1 - r) × T × 35.7 / 67.1`
@@ -53,7 +53,7 @@
 - 现有持仓 + 未成交入场单的合计止损风险 ≤ `1.5% × E`；手动/外部可归属仓位一并计入。
 - `R` = 启用自动交易时锁定的单笔计划风险金额（USDT），在本次启用周期内不变。
 - 停机阈值（先到先锁，`Asia/Shanghai` 日/周：日 00:00、周一 00:00 起算）：
-  - 日亏损 ≥ `1.5% × 日初 E` 或 `3R` → 锁定新开仓至次日，**不自动恢复**；
+  - 日亏损 ≥ `1.5% × 日初 E` 或 `3R` → 锁定新开仓；**跨日不自动解锁**，需同步交易所状态并由用户明确重新启用；
   - 周亏损 ≥ `3% × 周初 E` 或 `6R` → 锁定至人工复核；
   - 资金高水位回撤 ≥ `5%` → 硬停机，两策略新开仓暂停，人工复核后重新启用。
 - 亏损统计含已实现 + 浮动净损益、手续费、资金费；外部入/出金单独记账，不算盈亏。
@@ -82,7 +82,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | `order` | `new → open → partially_filled → filled`；`open/partially_filled → canceled`；`→ rejected` | 每个 order 关联唯一 intent；`client_order_id` 唯一 |
 | `fill` | `recorded`（不可变） | 只追加；成交数量/价格/费用逐笔可复算 |
 | `position` | `opening → open → closing → closed`；外部仓位 `external` | 同一 `(mode, account_id, instId)` 只有一条策略持仓；外部仓位单独标记 |
-| `protection` | `none → pending → active → triggered`；`pending/active → failed/canceled` | 只有 OKX 回报确认覆盖实际仓量的保护才算 `active`；只收紧不放宽 |
+| `protection` | `none → pending → active → triggered`；`pending/active → failed/canceled` | 只有覆盖实际仓量的确认才算 `active`；`confirmation_source` 区分 `exchange`（OKX 回报）与 `sandbox_sim`（本地模拟撮合确认）；只收紧不放宽 |
 | `exit_plan` | `draft → active → completed/canceled` | 目标价锁定后不随行情改线；全平意图存在时不再发分批单 |
 
 退出执行顺序（冲突时）：`保护止损/风险退出 → 结构失效或到期全平 → 最终目标全平 → 首次分批 → 止损上移`。有全平意图就不再发分批。
@@ -97,16 +97,23 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | `order_intents` | `(mode, account_id, client_intent_id)` | 状态、来源、策略版本、请求关联 |
 | `orders` | `(mode, account_id, client_order_id)` | `intent_id` 外键；交易所订单号可空 |
 | `fills` | `(mode, account_id, fill_id)` | 不可变成交记录 |
-| `positions` | `(mode, account_id, position_id)`；唯一 `(mode, account_id, instId, ownership)` | `ownership = strategy | external` |
+| `positions` | `(mode, account_id, position_id)`；唯一 `(mode, account_id, instId, ownership)`；另对 `ownership='strategy'` 唯一 `(mode, account_id, base_ccy)` | `ownership = strategy \| external`；`base_ccy` 由 instId 推导（现货/永续同基础币互斥，#44） |
 | `protections` | `(mode, account_id, protection_id)` | 保护类型、数量、状态、交易所确认 |
 | `exit_plans` | `(mode, account_id, exit_plan_id)` | 目标、分批、时限 |
 | `ledger_entries` | `(mode, account_id, entry_id)` | 已实现盈亏、费用、资金费、入出金 |
 | `audit_events` | `(mode, account_id, event_id)` | 追加写，不更新不删除 |
+| `risk_state` | `(mode, account_id)` | `T`、`r`、`day_reserved`/`swing_reserved`、`day_anchor`/`week_anchor`（日初/周初 E）、`high_water`、`halt_flags`、`updated_at` |
 | `schema_migrations` | `version` | Up/Down 记录、校验和、应用时间 |
 
 - 金额/价格/数量/费率为 `TEXT` 十进制；时间 `TEXT` RFC3339 UTC。
 - 所有 Up/Down 迁移在隔离测试库验证，`down` 不静默丢数据；版本未知/迁移失败明确报错，不覆盖旧库。
 - 重启恢复：持仓、订单、保护、预算占用与停机锁必须与重启前一致；恢复前不开放新风险。
+
+**与 #20 的边界（不出现两套迁移）**：
+
+- #20 交付数据库打开、WAL、事务边界与**唯一**迁移 runner（`schema_migrations` 一张表），以及它自己的最小持久化表。
+- 本文的 10 张业务表（`trading_accounts` … `risk_state`）以**增量迁移**加在 #20 的 runner 之上；不得另建迁移目录、不得另建第二张 `schema_migrations`。
+- 表数量：11 张（10 张业务表 + `schema_migrations`）。
 
 ## 9. 审计事件与原因码
 
@@ -166,6 +173,8 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 确认窗口 | t0 后第 1–12 根 5m 收盘；第 12 根可触发，第 13 根过期 |
 | 摆动点 | 左右各 2 根；中心 K 线收盘在 t0 后，确认早于触发 K 线收盘 |
 | 穿越条件 | 多头：当根 close > open，前 close ≤ 摆动价，当根 close > 摆动价；空头镜像 |
+| 趋势持续性 | 五个趋势条件必须从形成到触发持续满足；任一不再满足立即失效 |
+| 计时冻结 | 存续中不以新的 1h 回撤刷新 t0；失效后需等新的 1h 回撤重新开始 |
 | 初始止损 | 启动 1h 至触发的最低 low − 0.2×ATR(14,5m)（空头：最高 high + 缓冲） |
 | 退出 | +1R 减 50%；余仓按扣费保本价与确认 5m 摆动低点 − 0.2×ATR 收紧；+3R 全平；首笔成交满 24h 市价全平 |
 
@@ -180,9 +189,11 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 等待窗口 | 突破日 UTC 收盘后的 1h 起，最迟 `30×24h` 前提交；触及不续期 |
 | 取消 | 首次触及前 1h high > 突破日 high + A0；或任一已收盘日线 close < 区间下沿；同根同时回踩+冲高按取消；与 1h 触发同刻先取消 |
 | 触发 | 首次触及的 1h 起，第一根 close > open 且 close > `B + 0.1×ATR(14,1h)` 的已收盘 1h |
-| 止损 | 首次触及至触发的最低 low − 0.2×ATR(14,1h)，ATR 取触发值 |
+| 止损 | 首次触及至触发（两端均计）的最低 low − 0.2×ATR(14,1h)，ATR 取触发值 |
 | 第一目标 | 信号时已知 180 根日线摆动高点中 P_plan 上方最近一处（同价取较新）− 0.25×最新日线 ATR；不足 1.5×最不利计划风险则拒单 |
 | 退出 | +1R 只把止损抬到扣费保本；到第一目标减 50%；+3R / 日线 close < 下沿 / 保护止损 / 满 72h 任一即全平；+3R 先到则直接全平 |
+
+回踩区与失效边界以突破日冻结的 `A0`/`B` 为准，**不随趋势线外推移动**。
 
 ## 11. 同根冲突与互斥
 
