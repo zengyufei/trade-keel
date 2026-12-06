@@ -86,3 +86,15 @@
 | 宿主状态 | `host_state` | 顶层宿主状态：`starting` \| `ready` \| `degraded` \| `not_ready` \| `stopping` \| `stopped`；`not_ready` 表示必需服务失败、宿主未就绪 | overall status、app health | ADR-0008、#14 |
 | 登录启动 | `launch_at_login` | 用户级开关，默认关闭；开启后登录时静默启动到 Dock，不自动弹主窗口；唯一例外是启动后 `host_state=not_ready`（见 ADR-0008） | autostart、startup、boot | ADR-0008、#14 |
 | 显式退出 | `explicit_quit` | 用户主动退出应用的唯一动作，结束宿主与窗口；关闭窗口不等于退出 | close、terminate、kill | ADR-0008、#14 |
+
+---
+
+## 6. 桌面端 IPC 术语
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 渲染进程 | `renderer` | Electron 窗口中运行 UI 的进程；**不可信边界**，不持有凭证、文件句柄或 Node API，只能调用 `ipc_channel` 白名单 | render process、web process、前端进程 | ADR-0008 §3、ADR-0009 |
+| IPC 通道 | `ipc_channel` | 主进程与 `renderer` 之间的一条具名消息通道，含方向与参数/返回类型；不在 `ipc_manifest` 中的通道一律不存在 | channel、event、message | ADR-0009、`docs/architecture/desktop-ipc-contract.md` |
+| IPC 清单 | `ipc_manifest` | 通道名、方向、参数 schema 与返回类型的唯一事实源（`apps/desktop/src/main/ipc-manifest.ts`）；`host-ipc.ts`、preload 与测试都从这里派生 | route table、channel list | ADR-0009 |
+| IPC 错误码 | `ipc_error_code` | 跨 IPC 的稳定错误码，仅 `ipc_forbidden`（sender/来源被拒）、`ipc_bad_args`（参数不合法）、`ipc_internal`（宿主内部错误）；不得按调用泄露细节 | error message、status | ADR-0009 |
+| 合成标记 | `synthetic_secret_marker` | 只用于验证脱敏链路的测试字符串，不是真实凭证；证据必须证明它不出现在快照、错误、日志或 UI | 测试专用字符串、dummy secret | REQ-G-03、ADR-0009 |
