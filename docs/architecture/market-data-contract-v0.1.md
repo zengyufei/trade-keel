@@ -3,6 +3,7 @@
 > 关联：REQ-M0-01、REQ-G-02、REQ-K2-03、REQ-K2-04、ADR-0003、ADR-0005
 > 契约版本：`kline.contract/v1`
 > 状态：草案。字段与语义可评审；样本与校验脚本由 REQ-M0-04 建立。
+> K2 增量：第 9 节已冻结（#29/#33/#36），实现按第 9 节执行；不改主版本，不新增字段级协商。
 
 ## 1. 范围与三分标注
 
@@ -176,7 +177,7 @@
 | :--- | :--- | :--- | :--- |
 | 200 | — | 正常；允许 `covered_ratio < 1` 并给出 `gaps` | 按 C7 判断是否可用 |
 | 400 | `unsupported_bar` | `bar` 不在 4.1 枚举内（含 `1H` 之类大小写变体） | 修正请求；不得猜测降级 |
-| 400 | `invalid_time_range` | `end <= start`、`end > now`、区间超上限 | 修正请求 |
+| 400 | `invalid_time_range` | `end <= start`、`end > now`（区间超上限见 9.1 `range_too_large`） | 修正请求 |
 | 400 | `invalid_request` | 缺字段、类型错误、`limit` 越界 | 修正请求 |
 | 409 | `contract_version_unsupported` | 请求头 `X-Contract-Version` 主版本未知 | 按 C1 拒绝依赖该数据开新仓 |
 
@@ -288,3 +289,92 @@
 - 全文唯一键表述只有 `(exchange, instId, bar, open_time)`。
 - `bar` 字面量只有 `5m`/`1h`/`4h`/`1d`，不出现 `1H`、`1D`。
 - `close_time` 只作为派生量出现，不参与唯一键。
+
+## 9. 附录 C：K2 冻结增量（#29 / #33 / #36）
+
+本节是对 `kline.contract/v1` 的**规范性补充**：不升主版本，不改变既有字段含义；与第 4–6 节冲突时以本节为准。实现不得自行发明本节未列出的字段、错误码或帧类型。
+
+### 9.1 REST 历史查询边界（#29）
+
+| 规则 | 冻结取值 / 行为 |
+| :--- | :--- |
+| 单次返回上限 | 最多 `5000` 根；`limit` 默认 `500`，合法范围 `1–5000` |
+| 区间超过上限 | 请求区间按 `bar` 折算的根数 > `limit`（或 > 5000）时，**明确拒绝** `400 range_too_large`，不得静默截断、不得部分成功 |
+| 分页 | v1 **不提供**分页/`next_cursor`；消费方必须自行按时间窗口切分请求 |
+| 空区间 | `start < end` 但库内无数据：`200`，`candles=[]`，`covered_ratio=0`，`gaps=[{from:start,to:end}]` |
+| 未知标的 | `404 instrument_not_found` |
+| category 与 instId 不匹配 | `400 instrument_category_mismatch`（如 `category=SWAP` + `BTC-USDT`） |
+| 只收盘查询 | `only_closed=true` 时响应 `candles[]` 不得含 `provisional`；含则视为服务端违约，消费方拒收 |
+
+错误响应统一信封（所有非 2xx）：
+
+```json
+{
+  "contract_version": "kline.contract/v1",
+  "request_id": "req-20261207-0001",
+  "generated_at": "2026-12-07T00:00:05Z",
+  "error": { "code": "range_too_large", "message": "requested range exceeds limit" }
+}
+```
+
+- `error.code` 取第 6 节与本节列出的稳定码；`message` 为固定短句，不含路径、SQL、凭证或堆栈。
+- 新增稳定码：`range_too_large`、`instrument_not_found`、`instrument_category_mismatch`。
+
+### 9.2 WebSocket 订阅、游标与断线恢复（#33）
+
+帧集合（新增/补全，除此之外不接受其它 `op`）：
+
+| 方向 | 帧 | 字段 |
+| :--- | :--- | :--- |
+| client → server | `subscribe` | `contract_version`、`channels[{channel,instId,bar,cursor?}]` |
+| client → server | `unsubscribe` | `channels[{channel,instId,bar}]` |
+| client → server | `ping` | 无业务字段 |
+| server → client | `subscribed` | `channel`、`instId`、`bar`、`from_seq` |
+| server → client | `unsubscribed` | `channel`、`instId`、`bar` |
+| server → client | `rejected` | `channel`、`instId`、`bar`、`code`、`message`；`code=cursor_expired` 时另带 `oldest_available_seq` |
+| server → client | `pong` | `server_time` |
+| server → client | `heartbeat` | `seq`、`server_time`（维持连接，不携带 candle） |
+| server → client | `error` | `code`、`message`（连接级错误，随后关闭） |
+
+游标语义（冻结）：
+
+- `cursor` 是该 `(instId, bar)` 频道**上次已处理的最大 `seq`**；不得使用全局游标。
+- `from_seq` 是服务端即将发送的第一条事件 `seq`：有 `cursor` 时为 `cursor+1`（该区间的第一条可用事件）；省略 `cursor` 时为「订阅时刻该频道已分配的最大 seq + 1」，只推新事件。
+- `seq` 按 `(instId, bar)` 单调递增；出现 `seq` 跳号即视为丢事件，消费方必须按 9.3 走 REST 补齐，不得直接继续消费。
+- 服务端保留窗口不足时回 `rejected` 且 `code=cursor_expired`，附 `oldest_available_seq`；消费方必须 REST 补齐后**不带 cursor** 重新订阅。
+- 订阅被拒只影响该频道，其它频道继续；`rejected` 的 `code` 取 `unsupported_bar` / `instrument_not_found` / `cursor_expired`。
+- 慢消费者不得静默丢事件：发送队列超过服务端上限时，服务端发 `error` `code=slow_consumer` 后关闭连接；消费方按 9.3 恢复。
+- 连接级 `error.code` 只使用本契约已定义的码：`contract_version_unsupported`、`invalid_request`、`slow_consumer`；实现不得自造新码。
+- 心跳：服务端按固定间隔发送 `heartbeat`（间隔待校准，见第 1 节）；客户端连续 3 个间隔未收到即重连。重连后按 9.3 处理。
+
+### 9.3 先补缺、后续订（REQ-K2-06，规范顺序）
+
+消费方断线恢复必须按下列顺序，不得先订阅后补缺：
+
+1. 记录断线前最后一条已处理事件的 `seq` 与该 `(instId, bar)` 最后确认的 `closed` K 线 `open_time`。
+2. 用 REST `GET /api/v1/klines` 拉 `[最后确认 open_time, now)`，`only_closed=true`；若返回 `range_too_large`，按时间窗口切分直到覆盖完整区间。
+3. 校验 `coverage.gaps`：仍有缺口时不得宣告恢复；按 9.4 报告 `data_health`。
+4. 覆盖确认后，用 `cursor=最后处理的 seq` 重新订阅；服务端若回 `cursor_expired`，回到第 2 步扩大补齐窗口，再不带 cursor 重订。
+5. 订阅恢复后按 `(candle_key, revision)` 去重覆盖；重叠区间的 `closed` 只保留更大 `revision`。
+
+### 9.4 数据健康输出（#36）
+
+`data_health` 只出现在两个契约面向消费方的出口，**不进入** `health` CLI（`health` 只报依赖状态，口径见 `k1-cli-and-config.md` §4）：
+
+1. REST `freshness`（第 4.4 节，按 `instId`+`bar`）；
+2. WebSocket `service.status` 事件（第 5.2 节）。
+
+阈值与判定（冻结）：
+
+| 条件 | `health` |
+| :--- | :--- |
+| 最新已收盘 K 线缺失/不可判定 | `unavailable` |
+| `data_age_ms >= 30000` | `stale` |
+| `10000 <= data_age_ms < 30000` | `delayed` |
+| `data_age_ms < 10000` 且请求窗口 `coverage.gaps == []` | `healthy` |
+| `data_age_ms < 10000` 但请求窗口仍有缺口 | `delayed`（缺口不得被新消息掩盖） |
+
+- `data_age_ms = now − (last_closed_open_time + bar 时长)`，非负；时钟不可信时给 `null` 并置 `unavailable`，不得给 0。
+- `service.status` 无请求窗口，按该 `(instId, bar)` 最新已收盘 K 线判定，并额外带 `unresolved_gaps`（**未解决缺口段数**，不是根数）；存在未解决缺口时最高只能报 `delayed`。
+- 解除行情暂停需同时满足：所需收盘数据已补齐（`gaps == []`）且服务连接正常（非 `unavailable`）。只有连通或只有补齐都不够。
+- 输出字段必须与第 4.4 节一致，不得新增未列出的诊断字段；错误与状态文本按脱敏规则输出。
