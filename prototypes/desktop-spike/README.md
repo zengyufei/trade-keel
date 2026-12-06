@@ -65,7 +65,8 @@ dmg 不签名、不公证，本机构建产物无 quarantine。若从网络传�
 
 宿主内置最小重连：连接失败或断开后按 500 ms → 1 s → 2 s → 5 s → 10 s 持续重试（成功后退避归零），
 重连成功继续累加 `received` 并落 SQLite。Electron `powerMonitor` 的 suspend/resume 经 host stdin
-下发；resume 会立即销毁旧 socket 并重连一次，不等退避。
+下发；监听随 `startHost()`/`stopHost()` 成对注册/移除，任何时刻只有一组监听，旧 host 或
+已退出的子进程收不到事件。resume 会立即销毁旧 socket 并重连一次，不等退避。
 
 事件写入固定目录的 `<config>/sleep-wake-live.log`（0600，UTC ISO 时间戳），每个事件一行 JSON：
 `suspend`、`resume`、`ws-connected`、`ws-disconnected`（含 attempt/delayMs/error）、`ws-reconnected`。

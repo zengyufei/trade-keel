@@ -1,0 +1,42 @@
+
+> trade-keel-desktop-spike@0.1.0 test
+> npm run build && node --test test/*.test.mjs
+
+
+> trade-keel-desktop-spike@0.1.0 build
+> tsc -p tsconfig.json && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.js dist/renderer/
+
+✔ host websocket client reaches the test server through a SOCKS5 proxy (1682.402916ms)
+✔ configDir is fixed and independent from CWD (29.605167ms)
+✔ parseDotEnv keeps only simple keys and strips quotes (5.432542ms)
+✔ markerMatches requires a non-empty exact match (0.221125ms)
+✔ parsePort accepts 0 for kernel assignment and rejects invalid input (0.169875ms)
+✔ redact removes home and hostname (3.996583ms)
+✔ #108 start→stop→start: each suspend/resume writes once and the old host gets nothing (2.577875ms)
+✔ #108 repeated startHost rebinds instead of stacking listeners (0.182083ms)
+✔ #108 stop removes both listeners and nothing is written afterwards (0.126834ms)
+✔ #108 an exited or closed host never receives suspend/resume (0.178792ms)
+✔ silent proxy -> openTargetStream rejects with class=timeout (569.064167ms)
+✔ RST after CONNECT request -> class=disconnect (167.036875ms)
+✔ refused proxy port -> class=unreachable (16.146042ms)
+✔ CONNECT 200 + extra bytes in one packet are preserved for the next phase (108.275417ms)
+✔ parseProxy keeps scheme, port and credentials independent of target TLS (4.323208ms)
+✔ network errors map to distinct matrix classes (5.2625ms)
+✔ http CONNECT tunnel succeeds and 407 is reported as class=auth (346.759375ms)
+✔ #107 regression: reconnect error is redacted before it reaches lifecycle detail (354.580292ms)
+✔ connection failure schedules a bounded retry that reconnects and resumes messages (174.022125ms)
+✔ disconnect schedules backoff, and resume reconnects at once without waiting for it (25.446333ms)
+✔ backoff grows to the cap and keeps retrying (100.939208ms)
+✔ 101 response and first frame in one packet deliver exactly one message (P1 regression) (574.71975ms)
+✔ CONNECT proxy waits for a fragmented request head instead of rejecting (441.254709ms)
+✔ ws idle: a session that keeps receiving stays up, then times out after the idle window (460.945041ms)
+✔ ws idle: a healthy connection keeps streaming well past the old 10 s session deadline (15666.738959ms)
+✔ host websocket client reaches the test server through the HTTP CONNECT proxy (983.637541ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18412.33

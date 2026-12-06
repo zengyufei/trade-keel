@@ -1,0 +1,3 @@
+ prototypes/desktop-spike/README.md   |  3 ++-
+ prototypes/desktop-spike/src/main.ts | 33 +++++++++++++++++++++++++--------
+ 2 files changed, 27 insertions(+), 9 deletions(-)
