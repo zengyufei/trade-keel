@@ -3,7 +3,8 @@
  *
  * 严格实现 ADR-0008：
  * - 启动前先校验依赖图，缺依赖/循环依赖时一个服务都不启动（host_state=not_ready）；
- * - required 失败 → 依赖它的服务 skipped，已启动服务按启动的严格反向顺序停止，host_state=not_ready；
+ * - required 失败 → **首个失败即 fail fast**：不再尝试启动任何后续服务；失败服务的传递依赖者 skipped，
+ *   其余尚未启动的服务保持 stopped；已启动服务按启动的严格反向顺序停止，host_state=not_ready；
  * - optional 失败 → 不阻断其它服务，全部必需就绪时 host_state=degraded；
  * - 停止严格反向顺序；host_state 逐次广播给订阅者（UI 只读快照）。
  *
@@ -180,16 +181,20 @@ export class DesktopHost {
       return;
     }
 
+    // ADR-0008 §6：required 服务首个失败即 fail fast——不再尝试启动任何后续服务。
+    let failedRequiredId: string | null = null;
     for (const id of order) {
-      await this.startService(id);
+      const outcome = await this.startService(id);
+      if (outcome === 'failed' && this.records.get(id)?.required === true) {
+        failedRequiredId = id;
+        break;
+      }
     }
 
-    const requiredNotReady = [...this.records.values()].filter(
-      record => record.required && record.state !== 'ready',
-    );
-    if (requiredNotReady.length > 0) {
-      this.logger.log('error', '必需 host_service 未就绪，按启动的严格反向顺序停止已启动服务', {
-        service_ids: requiredNotReady.map(record => record.id),
+    if (failedRequiredId !== null) {
+      this.markRemainingAfterRequiredFailure(failedRequiredId);
+      this.logger.log('error', '必需 host_service 未就绪，已中止后续启动并按启动的严格反向顺序停止已启动服务', {
+        service_ids: [failedRequiredId],
       });
       this.setHostState('stopping');
       await this.stopStartedServices('required_service_failed');
@@ -205,11 +210,11 @@ export class DesktopHost {
     this.logger.log('info', 'desktop_host 已停止', { reason });
   }
 
-  private async startService(id: string): Promise<void> {
+  private async startService(id: string): Promise<'ready' | 'failed' | 'skipped'> {
     const service = this.byId.get(id);
     const record = this.records.get(id);
     if (!service || !record) {
-      return;
+      return 'skipped';
     }
 
     const notReadyDependencies = service.dependsOn
@@ -224,7 +229,7 @@ export class DesktopHost {
         reasonCode: 'dependency_not_ready',
         reason: `依赖未就绪，隔离启动：${detail}`,
       });
-      return;
+      return 'skipped';
     }
 
     this.updateService(id, { state: 'starting', reason: null, reasonCode: null });
@@ -237,6 +242,7 @@ export class DesktopHost {
         reasonCode: null,
         startedAt: this.isoNow(),
       });
+      return 'ready';
     } catch (error) {
       const message = redact(describeError(error));
       this.logger.log('error', 'host_service 启动失败', { id, error: message });
@@ -245,7 +251,55 @@ export class DesktopHost {
         reasonCode: 'start_failed',
         reason: `启动失败：${message}`,
       });
+      return 'failed';
     }
+  }
+
+  /**
+   * required 服务失败后的收尾标记：
+   * - 失败服务的传递依赖者标记 skipped（隔离启动）；
+   * - 其余尚未启动的服务保持 stopped（fail fast：不再尝试启动）。
+   */
+  private markRemainingAfterRequiredFailure(failedId: string): void {
+    const dependents = this.transitiveDependents(failedId);
+    for (const service of this.services) {
+      const record = this.records.get(service.id);
+      if (!record || record.state !== 'stopped' || record.startedAt !== null) {
+        continue;
+      }
+      if (dependents.has(service.id)) {
+        this.updateService(service.id, {
+          state: 'skipped',
+          reasonCode: 'dependency_not_ready',
+          reason: `依赖未就绪，隔离启动：${failedId}=failed`,
+        });
+        continue;
+      }
+      this.updateService(service.id, {
+        state: 'stopped',
+        reasonCode: 'startup_aborted',
+        reason: `必需 host_service ${failedId} 启动失败，宿主已中止启动，本服务未启动`,
+      });
+    }
+  }
+
+  /** 某个 host_service 的全部传递依赖者（直接 + 间接）。 */
+  private transitiveDependents(rootId: string): Set<string> {
+    const dependents = new Set<string>();
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const current = queue.shift();
+      if (current === undefined) {
+        break;
+      }
+      for (const service of this.services) {
+        if (!dependents.has(service.id) && service.dependsOn.includes(current)) {
+          dependents.add(service.id);
+          queue.push(service.id);
+        }
+      }
+    }
+    return dependents;
   }
 
   private async stopStartedServices(reason: string): Promise<void> {

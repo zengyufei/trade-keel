@@ -41,7 +41,7 @@ npm run smoke:app -- --out <log> [--fault <ids>] [--login-launch] [--capture <pn
 | --- | --- | --- |
 | §6 拓扑启动 | `graph.ts` `planStartupOrder` | `test/graph.test.mjs` |
 | §6 缺依赖/循环依赖在启动前失败 | `DesktopHost.failBeforeStarting`（一个服务都不启动） | `test/desktop-host.test.mjs`、`test/graph.test.mjs` |
-| §6 required 失败隔离 + 反向停止 + `not_ready` | `DesktopHost.runStart` / `stopStartedServices` | `test/desktop-host.test.mjs` |
+| §6 required 失败 **fail fast** + 依赖者 skipped + 其余保持 stopped + 反向停止 + `not_ready` | `DesktopHost.runStart` / `markRemainingAfterRequiredFailure` / `stopStartedServices` | `test/desktop-host.test.mjs` |
 | §6 optional 失败 → `degraded` | `DesktopHost.deriveHostState` | `test/desktop-host.test.mjs`、`test/default-services.test.mjs` |
 | §5 主窗口逐模块显示状态 | `src/renderer` + `host:snapshot` / `host:state` | `test/host-ipc.test.mjs` + 实机截图 |
 | §7 单实例 | `src/main/single-instance.ts` | `test/single-instance.test.mjs` + 实机第二实例 |
@@ -58,6 +58,20 @@ npm run smoke:app -- --out <log> [--fault <ids>] [--login-launch] [--capture <pn
 - `TRADEKEEL_VERIFY_CAPTURE_PATH`：主窗口显示后把窗口内容截图写入该路径。
 - `TRADEKEEL_VERIFY_CLOSE_WINDOW_MS`：N 毫秒后调用 `win.close()`，触发与用户关闭相同的 `close` 事件。
 - `TRADEKEEL_VERIFY_SETTLE_MS`：截图前的等待时间（默认 1500 ms）。
+
+## service_state 原因码
+
+UI 逐模块显示失败/跳过原因时使用的原因码（`service_state` 取值仍严格是 GLOSSARY §5 的五态）：
+
+| reason_code | 含义 |
+| --- | --- |
+| `start_failed` | 该 `host_service` 启动抛错 |
+| `dependency_not_ready` | 依赖未就绪，隔离启动（`skipped`） |
+| `config_error` | 依赖图配置错误（缺依赖/循环依赖），未启动任何服务 |
+| `startup_aborted` | 必需服务失败后宿主中止启动，本服务未尝试启动（保持 `stopped`） |
+| `stopped_after_required_failure` | 必需服务失败后按反向顺序停止 |
+| `stopped` / `stop_failed` | 正常停止 / 停止时抛错 |
+| `not_started` | 尚未进入启动流程 |
 
 ## 本票不做
 

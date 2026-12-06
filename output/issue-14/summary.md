@@ -5,6 +5,10 @@
 - 改动范围：仅 `apps/desktop/**` 与 `output/issue-14/**`；未改 `docs/`、`AGENTS.md`、`GLOSSARY.md`、
   `contracts/`，未改 `prototypes/desktop-spike/`（冻结参考，本目录不 import、不复制其包路径）。
 - 依据：`docs/adr/0008-desktop-static-host-and-process-model.md`、`GLOSSARY.md` §5。
+- ADR-0008 §6 的 fail-fast 语义来自 owner 的澄清（commit `7a0ef0d`，文档由 owner 修改，本票只实现）：
+  **required 服务首个失败即停止继续启动**——不再尝试启动任何后续服务（无论是否与失败服务相关）；
+  失败服务的传递依赖者标 `skipped`，其余尚未启动的服务保持 `stopped`；已启动的服务仍按启动的严格反向顺序停止，
+  最终 `host_state=not_ready`。`optional` 失败仍不阻断其它服务。
 
 ## 1. 交付内容
 
@@ -38,8 +42,9 @@ npm test            # exit 0        （见 unit-tests.txt）
 npm run build:app   # exit 0        （见 build.txt）
 ```
 
-- `npm test`：**46 passed / 0 failed**（`node --test test/*.test.mjs`），全部在纯 Node 下运行。
-- 覆盖：拓扑排序、缺依赖/循环依赖在启动任何服务前失败、required 失败隔离与反向停止、optional 降级、
+- `npm test`：**48 passed / 0 failed**（`node --test test/*.test.mjs`），全部在纯 Node 下运行。
+- 覆盖：拓扑排序、缺依赖/循环依赖在启动任何服务前失败、**required 失败 fail fast**（首个失败即停止继续启动、
+  传递依赖者 `skipped`、与失败服务无关的服务保持 `stopped`、已启动者反向停止）、optional 降级、
   单实例、`launch_at_login` 默认关闭与 `not_ready` 例外、显式退出反向停止、关闭窗口只隐藏、
   IPC 白名单、凭证脱敏（含「非敏感键不得吞掉后面的凭证键值」回归用例）。
 - `npm run build:app` 产出本地**未签名 `.app`**：`dist-app/mac-arm64/TradeKeel.app`
@@ -52,7 +57,7 @@ npm run build:app   # exit 0        （见 build.txt）
 | 证据 | 场景 | 关键结果 |
 | --- | --- | --- |
 | `app-ready.log` + `app-ready.png` | 正常启动 | `host_state=ready`；4 个模块全部 `ready`；`launch_at_login_enabled=false`（默认关闭） |
-| `app-not-ready.log` + `app-not-ready.png` | 注入 `state_store` 失败 | `state_store=failed`（原因脱敏为 `api_key=[REDACTED]`）、`diagnostics_collector=skipped`、已启动服务按反向顺序停止、`host_state=not_ready`、**主窗口仍打开**并逐模块显示原因 |
+| `app-not-ready.log` + `app-not-ready.png` | 注入 `state_store` 失败 | **fail fast**：只尝试启动 `host_context` 与 `state_store`；`state_store=failed`（原因脱敏为 `api_key=[REDACTED]`）后立即中止启动；`diagnostics_collector=skipped`（传递依赖者）、`fixture_registry=stopped`（`startup_aborted`，与失败服务无关、也未尝试启动）、`host_context` 按反向顺序停止、`host_state=not_ready`、**主窗口仍打开**并逐模块显示原因 |
 | `app-degraded.log` + `app-degraded.png` | 注入 `fixture_registry`（optional）失败 | `fixture_registry=failed`、`diagnostics_collector=skipped`、必需服务仍 `ready`、`host_state=degraded` |
 | `app-login-silent.log` | 登录启动路径（`launch_mode=login`） | `window_visibility=hide`：静默到 Dock，不弹主窗口（日志中无「主窗口已显示」） |
 | `app-login-not-ready.log` + `app-login-not-ready.png` | 登录启动 + 必需服务失败 | `host_state=not_ready` → `window_visibility=show`：**唯一例外按 ADR-0008 §4 显示窗口并标未就绪** |
@@ -65,7 +70,8 @@ npm run build:app   # exit 0        （见 build.txt）
 
 - 宿主快照、宿主日志、错误摘要统一经过 `src/host/redact.ts`；错误只取 `name + message`，不带 stack。
 - 合成敏感标记只存在于测试与故障注入路径；实机日志里对应位置显示为 `api_key=[REDACTED]`。
-- 扫描：`rg "SYNTH_SECRET_CANARY" output/issue-14/` 无命中（证据中不含该标记）。
+- 扫描：合成敏感标记（`SYNTH_SECRET_CANARY_DO_NOT_LOG_…`）在 `output/issue-14/` 的日志与截图中均无命中；
+  仅本节以省略号形式提到该标记名本身。
 - 渲染进程只拿到 `host:snapshot` / `host:state` 快照与两个用户动作通道，拿不到凭证、文件句柄或 Node API。
 
 ## 5. 未验证 / 已知限制

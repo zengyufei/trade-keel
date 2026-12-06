@@ -72,8 +72,15 @@ test('故障注入必需服务：隔离 + 反向停止 + 脱敏原因', async ()
   assert.equal(snapshot.host_state, 'not_ready');
   assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.stateStore).service_state, 'failed');
   assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.diagnostics).service_state, 'skipped');
+  assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.diagnostics).reason_code, 'dependency_not_ready');
   assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.hostContext).service_state, 'stopped');
+  assert.equal(
+    serviceById(snapshot, HOST_SERVICE_IDS.hostContext).reason_code,
+    'stopped_after_required_failure',
+  );
+  // fail fast：fixture_registry 与失败的 state_store 无依赖关系，也不应再被启动。
   assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.fixtureRegistry).service_state, 'stopped');
+  assert.equal(serviceById(snapshot, HOST_SERVICE_IDS.fixtureRegistry).reason_code, 'startup_aborted');
   assert.ok(!JSON.stringify(snapshot).includes(SYNTHETIC_SECRET_CANARY));
 });
 

@@ -42,7 +42,7 @@ test('全部就绪：host_state=ready，快照字段为 service_state / host_sta
   ]);
 });
 
-test('required 失败：依赖方 skipped，已启动服务按严格反向顺序停止，host_state=not_ready', async () => {
+test('required 失败即 fail fast：不再启动后续服务，依赖方 skipped，已启动者反向停止', async () => {
   const log = createEventLog();
   const host = new DesktopHost({
     services: createTrackingServices(
@@ -64,11 +64,10 @@ test('required 失败：依赖方 skipped，已启动服务按严格反向顺序
     'start:a',
     'start:d',
     'start:b',
-    'start:e',
-    'stop:e',
     'stop:d',
     'stop:a',
   ]);
+  assert.ok(!log.events.includes('start:e'), 'fail fast：与失败服务无关的 e 也不得再启动');
 
   const b = serviceById(snapshot, 'b');
   assert.equal(b.service_state, 'failed');
@@ -80,7 +79,12 @@ test('required 失败：依赖方 skipped，已启动服务按严格反向顺序
   assert.equal(c.reason_code, 'dependency_not_ready');
   assert.match(c.reason, /b=failed/);
 
-  for (const id of ['a', 'd', 'e']) {
+  const e = serviceById(snapshot, 'e');
+  assert.equal(e.service_state, 'stopped', '未尝试启动的服务保持 stopped');
+  assert.equal(e.reason_code, 'startup_aborted');
+  assert.match(e.reason, /中止启动/);
+
+  for (const id of ['a', 'd']) {
     const service = serviceById(snapshot, id);
     assert.equal(service.service_state, 'stopped');
     assert.equal(service.reason_code, 'stopped_after_required_failure');
@@ -120,9 +124,10 @@ test('optional 失败 + required 失败：host_state 仍为 not_ready', async ()
   const host = new DesktopHost({
     services: createTrackingServices(
       [
+        { id: 'opt', required: false, failStart: '可选服务失败' },
         { id: 'req', required: true, failStart: '必需服务失败' },
-        { id: 'opt', required: false },
-        { id: 'opt2', required: false, dependsOn: ['opt'], failStart: '可选服务失败' },
+        { id: 'dep_of_req', required: false, dependsOn: ['req'] },
+        { id: 'unrelated', required: false },
       ],
       log,
     ),
@@ -132,9 +137,63 @@ test('optional 失败 + required 失败：host_state 仍为 not_ready', async ()
 
   assert.equal(snapshot.host_state, 'not_ready');
   assert.equal(serviceById(snapshot, 'req').service_state, 'failed');
-  assert.equal(serviceById(snapshot, 'opt').service_state, 'stopped');
-  assert.equal(serviceById(snapshot, 'opt2').service_state, 'failed');
-  assert.deepEqual(log.events, ['start:req', 'start:opt', 'start:opt2', 'stop:opt']);
+  assert.equal(serviceById(snapshot, 'opt').service_state, 'failed', 'optional 失败不阻断其它服务');
+  assert.equal(serviceById(snapshot, 'dep_of_req').service_state, 'skipped');
+  assert.equal(serviceById(snapshot, 'dep_of_req').reason_code, 'dependency_not_ready');
+  assert.equal(serviceById(snapshot, 'unrelated').service_state, 'stopped');
+  assert.equal(serviceById(snapshot, 'unrelated').reason_code, 'startup_aborted');
+  assert.deepEqual(log.events, ['start:opt', 'start:req'], 'required 失败后不再尝试启动任何服务');
+});
+
+test('required 失败即 fail fast：首个失败后不再尝试启动任何后续服务', async () => {
+  const log = createEventLog();
+  const host = new DesktopHost({
+    services: createTrackingServices(
+      [
+        { id: 'first_req', required: true, failStart: '第一个必需服务失败' },
+        { id: 'second_req', required: true },
+        { id: 'optional_after', required: false },
+      ],
+      log,
+    ),
+  });
+
+  const snapshot = await host.start();
+
+  assert.equal(snapshot.host_state, 'not_ready');
+  assert.deepEqual(log.events, ['start:first_req']);
+  assert.equal(serviceById(snapshot, 'second_req').service_state, 'stopped');
+  assert.equal(serviceById(snapshot, 'second_req').reason_code, 'startup_aborted');
+  assert.equal(serviceById(snapshot, 'optional_after').service_state, 'stopped');
+  assert.equal(serviceById(snapshot, 'optional_after').reason_code, 'startup_aborted');
+});
+
+test('required 失败即 fail fast：传递依赖者 skipped，与失败服务无关者保持 stopped', async () => {
+  const log = createEventLog();
+  const host = new DesktopHost({
+    services: createTrackingServices(
+      [
+        { id: 'root', required: true, failStart: '根服务失败' },
+        { id: 'child', required: false, dependsOn: ['root'] },
+        { id: 'grandchild', required: false, dependsOn: ['child'] },
+        { id: 'unrelated', required: false },
+      ],
+      log,
+    ),
+  });
+
+  const snapshot = await host.start();
+
+  assert.equal(serviceById(snapshot, 'root').service_state, 'failed');
+  for (const id of ['child', 'grandchild']) {
+    const service = serviceById(snapshot, id);
+    assert.equal(service.service_state, 'skipped', `${id} 是传递依赖者`);
+    assert.equal(service.reason_code, 'dependency_not_ready');
+  }
+  const unrelated = serviceById(snapshot, 'unrelated');
+  assert.equal(unrelated.service_state, 'stopped');
+  assert.equal(unrelated.reason_code, 'startup_aborted');
+  assert.deepEqual(log.events, ['start:root']);
 });
 
 test('缺依赖：启动任何 host_service 之前失败，host_state=not_ready 且逐模块给出原因', async () => {

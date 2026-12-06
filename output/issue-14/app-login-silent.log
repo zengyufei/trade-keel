@@ -29,7 +29,7 @@
 {"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"stopped"}
 {"scope":"desktop_host","level":"info","message":"desktop_host 已停止","reason":"explicit_quit"}
 {"scope":"desktop_host","level":"info","message":"explicit_quit：宿主已停止，销毁窗口并退出应用"}
-[smoke] osascript -e tell application id "com.tradekeel.desktop" to quit → exit=0 stdout= stderr=
 {"scope":"desktop_host","level":"info","message":"主窗口已销毁"}
+[smoke] osascript -e tell application id "com.tradekeel.desktop" to quit → exit=0 stdout= stderr=
 [smoke] 进程退出：code=0 signal=null
 {"summary":{"steps":[{"step":"startup","ok":true},{"step":"explicit-quit","ok":true,"exit":{"code":0,"signal":null}}],"exit":{"code":0,"signal":null},"lines":34}}

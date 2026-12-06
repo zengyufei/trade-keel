@@ -33,6 +33,7 @@ export type ServiceReasonCode =
   | 'start_failed'
   | 'dependency_not_ready'
   | 'config_error'
+  | 'startup_aborted'
   | 'stopped_after_required_failure'
   | 'stopped'
   | 'stop_failed'

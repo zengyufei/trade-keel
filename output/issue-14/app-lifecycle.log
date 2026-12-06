@@ -18,11 +18,11 @@
 {"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"ready","reason_code":null,"reason":null}
 {"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"ready"}
 {"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
-{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 [smoke] 启动完成：{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
+{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 [smoke] 第二个实例退出：code=0 signal=null
 [second-instance] {"scope":"desktop_host","level":"info","message":"已有 desktop_host 实例，聚焦现有窗口后退出新实例"}
-[smoke] 已有实例保持存活：true；desktop_host 启动次数：1；第二个实例触发窗口显示事件：false
+[smoke] 已有实例保持存活：true；desktop_host 启动次数：1；第二个实例触发窗口显示事件：true
 {"scope":"desktop_host","level":"info","message":"验证：调用 win.close() 触发与用户关闭相同的 close 事件"}
 {"scope":"desktop_host","level":"info","message":"主窗口已隐藏（宿主继续运行）"}
 [smoke] 关闭窗口后宿主继续运行：true
@@ -42,4 +42,4 @@
 {"scope":"desktop_host","level":"info","message":"主窗口已销毁"}
 [smoke] osascript -e tell application id "com.tradekeel.desktop" to quit → exit=0 stdout= stderr=
 [smoke] 进程退出：code=0 signal=null
-{"summary":{"steps":[{"step":"startup","ok":true},{"step":"second-instance","secondExitCode":0,"primaryStillRunning":true,"desktopHostStartCount":1,"windowShownAgain":false},{"step":"close-window-hides","ok":true,"hostAlive":true},{"step":"reopen","ok":true},{"step":"explicit-quit","ok":true,"exit":{"code":0,"signal":null}}],"exit":{"code":0,"signal":null},"lines":44}}
+{"summary":{"steps":[{"step":"startup","ok":true},{"step":"second-instance","secondExitCode":0,"primaryStillRunning":true,"desktopHostStartCount":1,"windowShownAgain":true},{"step":"close-window-hides","ok":true,"hostAlive":true},{"step":"reopen","ok":true},{"step":"explicit-quit","ok":true,"exit":{"code":0,"signal":null}}],"exit":{"code":0,"signal":null},"lines":44}}
