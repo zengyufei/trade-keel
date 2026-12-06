@@ -1,0 +1,33 @@
+[smoke] 命令：node scripts/app-smoke.mjs --out /Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/output/issue-14/app-degraded.log --fault fixture_registry --capture /Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/output/issue-14/app-degraded.png --settle-ms 2000 --hold-ms 2500
+[smoke] 产物：/Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/apps/desktop/dist-app/mac-arm64/TradeKeel.app
+[smoke] 环境：{"TRADEKEEL_HOST_FAULT_INJECT":"fixture_registry","TRADEKEEL_VERIFY_LOGIN_LAUNCH":null,"TRADEKEEL_VERIFY_CAPTURE_PATH":"/Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/output/issue-14/app-degraded.png","TRADEKEEL_VERIFY_CLOSE_WINDOW_MS":null}
+{"scope":"desktop_host","level":"info","message":"应用启动","app_name":"TradeKeel","app_version":"0.1.0","platform":"darwin","arch":"arm64","electron":"45.6.1","launch_mode":"normal","launch_at_login_enabled":false}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"starting"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 启动开始","host_service_count":4}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[host_context] 静态宿主上下文已就绪","app_name":"TradeKeel","app_version":"0.1.0","platform":"darwin","arch":"arm64","launch_mode":"normal"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[state_store] 本地状态存储已就绪","persistence":"none","note":"REQ-T1-05 落地前的内存占位，不落盘、不存凭证"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"fixture_registry","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"error","message":"host_service 启动失败","id":"fixture_registry","error":"Error: 故障注入（验证用）：host_service fixture_registry 启动失败；api_key=[REDACTED]]"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"fixture_registry","service_state":"failed","reason_code":"start_failed","reason":"启动失败：Error: 故障注入（验证用）：host_service fixture_registry 启动失败；api_key=[REDACTED]]"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"skipped","reason_code":"dependency_not_ready","reason":"依赖未就绪，隔离启动：fixture_registry=failed"}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"degraded"}
+{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"degraded","launch_mode":"normal","window_visibility":"show"}
+{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
+[smoke] 启动完成：{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"degraded","launch_mode":"normal","window_visibility":"show"}
+{"scope":"desktop_host","level":"info","message":"验证：主窗口截图已写入","path":"/Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/output/issue-14/app-degraded.png","width":960,"height":688}
+{"scope":"desktop_host","level":"info","message":"explicit_quit：开始停止宿主"}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"stopping"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 停止开始","reason":"explicit_quit"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"stopped"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 已停止","reason":"explicit_quit"}
+{"scope":"desktop_host","level":"info","message":"explicit_quit：宿主已停止，销毁窗口并退出应用"}
+{"scope":"desktop_host","level":"info","message":"主窗口已销毁"}
+[smoke] osascript -e tell application id "com.tradekeel.desktop" to quit → exit=0 stdout= stderr=
+[smoke] 进程退出：code=0 signal=null
+{"summary":{"steps":[{"step":"startup","ok":true},{"step":"explicit-quit","ok":true,"exit":{"code":0,"signal":null}}],"exit":{"code":0,"signal":null},"lines":32}}

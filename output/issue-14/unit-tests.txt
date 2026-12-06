@@ -1,0 +1,67 @@
+# 命令：cd apps/desktop && npm test
+
+> trade-keel-desktop@0.1.0 test
+> npm run build && node --test test/*.test.mjs
+
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+✔ 默认服务图：required / optional 与依赖声明符合 ADR-0008 (1.8115ms)
+✔ 全部就绪：静态上下文与注入对象可用，能力位全为 false (5.686791ms)
+✔ 故障注入必需服务：隔离 + 反向停止 + 脱敏原因 (0.521125ms)
+✔ 故障注入可选服务：host_state=degraded，必需服务仍就绪 (0.496792ms)
+✔ 故障注入根上下文：下游全部 skipped，host_state=not_ready (2.106875ms)
+✔ 全部就绪：host_state=ready，快照字段为 service_state / host_state (3.99475ms)
+✔ required 失败即 fail fast：不再启动后续服务，依赖方 skipped，已启动者反向停止 (1.476666ms)
+✔ optional 失败：不阻断其它服务，全部必需就绪时 host_state=degraded (1.337875ms)
+✔ optional 失败 + required 失败：host_state 仍为 not_ready (0.282209ms)
+✔ required 失败即 fail fast：首个失败后不再尝试启动任何后续服务 (0.210625ms)
+✔ required 失败即 fail fast：传递依赖者 skipped，与失败服务无关者保持 stopped (0.251042ms)
+✔ 缺依赖：启动任何 host_service 之前失败，host_state=not_ready 且逐模块给出原因 (0.267ms)
+✔ 循环依赖：启动任何 host_service 之前失败 (0.24325ms)
+✔ explicit_quit：按启动的严格反向顺序停止，host_state 走 stopping → stopped (0.349584ms)
+✔ 停止失败不阻断其它服务停止，并记录 stop_failed (0.326208ms)
+✔ 启动失败后再次 stop：不会重复停止已停止的服务 (0.223334ms)
+✔ 重复 start 不会重复启动；stop 后可重新启动 (0.255167ms)
+✔ 并发 start 只启动一次 (0.15825ms)
+✔ 订阅者抛错不影响宿主状态推进 (0.338541ms)
+✔ 启动前快照为 stopped / not_started (0.104458ms)
+✔ explicit_quit：先停止宿主（explicit_quit），再销毁窗口，最后退出应用 (2.630083ms)
+✔ explicit_quit 幂等：重复触发只停止一次、只退出一次 (0.190333ms)
+✔ 宿主停止抛错时仍销毁窗口并退出，避免退出路径卡死 (0.200292ms)
+✔ 关闭窗口：非退出态只隐藏，explicit_quit 发起后才允许真正关闭 (0.091208ms)
+✔ 拓扑排序：依赖先于被依赖方启动，同层保持声明顺序 (1.597875ms)
+✔ 拓扑排序：声明顺序稳定，可重复得到同一结果 (0.247167ms)
+✔ 缺依赖：抛 missing_dependency，且不返回任何启动顺序 (0.625125ms)
+✔ 循环依赖：抛 dependency_cycle 并给出环路径 (0.448667ms)
+✔ 自依赖：按循环依赖处理 (0.194083ms)
+✔ 重复标识：抛 duplicate_service (0.135208ms)
+✔ 只注册白名单通道 (6.43625ms)
+✔ host:snapshot 返回宿主快照（只读状态） (0.772541ms)
+✔ host:explicit-quit 与 window:hide 触发对应动作 (0.158ms)
+✔ launch_at_login：get 只读，set 仅接受 boolean (0.442375ms)
+✔ 默认关闭：只读不写系统登录项 (1.127958ms)
+✔ 用户显式开启/关闭：写入登录项且不隐藏应用（静默到 Dock） (0.215292ms)
+✔ wasLaunchedAtLogin：登录项拉起或系统隐藏拉起都算登录启动 (0.114416ms)
+✔ 初始可见性：非登录启动一律显示主窗口 (0.109167ms)
+✔ 初始可见性：登录启动静默到 Dock，唯一例外是 host_state=not_ready (0.105875ms)
+✔ redact：键值形态的凭证被替换 (1.883ms)
+✔ redact：非敏感键不得吞掉后面的凭证键值（回归） (0.273792ms)
+✔ redact：Authorization / Bearer、URL 凭证与私钥块 (0.166625ms)
+✔ redactFields：命中凭证键名整体替换，嵌套与数组递归脱敏 (0.918541ms)
+✔ describeError：只取 name 与 message，不带 stack (0.127291ms)
+✔ createRedactingLogger：message 与字段都脱敏 (0.213583ms)
+✔ 宿主快照与日志都不含合成敏感标记（REQ-G-03） (3.84525ms)
+✔ 已有实例：新实例立刻退出，不注册 second-instance，不创建第二个 desktop_host (1.286583ms)
+✔ 首个实例：持有锁并注册 second-instance，收到重复启动时聚焦已有窗口 (0.161333ms)
+ℹ tests 48
+ℹ suites 0
+ℹ pass 48
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208.957542
+# exit=0

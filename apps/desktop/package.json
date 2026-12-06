@@ -1,0 +1,46 @@
+{
+  "name": "trade-keel-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "trade-keel Trade 0.1 desktop skeleton: in-main-process desktop_host with host_service graph (ADR-0008).",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "clean": "rm -rf dist dist-app",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "npm run build && electron .",
+    "build:app": "npm run build && electron-builder --mac --arm64 --dir",
+    "smoke:app": "node scripts/app-smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0"
+  },
+  "build": {
+    "appId": "com.tradekeel.desktop",
+    "productName": "TradeKeel",
+    "directories": {
+      "output": "dist-app"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null,
+      "category": "public.app-category.finance"
+    }
+  }
+}
