@@ -112,7 +112,9 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 **与 #20 的边界（不出现两套迁移）**：
 
 - #20 交付数据库打开、WAL、事务边界与**唯一**迁移 runner（`schema_migrations` 一张表），以及它自己的最小持久化表。
-- 本文的 10 张业务表（`trading_accounts` … `risk_state`）以**增量迁移**加在 #20 的 runner 之上；不得另建迁移目录、不得另建第二张 `schema_migrations`。
+- #20 按自身 AC 预建最小 `order_intents` 与 `audit_events` 两张表（测试数据，不触发下单）；T2 迁移只**加列**，不改这两张表既有列名与语义。
+- 其余 8 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
+- 不得另建迁移目录、不得另建第二张 `schema_migrations`；任何一方都不得重复 `CREATE TABLE` 已由对方创建的表。
 - 表数量：11 张（10 张业务表 + `schema_migrations`）。
 
 ## 9. 审计事件与原因码
