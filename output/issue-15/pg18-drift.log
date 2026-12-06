@@ -1,0 +1,41 @@
+# checksum drift by modifying the embedded Up/Down
+## baseline binary
+$ kline migrate up --config <drift config> (binary=kline-baseline)
+applied version 1 (k1_schema_v1)
+exit=0
+$ kline migrate status --config <drift config> (binary=kline-baseline)
+schema_migration: present
+current_version: 1
+applied: 1 (k1_schema_v1)
+pending: none
+exit=0
+## binary rebuilt with a modified Up
+$ kline migrate status --config <drift config> (binary=kline-drift-up)
+schema_migration: present
+current_version: 1
+applied: 1 (k1_schema_v1)
+pending: none
+checksum drift: version 1 (k1_schema_v1) checksum_up recorded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af embedded=077ae305941a639230dcf9f3c40a1b984bbcaa264dc6113348ab475920903bc1
+exit=1
+$ kline migrate up --config <drift config> (binary=kline-drift-up)
+checksum drift: version 1 (k1_schema_v1) checksum_up recorded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af embedded=077ae305941a639230dcf9f3c40a1b984bbcaa264dc6113348ab475920903bc1
+exit=1
+## binary rebuilt with a modified Down
+$ kline migrate status --config <drift config> (binary=kline-drift-down)
+schema_migration: present
+current_version: 1
+applied: 1 (k1_schema_v1)
+pending: none
+checksum drift: version 1 (k1_schema_v1) checksum_down recorded=600b5a460c11171633d77c2cc8ac66d5d5bc40855eac61dfffb1c49510d105e0 embedded=42a5eec41f247bc93843ecb048f9b051741aa32850ffd549affe6618c045a0d7
+exit=1
+$ kline migrate down --force --config <drift config> (binary=kline-drift-down)
+checksum drift: version 1 (k1_schema_v1) checksum_down recorded=600b5a460c11171633d77c2cc8ac66d5d5bc40855eac61dfffb1c49510d105e0 embedded=42a5eec41f247bc93843ecb048f9b051741aa32850ffd549affe6618c045a0d7
+exit=1
+## restored tree
+embedded sql restored: yes
+$ kline migrate status --config <drift config> (binary=kline-baseline)
+schema_migration: present
+current_version: 1
+applied: 1 (k1_schema_v1)
+pending: none
+exit=0

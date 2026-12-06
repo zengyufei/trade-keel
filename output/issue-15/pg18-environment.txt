@@ -1,0 +1,7 @@
+image: postgres:18
+image digest: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+container: tk15-pg18-94992
+mapped endpoint: 127.0.0.1:32770
+server version: postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+host: Darwin 27.0.0 arm64
+go: go version go1.27.4 darwin/arm64

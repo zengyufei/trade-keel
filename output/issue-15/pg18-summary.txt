@@ -1,0 +1,4 @@
+label: pg18
+integration exit: 0
+drift phase exit: 0
+logs: pg18-environment.txt, pg18-integration.log, pg18-drift.log

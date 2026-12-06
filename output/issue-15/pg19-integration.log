@@ -1,0 +1,80 @@
+=== RUN   TestIntegration
+    integration_test.go:247: server=19.0 (Debian 19.0-2.pgdg13+1)
+    integration_test.go:248: database=tk_test_pg1995513
+=== RUN   TestIntegration/empty_database_up
+    integration_test.go:257: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: absent\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+    integration_test.go:263: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/existing_database_up_is_noop
+    integration_test.go:287: $ kline migrate up --config <test config>
+        exit=0 stdout="already up to date" stderr=""
+=== RUN   TestIntegration/schema_shape
+=== RUN   TestIntegration/candle_noop_keeps_updated_at
+=== RUN   TestIntegration/task_key_is_idempotent
+=== RUN   TestIntegration/cursor_resumes_and_never_rewinds
+=== RUN   TestIntegration/down_with_data_requires_force
+    integration_test.go:531: $ kline migrate down --config <test config>
+        exit=1 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=1)\n  drop table collect_task (rows=3)\n  drop table candle (rows=1)" stderr="refusing to drop non-empty objects without --force: backfill_cursor, collect_task, candle"
+=== RUN   TestIntegration/down_force_then_status_reports_base
+    integration_test.go:547: $ kline migrate down --force --config <test config>
+        exit=0 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=1)\n  drop table collect_task (rows=3)\n  drop table candle (rows=1)\nreverted version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:558: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+    integration_test.go:563: $ kline migrate down --to 1 --config <test config>
+        exit=2 stdout="" stderr="--to 1 is above the applied version 0"
+    integration_test.go:569: $ kline migrate down --config <test config>
+        exit=0 stdout="already at base" stderr=""
+=== RUN   TestIntegration/up_down_up_cycle
+    integration_test.go:575: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:578: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+    integration_test.go:581: $ kline migrate down --config <test config>
+        exit=0 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=0)\n  drop table collect_task (rows=0)\n  drop table candle (rows=0)\nreverted version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:584: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/down_to_target_bounds
+    integration_test.go:589: $ kline migrate down --to 1 --config <test config>
+        exit=0 stdout="already at version 1" stderr=""
+    integration_test.go:592: $ kline migrate down --to 9 --config <test config>
+        exit=2 stdout="" stderr="--to 9 is not a known migration version"
+=== RUN   TestIntegration/checksum_drift_is_hard_failure
+    integration_test.go:602: $ kline migrate status --config <test config>
+        exit=1 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:606: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:609: $ kline migrate down --force --config <test config>
+        exit=1 stdout="" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:616: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+=== RUN   TestIntegration/advisory_lock_timeout
+    integration_test.go:628: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="timed out after 30s waiting for the migration advisory lock"
+    integration_test.go:631: lock wait took 30s
+=== RUN   TestIntegration/failure_injection_rolls_back
+    integration_test.go:643: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="apply version 1 (k1_schema_v1): postgres: ERROR: relation \"backfill_cursor\" already exists (SQLSTATE 42P07)"
+    integration_test.go:662: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: absent\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/concurrent_up_is_serialized
+    integration_test.go:709: concurrent run 0: exit=0 stdout="already up to date" stderr=""
+    integration_test.go:709: concurrent run 1: exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+--- PASS: TestIntegration (31.27s)
+    --- PASS: TestIntegration/empty_database_up (0.14s)
+    --- PASS: TestIntegration/existing_database_up_is_noop (0.01s)
+    --- PASS: TestIntegration/schema_shape (0.01s)
+    --- PASS: TestIntegration/candle_noop_keeps_updated_at (0.11s)
+    --- PASS: TestIntegration/task_key_is_idempotent (0.01s)
+    --- PASS: TestIntegration/cursor_resumes_and_never_rewinds (0.01s)
+    --- PASS: TestIntegration/down_with_data_requires_force (0.01s)
+    --- PASS: TestIntegration/down_force_then_status_reports_base (0.05s)
+    --- PASS: TestIntegration/up_down_up_cycle (0.06s)
+    --- PASS: TestIntegration/down_to_target_bounds (0.02s)
+    --- PASS: TestIntegration/checksum_drift_is_hard_failure (0.05s)
+    --- PASS: TestIntegration/advisory_lock_timeout (30.10s)
+    --- PASS: TestIntegration/failure_injection_rolls_back (0.25s)
+    --- PASS: TestIntegration/concurrent_up_is_serialized (0.14s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	31.364s
+integration exit=0

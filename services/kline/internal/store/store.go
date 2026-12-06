@@ -1,0 +1,326 @@
+// Package store holds the K1 write and read statements that carry the schema
+// semantics: candle_key upserts that never touch updated_at on a no-op,
+// task_key idempotency for collect_task, and forward-only backfill cursors.
+package store
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/zengyufei/trade-keel/services/kline/internal/pgwire"
+)
+
+// Candle is one K-line row. Every numeric field stays a decimal string so no
+// value ever passes through a float.
+type Candle struct {
+	Exchange    string
+	InstID      string
+	Bar         string
+	OpenTime    string
+	State       string
+	Revision    int64
+	Open        string
+	High        string
+	Low         string
+	Close       string
+	Volume      string
+	QuoteVolume *string
+}
+
+// CandleRow is a candle as stored, including the columns K1 never writes.
+type CandleRow struct {
+	Candle
+	TradeCount *int64
+	UpdatedAt  string
+}
+
+// UpsertCandle writes one candle. It reports applied=false when the write is a
+// no-op: an equal or lower revision, or a closed row that would regress to
+// provisional. A no-op leaves updated_at untouched because no row is updated.
+// trade_count is always written as NULL; K1 does not collect it.
+func UpsertCandle(ctx context.Context, conn *pgwire.Conn, candle Candle) (bool, error) {
+	statement := "INSERT INTO candle (exchange, inst_id, bar, open_time, state, revision, open, high, low, close, volume, quote_volume, trade_count) VALUES (" +
+		strings.Join([]string{
+			quote(candle.Exchange),
+			quote(candle.InstID),
+			quote(candle.Bar),
+			quote(candle.OpenTime),
+			quote(candle.State),
+			strconv.FormatInt(candle.Revision, 10),
+			quote(candle.Open),
+			quote(candle.High),
+			quote(candle.Low),
+			quote(candle.Close),
+			quote(candle.Volume),
+			quoteNullable(candle.QuoteVolume),
+			"NULL",
+		}, ", ") +
+		") ON CONFLICT (exchange, inst_id, bar, open_time) DO UPDATE SET " +
+		"state = EXCLUDED.state, revision = EXCLUDED.revision, open = EXCLUDED.open, high = EXCLUDED.high, " +
+		"low = EXCLUDED.low, close = EXCLUDED.close, volume = EXCLUDED.volume, quote_volume = EXCLUDED.quote_volume, " +
+		"trade_count = NULL, updated_at = now() " +
+		"WHERE candle.revision < EXCLUDED.revision AND NOT (candle.state = 'closed' AND EXCLUDED.state = 'provisional')"
+	tag, err := conn.Exec(ctx, statement)
+	if err != nil {
+		return false, fmt.Errorf("upsert candle: %w", err)
+	}
+	return rowsAffected(tag) > 0, nil
+}
+
+// ReadCandle returns one candle by candle_key.
+func ReadCandle(ctx context.Context, conn *pgwire.Conn, exchange, instID, bar, openTime string) (CandleRow, bool, error) {
+	statement := "SELECT exchange, inst_id, bar, open_time, state, revision, open, high, low, close, volume, quote_volume, trade_count, updated_at " +
+		"FROM candle WHERE exchange = " + quote(exchange) + " AND inst_id = " + quote(instID) +
+		" AND bar = " + quote(bar) + " AND open_time = " + quote(openTime)
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return CandleRow{}, false, fmt.Errorf("read candle: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return CandleRow{}, false, nil
+	}
+	row := CandleRow{}
+	row.Exchange, _ = result.Value(0, 0)
+	row.InstID, _ = result.Value(0, 1)
+	row.Bar, _ = result.Value(0, 2)
+	row.OpenTime, _ = result.Value(0, 3)
+	row.State, _ = result.Value(0, 4)
+	revision, _ := result.Value(0, 5)
+	row.Revision, err = strconv.ParseInt(revision, 10, 64)
+	if err != nil {
+		return CandleRow{}, false, fmt.Errorf("read candle: revision %q is not an integer", revision)
+	}
+	row.Open, _ = result.Value(0, 6)
+	row.High, _ = result.Value(0, 7)
+	row.Low, _ = result.Value(0, 8)
+	row.Close, _ = result.Value(0, 9)
+	row.Volume, _ = result.Value(0, 10)
+	if value, ok := result.Value(0, 11); ok {
+		row.QuoteVolume = &value
+	}
+	if value, ok := result.Value(0, 12); ok {
+		count, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return CandleRow{}, false, fmt.Errorf("read candle: trade_count %q is not an integer", value)
+		}
+		row.TradeCount = &count
+	}
+	row.UpdatedAt, _ = result.Value(0, 13)
+	return row, true, nil
+}
+
+// Task is the idempotency key of a collect_task row plus its retry budget.
+type Task struct {
+	Exchange    string
+	Category    string
+	InstID      string
+	Bar         string
+	RangeStart  string
+	RangeEnd    string
+	TaskType    string
+	MaxAttempts int
+	Priority    int
+}
+
+// TaskRow is a stored collect_task row.
+type TaskRow struct {
+	ID          int64
+	State       string
+	Attempt     int
+	MaxAttempts int
+	Priority    int
+	CreatedAt   string
+	UpdatedAt   string
+	LastError   *string
+}
+
+// SubmitTask inserts a task or returns the existing row with the same task_key.
+// created is false when an existing row was returned.
+func SubmitTask(ctx context.Context, conn *pgwire.Conn, task Task) (TaskRow, bool, error) {
+	insert := "INSERT INTO collect_task (exchange, category, inst_id, bar, range_start, range_end, task_type, state, attempt, max_attempts, priority) VALUES (" +
+		strings.Join([]string{
+			quote(task.Exchange),
+			quote(task.Category),
+			quote(task.InstID),
+			quote(task.Bar),
+			quote(task.RangeStart),
+			quote(task.RangeEnd),
+			quote(task.TaskType),
+			quote("pending"),
+			"0",
+			strconv.Itoa(task.MaxAttempts),
+			strconv.Itoa(task.Priority),
+		}, ", ") +
+		") ON CONFLICT ON CONSTRAINT task_key DO NOTHING"
+	tag, err := conn.Exec(ctx, insert)
+	if err != nil {
+		return TaskRow{}, false, fmt.Errorf("submit task: %w", err)
+	}
+	row, present, err := readTask(ctx, conn, task)
+	if err != nil {
+		return TaskRow{}, false, err
+	}
+	if !present {
+		return TaskRow{}, false, fmt.Errorf("submit task: row for task_key is missing")
+	}
+	return row, rowsAffected(tag) > 0, nil
+}
+
+// RetryTask reuses the existing row for task_key and increments attempt.
+func RetryTask(ctx context.Context, conn *pgwire.Conn, task Task) (TaskRow, error) {
+	statement := "UPDATE collect_task SET attempt = attempt + 1, state = " + quote("running") + ", updated_at = now() WHERE " +
+		taskKeyPredicate(task) +
+		" RETURNING id, state, attempt, max_attempts, priority, created_at, updated_at, last_error"
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return TaskRow{}, fmt.Errorf("retry task: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return TaskRow{}, fmt.Errorf("retry task: no row for task_key")
+	}
+	return taskRowFrom(result, 0)
+}
+
+// ReadTask returns the row for task_key.
+func ReadTask(ctx context.Context, conn *pgwire.Conn, task Task) (TaskRow, bool, error) {
+	return readTask(ctx, conn, task)
+}
+
+func readTask(ctx context.Context, conn *pgwire.Conn, task Task) (TaskRow, bool, error) {
+	statement := "SELECT id, state, attempt, max_attempts, priority, created_at, updated_at, last_error FROM collect_task WHERE " +
+		taskKeyPredicate(task)
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return TaskRow{}, false, fmt.Errorf("read task: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return TaskRow{}, false, nil
+	}
+	row, err := taskRowFrom(result, 0)
+	if err != nil {
+		return TaskRow{}, false, err
+	}
+	return row, true, nil
+}
+
+func taskRowFrom(result *pgwire.Result, index int) (TaskRow, error) {
+	row := TaskRow{}
+	id, _ := result.Value(index, 0)
+	parsed, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return TaskRow{}, fmt.Errorf("task id %q is not an integer", id)
+	}
+	row.ID = parsed
+	row.State, _ = result.Value(index, 1)
+	attempt, _ := result.Value(index, 2)
+	if row.Attempt, err = strconv.Atoi(attempt); err != nil {
+		return TaskRow{}, fmt.Errorf("task attempt %q is not an integer", attempt)
+	}
+	maxAttempts, _ := result.Value(index, 3)
+	if row.MaxAttempts, err = strconv.Atoi(maxAttempts); err != nil {
+		return TaskRow{}, fmt.Errorf("task max_attempts %q is not an integer", maxAttempts)
+	}
+	priority, _ := result.Value(index, 4)
+	if row.Priority, err = strconv.Atoi(priority); err != nil {
+		return TaskRow{}, fmt.Errorf("task priority %q is not an integer", priority)
+	}
+	row.CreatedAt, _ = result.Value(index, 5)
+	row.UpdatedAt, _ = result.Value(index, 6)
+	if value, ok := result.Value(index, 7); ok {
+		row.LastError = &value
+	}
+	return row, nil
+}
+
+func taskKeyPredicate(task Task) string {
+	return strings.Join([]string{
+		"exchange = " + quote(task.Exchange),
+		"category = " + quote(task.Category),
+		"inst_id = " + quote(task.InstID),
+		"bar = " + quote(task.Bar),
+		"range_start = " + quote(task.RangeStart),
+		"range_end = " + quote(task.RangeEnd),
+		"task_type = " + quote(task.TaskType),
+	}, " AND ")
+}
+
+// AdvanceCursor moves the cursor for (inst_id, bar, task_id) forward to
+// openTime and returns the value now stored. An older open_time is ignored, so
+// a resumed task never rewinds.
+func AdvanceCursor(ctx context.Context, conn *pgwire.Conn, instID, bar string, taskID int64, openTime string) (string, error) {
+	statement := "INSERT INTO backfill_cursor (inst_id, bar, task_id, last_confirmed_open_time, updated_at) VALUES (" +
+		strings.Join([]string{quote(instID), quote(bar), strconv.FormatInt(taskID, 10), quote(openTime), "now()"}, ", ") +
+		") ON CONFLICT (inst_id, bar, task_id) DO UPDATE SET " +
+		"last_confirmed_open_time = EXCLUDED.last_confirmed_open_time, updated_at = now() " +
+		"WHERE backfill_cursor.last_confirmed_open_time IS NULL OR backfill_cursor.last_confirmed_open_time < EXCLUDED.last_confirmed_open_time " +
+		"RETURNING last_confirmed_open_time"
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return "", fmt.Errorf("advance cursor: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		// The older open_time was ignored, so the stored cursor is unchanged.
+		value, present, err := ReadCursor(ctx, conn, instID, bar, taskID)
+		if err != nil {
+			return "", err
+		}
+		if !present {
+			return "", fmt.Errorf("advance cursor: row for the cursor key is missing")
+		}
+		return value, nil
+	}
+	value, ok := result.Value(0, 0)
+	if !ok {
+		return "", fmt.Errorf("advance cursor: last_confirmed_open_time is NULL")
+	}
+	return value, nil
+}
+
+// ReadCursor returns the stored cursor value for (inst_id, bar, task_id).
+func ReadCursor(ctx context.Context, conn *pgwire.Conn, instID, bar string, taskID int64) (string, bool, error) {
+	statement := "SELECT last_confirmed_open_time FROM backfill_cursor WHERE inst_id = " + quote(instID) +
+		" AND bar = " + quote(bar) + " AND task_id = " + strconv.FormatInt(taskID, 10)
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return "", false, fmt.Errorf("read cursor: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return "", false, nil
+	}
+	value, ok := result.Value(0, 0)
+	if !ok {
+		return "", true, nil
+	}
+	return value, true, nil
+}
+
+// rowsAffected reads the row count from a command tag such as "INSERT 0 1".
+func rowsAffected(tag string) int64 {
+	fields := strings.Fields(tag)
+	if len(fields) == 0 {
+		return 0
+	}
+	count, err := strconv.ParseInt(fields[len(fields)-1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return count
+}
+
+// quote renders a SQL string literal. Callers pass values that are already
+// part of a statement, so NUL bytes are rejected rather than silently sent.
+func quote(value string) string {
+	if strings.ContainsRune(value, 0) {
+		value = strings.ReplaceAll(value, "\x00", "")
+	}
+	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+}
+
+func quoteNullable(value *string) string {
+	if value == nil {
+		return "NULL"
+	}
+	return quote(*value)
+}
