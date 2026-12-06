@@ -28,7 +28,11 @@
 | 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
 | 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |
+| 回补游标 | `backfill_cursor` | K1 持久化的「最后确认的 `open_time`」，按 `(instId, bar, task)` 记录回补进度；是时间点，不是事件序号 | `seq`、offset、cursor_id、last_id | ADR-0002、REQ-K1-02、#15 |
+| 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键唯一，重复提交返回既有行（含终态），不新建 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
 | 部署单元 | `deployment_unit` | 可独立构建、独立发版、独立部署、独立回滚的最小运行体；本项目有两个：Kline 服务、Trade 桌面端 | 服务、进程、容器 | ADR-0003 |
+
+> **数据库列名映射**：配置、JSON、API 与契约使用 `instId`；数据库列统一 snake_case，`inst_id` ↔ `instId` 一一映射，`candle_key` 在库内为 `(exchange, inst_id, bar, open_time)`。实现与测试断言按库内列名。
 
 ---
 
@@ -43,6 +47,7 @@
 | `query` | `category` | `SPOT` \| `SWAP` | 产品类别；现货与永续不互相驱动订单或 K 线 | 产品方案 §3.1.1 |
 | `freshness` | `health` | `healthy` \| `delayed` \| `stale` \| `unavailable` | `delayed`：该 K 线不得用于信号计算、不得据此开依赖该 K 线的新仓（缺任一必需收盘数据先等）；`stale`/`unavailable`：暂停依赖该数据的新开仓；恢复需数据补齐且服务状态正常 | 技术方案 §3.5、产品方案 §3.1 |
 | `backfill` | `state` | `idle` \| `running` \| `scheduled` \| `failed` | 回补任务状态；`failed` 需转为高优先级修复任务并对外报告缺口 | 技术方案 §3.4、§3.5 |
+| `collect_task` | `state` | `pending` \| `running` \| `succeeded` \| `failed` \| `cancelled` | `pending → running`；`running → succeeded`/`failed`；`pending`/`failed` 可重试回 `running`；`succeeded` 与 `cancelled` 为终态 | ADR-0002、REQ-K1-02、#15 |
 | 订阅事件 | `type` | `kline.update` \| `kline.closed` \| `service.status` \| `heartbeat` | `kline.update` 只带 `provisional`；`kline.closed` 只带 `closed`；`service.status` 带健康度变化；`heartbeat` 仅维持连接 | 技术方案 §3.4、REQ-K2-04 |
 
 ---

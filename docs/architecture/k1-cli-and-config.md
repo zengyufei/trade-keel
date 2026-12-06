@@ -10,6 +10,9 @@
 | `validate --config <path>` | 加载并严格校验配置；成功向 stdout 打印 `ok config=<path>` | `0` 通过 / `2` 配置错误 / `1` IO 或用法错误 |
 | `run --config <path>` | 校验配置 → stdout 打印 `ready` → 等 SIGINT/SIGTERM → 在 `shutdown_timeout_seconds` 内优雅退出 | `0` 正常 / `2` 配置错误 / `1` 其它 |
 | `health --config <path>` | 纯 CLI 诊断，**不监听端口**；分类报告「进程就绪 / 配置有效 / 各外部依赖状态」 | 依赖全部可用或未接入 `0`；已配置依赖探测失败非零；配置错误 `2` |
+| `migrate up --config <path>` | 应用所有未应用的 schema 版本（单事务 + advisory lock） | `0` 成功 / `2` 配置或用法错误 / `1` 执行或连接错误 |
+| `migrate down --config <path> [--to <version>] [--force]` | 显式回退；先打印将删除的对象与行数，有数据时必须 `--force` | 同上；拒绝执行时为 `1` |
+| `migrate status --config <path>` | 只读报告当前版本、已应用版本与待应用版本 | 同上 |
 
 退出码约定之外不得引入；`health`（命令）≠ `data_health`（行情新鲜度四态），见 GLOSSARY。
 
@@ -23,12 +26,19 @@
 | `logging.level` | 字符串 | `debug` / `info` / `warn` / `error` |
 | `logging.format` | 字符串 | `text` / `json` |
 | `shutdown_timeout_seconds` | 整数 | `1`–`300` |
+| `database` | 对象 | 可选分节；出现时以下五个字段全部必填 |
+| `database.host` | 字符串 | 非空主机名或 IP |
+| `database.port` | 整数 | `1`–`65535` |
+| `database.dbname` | 字符串 | 非空 |
+| `database.user` | 字符串 | 非空 |
+| `database.sslmode` | 字符串 | `disable` / `require` / `verify-ca` / `verify-full`；`disable` 仅限隔离测试库，生产按 #12 至少 `require`/`verify-*` |
 
 - 配置为 JSON，标准库解析；**每一层未知键一律拒绝**。
-- 保留但 K1 不解析的分节（由后续票增量加入）：`database`（#15/#17）、`okx`（#17）、`proxy`（REQ-M0-05 / K1-03，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
+- `database` 已由 #15 增量冻结（见上表）。仍由后续票增量加入的分节：`okx`（#17）、`proxy`（REQ-M0-05 / K1-03，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
+- 连接密码只从环境变量 `TRADE_KEEL_DB_PASSWORD` 读取；配置中无密码字段，任何日志、错误与证据不得包含其值。
 - 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
 
-## 3. 坏配置矩阵（10 类，继承原型 `testdata/bad/` 并固化）
+## 3. 坏配置矩阵（14 类，继承原型 `testdata/bad/` 并固化）
 
 | # | 类别 | 期望 |
 | :-- | :--- | :--- |
@@ -42,12 +52,31 @@
 | 8 | 顶层是数组而非对象 | exit `2` |
 | 9 | 配置文件不存在 | exit `2`（IO 归类为配置错误） |
 | 10 | 路径是目录 | exit `2` |
+| 11 | `database` 存在但缺字段（如缺 `database.host`） | exit `2`，定位到字段 |
+| 12 | `database.port` 为 0 或 65536 | exit `2` |
+| 13 | `database.sslmode` 非法枚举 | exit `2` |
+| 14 | `database` 内未知键（如 `database.timeout_seconds`） | exit `2`，报未知键路径 |
 
 ## 4. `health` 报告语义
 
 - 三类分区输出：`process_ready`、`config_valid`、各外部依赖（`postgres`、`okx` 等）。
 - 每个外部依赖状态字面量固定为 `ok` | `unconfigured` | `not_connected` | `unreachable`：`ok`=已配置且探测可达；`unconfigured`=配置无该分节；`not_connected`=已配置但按设计不连接；`unreachable`=已配置且探测失败（非零退出）。**任何情况下不得对依赖输出 `healthy`**。
+- K1 配置了 `database` 时 `postgres` 必须报 `not_connected`：K1 的 `run`/`health` 不建立 PostgreSQL 连接，只有 `migrate` 会连接。不得因配置存在就报 `ok`，也不得尝试连接后报 `unreachable`。
 - 仅当存在 `unreachable`（已配置依赖探测失败）时进程非零退出；`unconfigured` / `not_connected` 不导致非零退出。
+
+## 4.1 迁移与 schema
+
+- schema v1 的表、唯一键、状态与 Up/Down 数据影响见 `docs/architecture/k1-postgres-schema.md`。
+- `migrate` 的每个版本含可评审的 Up/Down，内嵌于二进制；单事务 + advisory lock；`schema_migration` 记录版本、`name`、`checksum_up`、`checksum_down` 与应用时间。
+- `up` 已在 head、`down` 已在 base 均退出 `0` 并打印 `already up to date` / `already at base`；`down --to` 目标非法为 `2`；有数据未带 `--force` 为 `1`；`status` 检测到 checksum 漂移为 `1`，`up`/`down` 遇漂移同为 `1`；并发 `up` 由 advisory lock 串行化，后到者等待后按已最新返回 `0`（锁超时 `1`）。
+- 整库 `down` 到 base 保留 `schema_migration` 表，空库/基线时 `status` 报版本 `0`。
+- Down 只响应显式命令，有数据时必须 `--force`，执行前打印对象与行数。
+- 实测只承诺 PostgreSQL 18/19（PGDG 容器）；其它主版本不承诺。
+
+## 4.2 测试库约束
+
+- 测试库必须唯一命名并带测试前缀（如 `tk_test_<run-id>`），避免碰到共享或生产库；这是测试环境要求，不是生产库名规则。
+- 连接密码只从 `TRADE_KEEL_DB_PASSWORD` 读取；证据脱敏。
 
 ## 5. 干净目标机验收口径
 

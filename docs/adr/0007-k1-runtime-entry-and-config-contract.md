@@ -24,3 +24,26 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
 
 - `services/kline/` 为产品代码目录（BackendBot 维护），原型目录保持冻结只读。
 - 后续票新增配置分节时，必须更新 `docs/architecture/k1-cli-and-config.md` 的 schema 与坏配置样本，不得推翻本 ADR 的校验纪律。
+
+## 增量（2026-12-07，#15）：`database` 分节、`migrate` 子命令、`health` 的 postgres 状态
+
+本增量只扩展既有契约，不推翻第 1–8 条决策。
+
+1. **`database` 分节**：`database` 从「保留但 K1 不解析」转为已冻结分节，字段为 `host`、`port`、`dbname`、`user`、`sslmode`。出现该分节时五个字段全部必填，仍按未知键一律拒绝。连接密码**只从环境变量 `TRADE_KEEL_DB_PASSWORD` 读取**，不得写入 JSON、日志、错误信息、仓库或验收包；配置里不设密码字段。
+2. **`migrate` 子命令**：新增 `migrate up|down|status --config <path>`。`up` 应用所有未应用的版本；`down` 只响应显式命令，可用 `--to <version>` 指定回退目标；`status` 只读报告当前版本与待应用版本。退出码沿用既有约定：`0` 成功、`2` 配置/用法错误、`1` 执行或连接错误。边界情形冻结为：
+
+| 情形 | 退出码 | 输出/行为 |
+| :--- | ---: | :--- |
+| `up` 时已在 head（无待应用版本） | `0` | 打印 `already up to date`，不改任何行 |
+| `down` 时已在 base（无可回退版本） | `0` | 打印 `already at base`，不改任何行 |
+| `down --to <version>` 目标不存在或越界 | `2` | 用法错误，不连接或立即回滚 |
+| `down` 遇到有数据且未带 `--force` | `1` | 打印对象与行数后拒绝，不做变更 |
+| checksum 漂移 | `1` | 硬失败，不自动修复 |
+| 两个 `up` 并发 | 后到者等待 advisory lock，获得锁后若已最新则 `0` 并打印 `already up to date`；锁等待超时 `1` | 不并行执行迁移 |
+| `status` | `0`（无漂移）/ `1`（checksum 漂移） | 始终只读；配置错误 `2`、连接错误 `1`；检测到校验和漂移时 `1` 并明确报告 |
+
+3. **迁移纪律**：每个版本含一对可评审的 Up/Down，内嵌在二进制；单事务执行并持 advisory lock；`schema_migration` 记录版本、`name`、`checksum_up`、`checksum_down` 与应用时间；重复执行按上表语义反馈；任一校验和漂移都是硬失败，不得自动修复。整库 `down` 到 base 时保留 `schema_migration` 表本身，使 `status` 在空库/基线时报告版本 `0`。
+4. **Down 的数据保护**：Down 执行前打印将删除的对象与行数；目标表有数据时必须带 `--force` 才继续；任一失败整体回滚，不留半完成状态。
+5. **`health` 的 postgres**：配置了 `database` 但 K1 按设计不建立连接时，`postgres` 报 `not_connected`（不是 `ok`、不是 `healthy`，也不导致非零退出）；未配置时报 `unconfigured`。
+6. **实测版本**：PostgreSQL 只承诺 18 与 19（PGDG 官方容器）实测；其它主版本不承诺，SQL 不使用超出该范围必需的专有特性。
+7. **数据库列名映射**：配置、JSON、API 与契约继续使用 `instId`；数据库列统一 snake_case，`inst_id` ↔ `instId` 一一映射，`candle_key` 在库内写作 `(exchange, inst_id, bar, open_time)`。映射写入 GLOSSARY 与 schema 页，实现与测试断言都按库内列名。
