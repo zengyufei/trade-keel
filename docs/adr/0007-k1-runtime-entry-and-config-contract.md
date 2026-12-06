@@ -36,6 +36,7 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
 | :--- | ---: | :--- |
 | `up` 时已在 head（无待应用版本） | `0` | 打印 `already up to date`，不改任何行 |
 | `down` 时已在 base（无可回退版本） | `0` | 打印 `already at base`，不改任何行 |
+| `down --to <version>` 目标等于当前已应用版本 | `0` | 打印 `already at version <n>`，不改任何行 |
 | `down --to <version>` 目标不存在或越界 | `2` | 用法错误，不连接或立即回滚 |
 | `down` 遇到有数据且未带 `--force` | `1` | 打印对象与行数后拒绝，不做变更 |
 | checksum 漂移 | `1` | 硬失败，不自动修复 |
