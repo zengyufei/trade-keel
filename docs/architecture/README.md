@@ -9,12 +9,15 @@
 | `boundary-map.md` | 双产品（Kline 服务 / Trade 桌面端）边界图、数据责任、允许与禁止的调用边、平台范围 | 草案，REQ-M0-01 |
 | `market-data-contract-v0.1.md` | 行情数据契约 v0.1 草案：REST 查询、WebSocket 订阅、字段表、唯一键、周期与版本、消费方义务 | 草案，REQ-M0-01，供 REQ-M0-04 取样与校验 |
 | `k1-cli-and-config.md` | K1 运行入口与配置契约（冻结）：validate/run/health 三命令、JSON schema、坏配置 10 类、退出码、干净目标机口径 | 已确认，ADR-0007、REQ-K1-01/REQ-K1-10 |
+| `k1-postgres-schema.md` | K1 schema v1（candle / collect_task / backfill_cursor / schema_migration）、可回滚迁移与 migrate 退出码 | 已确认，#15 |
+| `production-postgres-compose.md` | Linux 生产 PostgreSQL 的 Docker Compose 部署要点、账号分离、TLS/sslmode、备份与恢复演练验收口径 | 已确认（owner 拍板 Compose，M0），#12，docs-only |
 
 ## 2. 建议阅读顺序
 
 1. `../adr/0001`–`0004`：先看已生效的架构决策与仍为 `Proposed` 的 Electron 路线。
 2. `boundary-map.md`：确认两个部署单元各管什么、谁不能调谁。
 3. `market-data-contract-v0.1.md`：确认字段、唯一键、收盘状态与版本协商。
+4. `k1-postgres-schema.md` 与 `production-postgres-compose.md`：确认 K1 库表契约与生产部署/备份边界。
 
 ## 3. 三分标注图例
 
