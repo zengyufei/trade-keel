@@ -54,7 +54,9 @@ Kline 0.1 需要一个可独立启动与诊断的运行入口。仓库此前只�
    - `rest_base_url`：HTTPS URL，非空、无末尾 `/`；
    - `request_timeout_seconds`：整数 `1`–`120`；
    - `requests_per_second`：整数 `1`–`10`，仅约束公开 REST 采集速率。
-   出现该分节时三个字段全部必填。
+   - `inst_ids`：字符串数组，非空、无重复；取值只允许 `BTC-USDT`、`ETH-USDT`（SPOT）与 `BTC-USDT-SWAP`、`ETH-USDT-SWAP`（SWAP），以 `-SWAP` 后缀区分 category；
+   - `bars`：字符串数组，非空、无重复；取值只允许 `5m`、`1h`、`4h`、`1d`。
+   出现该分节时以上五个字段全部必填。`inst_ids` × `bars` 即采集范围；初始窗口固定为每组合最近 200 根已收盘 K 线，不作为配置项。
 2. **`proxy` 分节**：可选的 `proxy.okx` 对象，字段：
    - `type`：`http` / `https` / `socks5`；
    - `host`：非空主机名或 IP；
