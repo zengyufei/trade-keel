@@ -18,6 +18,8 @@ export interface SingleInstanceOptions {
   readonly app: SingleInstanceAppLike;
   /** 已有实例收到第二个实例启动时调用：聚焦并显示主窗口。 */
   readonly focusExistingWindow: () => void;
+  /** 检测到已有实例时调用：在退出新实例之前给出可读说明。 */
+  readonly onSecondaryDetected?: () => void;
 }
 
 /**
@@ -27,6 +29,7 @@ export interface SingleInstanceOptions {
 export function installSingleInstance(options: SingleInstanceOptions): boolean {
   const acquired = options.app.requestSingleInstanceLock();
   if (!acquired) {
+    options.onSecondaryDetected?.();
     options.app.exit(0);
     return false;
   }

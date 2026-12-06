@@ -5,6 +5,7 @@
  * 单实例、launch_at_login、explicit_quit 与 IPC 白名单在 `src/main/**` 的可注入模块里。
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, Menu, ipcMain } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
@@ -15,6 +16,7 @@ import type { HostSnapshot } from '../host/types';
 import { createDefaultHostServices } from '../services';
 import type { LaunchMode } from '../services/static-context';
 import { createExplicitQuit, resolveWindowCloseAction } from './explicit-quit';
+import type { ExplicitQuitController } from './explicit-quit';
 import { HOST_IPC_CHANNELS, registerHostIpc } from './host-ipc';
 import {
   decideInitialWindowVisibility,
@@ -23,23 +25,13 @@ import {
   wasLaunchedAtLogin,
 } from './launch-at-login';
 import { installSingleInstance } from './single-instance';
+import { readVerificationOptions, scheduleVerificationActions } from './verification';
 
 const logger = createRedactingLogger({
   sink: line => {
     process.stdout.write(`${line}\n`);
   },
 });
-
-/** 验证用故障注入：TRADEKEEL_HOST_FAULT_INJECT="state_store,fixture_registry"。 */
-function parseFaultInject(raw: string | undefined): string[] {
-  if (!raw) {
-    return [];
-  }
-  return raw
-    .split(',')
-    .map(value => value.trim())
-    .filter(value => value.length > 0);
-}
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -115,6 +107,7 @@ function main(): void {
   app.setName('TradeKeel');
 
   let mainWindow: BrowserWindow | null = null;
+  let quit: ExplicitQuitController | null = null;
 
   const showWindow = (): void => {
     if (!mainWindow) {
@@ -143,6 +136,19 @@ function main(): void {
       exit: code => app.exit(code),
     },
     focusExistingWindow: showWindow,
+    onSecondaryDetected: () => {
+      // 用同步写：app.exit(0) 会立刻结束进程，异步写会丢日志。
+      const line = JSON.stringify({
+        scope: 'desktop_host',
+        level: 'info',
+        message: '已有 desktop_host 实例，聚焦现有窗口后退出新实例',
+      });
+      try {
+        fs.writeSync(1, `${line}\n`);
+      } catch {
+        logger.log('info', '已有 desktop_host 实例，聚焦现有窗口后退出新实例');
+      }
+    },
   });
   if (!isPrimary) {
     logger.log('info', '已有 desktop_host 实例，聚焦现有窗口后退出新实例');
@@ -151,11 +157,14 @@ function main(): void {
 
   // 关闭窗口只隐藏，不退出（ADR-0008 §8）。
   app.on('window-all-closed', () => {
-    logger.log('info', '所有窗口已关闭，宿主继续运行');
+    if (!quit?.isQuitRequested()) {
+      logger.log('info', '所有窗口已关闭，宿主继续运行');
+    }
   });
 
   void app.whenReady().then(async () => {
-    const launchedAtLogin = wasLaunchedAtLogin(app) || process.env.TRADEKEEL_VERIFY_LOGIN_LAUNCH === '1';
+    const verification = readVerificationOptions(process.env);
+    const launchedAtLogin = wasLaunchedAtLogin(app) || verification.simulateLoginLaunch;
     const launchMode: LaunchMode = launchedAtLogin ? 'login' : 'normal';
 
     logger.log('info', '应用启动', {
@@ -165,6 +174,7 @@ function main(): void {
       arch: process.arch,
       electron: process.versions.electron,
       launch_mode: launchMode,
+      launch_at_login_enabled: isLaunchAtLoginEnabled(app),
     });
 
     const { services } = createDefaultHostServices({
@@ -175,7 +185,7 @@ function main(): void {
         arch: process.arch,
         launchMode,
       },
-      faultInject: parseFaultInject(process.env.TRADEKEEL_HOST_FAULT_INJECT),
+      faultInject: verification.faultInject,
     });
 
     const host = new DesktopHost({
@@ -187,7 +197,7 @@ function main(): void {
     mainWindow = createMainWindow();
     const window = mainWindow;
 
-    const quit = createExplicitQuit({
+    quit = createExplicitQuit({
       host,
       closeAllWindows: () => {
         mainWindow?.destroy();
@@ -196,9 +206,10 @@ function main(): void {
       quitApp: () => app.quit(),
       log: message => logger.log('info', message),
     });
+    const quitController = quit;
 
     window.on('close', event => {
-      if (resolveWindowCloseAction({ quitting: quit.isQuitRequested() }) === 'hide') {
+      if (resolveWindowCloseAction({ quitting: quitController.isQuitRequested() }) === 'hide') {
         event.preventDefault();
         window.hide();
       }
@@ -214,7 +225,7 @@ function main(): void {
       ipcMain,
       getSnapshot: () => host.snapshot(),
       requestExplicitQuit: () => {
-        void quit.requestExplicitQuit();
+        void quitController.requestExplicitQuit();
       },
       hideWindow,
       getLaunchAtLogin: () => isLaunchAtLoginEnabled(app),
@@ -228,7 +239,7 @@ function main(): void {
       showWindow,
       hideWindow,
       explicitQuit: () => {
-        void quit.requestExplicitQuit();
+        void quitController.requestExplicitQuit();
       },
     });
 
@@ -242,9 +253,9 @@ function main(): void {
     });
 
     app.on('before-quit', event => {
-      if (!quit.isQuitRequested()) {
+      if (!quitController.isQuitRequested()) {
         event.preventDefault();
-        void quit.requestExplicitQuit();
+        void quitController.requestExplicitQuit();
       }
     });
 
@@ -261,6 +272,7 @@ function main(): void {
     if (visibility === 'show') {
       showWindow();
     }
+    scheduleVerificationActions(verification, window, logger);
   });
 }
 

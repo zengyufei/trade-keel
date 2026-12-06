@@ -1,0 +1,26 @@
+# 产物：apps/desktop/dist-app/mac-arm64/TradeKeel.app（本地未签名 .app）
+# 主机：macOS 27.0.1 / arm64
+
+## Info.plist
+TradeKeel
+TradeKeel
+com.tradekeel.desktop
+0.1.0
+TradeKeel
+
+## 架构
+Non-fat file: apps/desktop/dist-app/mac-arm64/TradeKeel.app/Contents/MacOS/TradeKeel is architecture: arm64
+
+## 签名状态（未签名 / adhoc）
+Executable=/Users/Zhuanz1/orca/workspaces/trade-keel/tk14-desktop/apps/desktop/dist-app/mac-arm64/TradeKeel.app/Contents/MacOS/TradeKeel
+Identifier=Electron
+Format=app bundle with Mach-O thin (arm64)
+CodeDirectory v=20400 size=392 flags=0x20002(adhoc,linker-signed) hashes=9+0 location=embedded
+Signature=adhoc
+Info.plist=not bound
+
+## 体积
+258M	apps/desktop/dist-app/mac-arm64/TradeKeel.app
+
+## 产物形态（只有未签名 .app，无 dmg）
+  TradeKeel.app

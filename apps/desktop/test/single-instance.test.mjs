@@ -22,18 +22,21 @@ function createFakeApp(lockAcquired) {
 test('已有实例：新实例立刻退出，不注册 second-instance，不创建第二个 desktop_host', () => {
   const app = createFakeApp(false);
   let focused = 0;
+  const events = [];
 
   const isPrimary = installSingleInstance({
     app,
     focusExistingWindow: () => {
       focused += 1;
     },
+    onSecondaryDetected: () => events.push('secondary-detected'),
   });
 
   assert.equal(isPrimary, false);
   assert.deepEqual(app.exits, [0]);
   assert.deepEqual(app.listeners, []);
   assert.equal(focused, 0);
+  assert.deepEqual(events, ['secondary-detected'], '退出前必须给出「已有实例」的说明');
 });
 
 test('首个实例：持有锁并注册 second-instance，收到重复启动时聚焦已有窗口', () => {
