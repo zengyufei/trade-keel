@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;"
+    />
+    <title>TradeKeel</title>
+    <link rel="stylesheet" href="./renderer.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="shell__header">
+        <h1>TradeKeel</h1>
+        <p class="shell__subtitle">Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008）</p>
+      </header>
+
+      <section class="panel" aria-labelledby="host-state-heading">
+        <div class="panel__head">
+          <h2 id="host-state-heading">宿主状态 host_state</h2>
+          <span id="snapshot-meta" class="meta"></span>
+        </div>
+        <p class="host-state">
+          <span id="host-state-badge" class="badge" data-state="stopped" role="status">stopped</span>
+          <span id="host-state-note" class="host-state__note"></span>
+        </p>
+        <p id="startup-error" class="startup-error" hidden></p>
+      </section>
+
+      <section class="panel" aria-labelledby="services-heading">
+        <div class="panel__head">
+          <h2 id="services-heading">宿主服务模块 service_state</h2>
+          <span class="meta">required / optional · 依赖 · 失败或跳过原因（已脱敏）</span>
+        </div>
+        <ul id="service-list" class="service-list" aria-live="polite"></ul>
+        <p id="service-empty" class="meta" hidden>尚未收到宿主快照。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="actions-heading">
+        <h2 id="actions-heading">窗口与登录启动</h2>
+        <label class="toggle">
+          <input type="checkbox" id="launch-at-login" />
+          <span>登录时启动（launch_at_login，默认关闭）</span>
+        </label>
+        <p class="hint">
+          开启后登录时静默启动到 Dock，不自动弹出主窗口；唯一例外是启动后
+          <code>host_state=not_ready</code>，此时显示窗口并标未就绪。
+        </p>
+        <div class="actions">
+          <button type="button" id="hide-window">隐藏窗口</button>
+          <button type="button" id="explicit-quit" class="danger">退出 TradeKeel（explicit_quit）</button>
+        </div>
+        <p class="hint">
+          关闭窗口只隐藏窗口，宿主继续工作；只有 explicit_quit 才按启动的严格反向顺序停止宿主并结束窗口。
+        </p>
+        <p id="action-message" class="action-message" role="status"></p>
+      </section>
+    </main>
+    <script src="./renderer.js"></script>
+  </body>
+</html>
