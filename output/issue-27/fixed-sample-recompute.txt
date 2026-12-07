@@ -1,0 +1,12 @@
+样本 A（限价买入 + 两片部分成交）
+  requested_quantity=1.00000000 limit_price=100.00000000 state=filled
+  filled=1.00000000 remaining=0.00000000 average=99.66000000 total_fee=0.04983000
+  ord-fixed-0001-f001 qty=0.40000000 px=99.60000000 notional=39.84000000 fee_rate=0.00050000 fee=0.01992000
+  ord-fixed-0001-f002 qty=0.60000000 px=99.70000000 notional=59.82000000 fee_rate=0.00050000 fee=0.02991000
+样本 B（市价卖出 + 滑点向下）
+  px=99.40000000 notional=49.70000000 fee=0.02485000 average=99.40000000 state=filled
+样本 C（成交计划只覆盖一部分）
+  state=partially_filled filled=0.25000000 remaining=0.75000000 px=99.60000000 fee=0.01245000
+样本 D（限价不足以覆盖含滑点市价）
+  state=open fills=0 remaining=1.00000000
+重复运行 50 次逐字节一致: true
