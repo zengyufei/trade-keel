@@ -16,6 +16,8 @@
 
 退出码约定之外不得引入；`health`（命令）≠ `data_health`（行情新鲜度四态），见 GLOSSARY。
 
+当 `okx.realtime.enabled=true` 时，`run` 改用 WebSocket 实时采集（重连时先 REST 补缺、确认无缺口后再订阅），`validate`/`health`/`migrate` 的语义与退出码不变；`health` 仍把 `okx` 聚合为 `not_connected`。
+
 ## 2. 配置 schema（K1 `version=1`，全部字段必填）
 
 | 字段 | 类型 | 约束 |
@@ -38,6 +40,13 @@
 | `okx.requests_per_second` | 整数 | `1`–`10` |
 | `okx.inst_ids` | 数组 | 非空、无重复；仅 `BTC-USDT` / `ETH-USDT`（SPOT）与 `BTC-USDT-SWAP` / `ETH-USDT-SWAP`（SWAP），`-SWAP` 后缀即 category |
 | `okx.bars` | 数组 | 非空、无重复；仅 `5m` / `1h` / `4h` / `1d` |
+| `okx.realtime` | 对象 | 可选分节（#26）；出现时下列字段均可选，缺省取默认值；`enabled` 缺省 `false` |
+| `okx.realtime.enabled` | 布尔 | 缺省 `false`；`true` 时 `ws_url` 必填，缺省时 `run` 维持 REST 轮询 |
+| `okx.realtime.ws_url` | 字符串 | `wss://` URL；仅本机回环测试端点允许 `ws://127.0.0.1` / `ws://[::1]` |
+| `okx.realtime.heartbeat_seconds` | 整数 | `1`–`30`（必须小于固定的 30s 故障窗口）；缺省 `5` |
+| `okx.realtime.reconnect_backoff_ms` | 整数 | `1`–`60000`；缺省 `1000` |
+| `okx.realtime.reconnect_max_backoff_ms` | 整数 | 不小于 `reconnect_backoff_ms` 且不超过 `600000`；缺省 `30000` |
+| `okx.realtime.frames_per_second` | 整数 | `1`–`10`；缺省 `5` |
 | `proxy` | 对象 | 可选；当前仅定义 `proxy.okx`（#17） |
 | `proxy.okx.type` | 字符串 | `http` / `https` / `socks5` |
 | `proxy.okx.host` | 字符串 | 非空主机名或 IP |
@@ -46,11 +55,12 @@
 
 - 配置为 JSON，标准库解析；**每一层未知键一律拒绝**。
 - `database` 由 #15、`okx`/`proxy` 由 #17 增量冻结（见上表）。仍由后续票增量加入的分节：其它代理链路（REQ-M0-05，不属 #88）。增量加入前出现这些键仍按未知键拒绝，避免静默吞键；加入时须更新本文件与坏配置样本。
+- `okx.realtime` 由 #26 增量冻结：`enabled=false` 时不校验 `ws_url`（保留未启用的草稿配置），`enabled=true` 时按上表严格校验。采集侧存活判据固定为「心跳窗口告警、30s 故障窗口判 failed」，因此 `heartbeat_seconds` 上限为 `30`，不允许出现「故障先于告警」的组合。
 - 数据库密码只从 `TRADE_KEEL_DB_PASSWORD` 读取；OKX 代理密码只从 `TRADE_KEEL_OKX_PROXY_PASSWORD` 读取。配置中无密码字段，任何日志、错误与证据不得包含其值。
 - 显式配置 `proxy.okx` 后，代理不可达/认证失败/中断即失败，禁止回退直连。
 - 错误只向 stderr 打印**单行**：`config error: <file>:<line>:<col>: <field path>: <reason>`，不打印任何配置值或环境变量（REQ-G-03 脱敏）。
 
-## 3. 坏配置矩阵（22 类，继承原型 `testdata/bad/` 并固化）
+## 3. 坏配置矩阵（27 类，继承原型 `testdata/bad/` 并固化）
 
 | # | 类别 | 期望 |
 | :-- | :--- | :--- |
@@ -76,6 +86,11 @@
 | 20 | `okx`/`proxy` 内未知键 | exit `2`，报未知键路径 |
 | 21 | `okx.inst_ids` 为空、含白名单外标的或重复项 | exit `2`，定位到字段 |
 | 22 | `okx.bars` 为空、含枚举外周期或重复项 | exit `2`，定位到字段 |
+| 23 | `okx.realtime` 存在但类型不是对象 | exit `2`，定位到字段 |
+| 24 | `okx.realtime` 启用时 `ws_url` 非 `wss://` 或非本机回环 `ws://` | exit `2`，定位到字段 |
+| 25 | `okx.realtime.heartbeat_seconds` 为 0 或 31 | exit `2`，定位到字段 |
+| 26 | `okx.realtime.reconnect_backoff_ms` 为 0/60001，或 `reconnect_max_backoff_ms` 小于 base 或超过 600000 | exit `2`，定位到字段 |
+| 27 | `okx.realtime.frames_per_second` 为 0 或 11 | exit `2`，定位到字段 |
 
 ## 4. `health` 报告语义
 
