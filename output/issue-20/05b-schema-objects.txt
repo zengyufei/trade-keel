@@ -1,0 +1,23 @@
+| version | name | checksum_up | checksum_down | applied_at |
+| --- | --- | --- | --- | --- |
+| 1 | 001_local_config_cache | 09ac09b6733f36de… | 6395093f4777deb8… | 2026-12-07T01:53:02.155Z |
+| 2 | 002_execution_intent_tables | e12481bb9ba5d9dc… | 5c2fd430c0862ce2… | 2026-12-07T01:53:02.337Z |
+
+## 库内对象（table / index / trigger）
+- index: idx_audit_events_entity
+- index: idx_audit_events_occurred_at
+- index: idx_audit_events_request_id
+- index: idx_order_intents_state
+- index: idx_order_intents_updated_at
+- index: idx_short_cache_expires_at
+- index: sqlite_autoindex_app_config_1
+- index: sqlite_autoindex_audit_events_1
+- index: sqlite_autoindex_order_intents_1
+- index: sqlite_autoindex_short_cache_1
+- table: app_config
+- table: audit_events
+- table: order_intents
+- table: schema_migrations
+- table: short_cache
+- trigger: trg_audit_events_no_delete
+- trigger: trg_audit_events_no_update

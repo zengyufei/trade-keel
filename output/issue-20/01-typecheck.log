@@ -1,0 +1,12 @@
+$ npm run typecheck
+cwd: /Users/Zhuanz1/orca/workspaces/trade-keel/tk20-sqlite/apps/desktop
+exit_code: 0
+duration_ms: 628
+
+--- stdout ---
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+--- stderr ---

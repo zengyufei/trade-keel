@@ -1,0 +1,14 @@
+### 场景 A：写入已提交 → SIGKILL → 重开库
+$ node test/fixtures/sqlite-crash-child.mjs <db> commit-then-kill committed-key
+child_exit_code: null
+child_signal: SIGKILL
+wal_sidecar_exists_after_kill: true
+committed_row_visible_after_reopen: true
+committed_row_value: committed-value
+
+### 场景 B：事务未提交 → SIGKILL → 重开库
+$ node test/fixtures/sqlite-crash-child.mjs <db> mid-transaction-kill uncommitted-key
+child_exit_code: null
+child_signal: SIGKILL
+uncommitted_row_visible_after_reopen: false
+uncommitted_row_value: (不可见 — 未提交事务已回滚)

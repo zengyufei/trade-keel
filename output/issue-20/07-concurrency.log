@@ -1,0 +1,7 @@
+### 场景 C：多进程并发写（BEGIN IMMEDIATE + busy_timeout）
+$ node test/fixtures/sqlite-crash-child.mjs <db> write-rows writer-<i> 8  （共 4 个进程并行）
+child_exit_codes: 0,0,0,0
+busy_or_lock_errors: 0
+expected_rows: 32
+actual_rows: 32
+lost_writes: 0

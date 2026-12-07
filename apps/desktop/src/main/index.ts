@@ -227,6 +227,8 @@ function main(): void {
         launchMode,
       },
       faultInject: verification.faultInject,
+      // 本机状态库的路径只在主进程解析；渲染进程拿不到它。
+      userDataDir: app.getPath('userData'),
     });
 
     const host = new DesktopHost({
