@@ -11,13 +11,18 @@ synthetic and contain no credentials, network data, or production paths.
 | v0.1 rule 2: swing confirmation on right-side bar 2 | no trigger from new swing | #42, §3.1.4 row 2 |
 | v0.1 rule 3: trend gate and pullback | signal only after all five gates persist | #42 |
 | v0.1 rule 4: initial stop | tick-adverse stop passed to `planEntry` | #42 |
-| v0.1 rule 5: automatic exits | +1R / +3R / 24h / trailing-stop ordering | #42 |
+| v0.1 rule 5: `+1R` partial exit, then stop tightening | `PASS` / `plus_1R`, stop only tightened to the breakeven/swing price, protection quantity equals the remaining position quantity | #42, §3.1.2 rule 5 |
+| v0.1 rule 5: `+3R` full close | `PASS` / `plus_3R`, full position closed | #42, §3.1.2 rule 5 |
+| v0.1 rule 5: 24h holding limit | `PASS` / `time_limit`, remaining position market-exited once the expiry 5m bar is closed | #42, §3.1.2 rule 5 |
 | `P_plan=100`, `S=98.99` | `PASS` / `risk_stop_too_wide`, no `quantity` | #42, §3.1.4 row 5a |
 | Trigger in injected block | `PASS` / `time_window_blocked`, no retry | #42, §3.1.4 row 5b compliance half |
 | Partial IOC, restart, uncovered protection | `PASS` / `protection_unconfirmed`, no new risk | #42, §3.1.4 row 6 |
 | First target below minimum, +3R quote | full remaining quantity only | #42, §3.1.4 row 8 |
 | Existing position in injected block | risk exit remains allowed | #42, §3.1.4 row 9 compliance half |
-| Limit outside band / quote age >2s | `PASS` / `exchange_rejected` or `stale_market_data` | derived §3.1.1 |
+| Pre-existing position risk exit in injected block (row 9b) | `PASS` / `stop_loss` executed, new entry stays blocked | #42, §3.1.4 row 9b |
+| Buy-side limit outside band | `PASS` / `exchange_rejected`, no IOC | derived §3.1.1 |
+| Sell-side limit outside band | `PASS` / `exchange_rejected`, no IOC | derived §3.1.1 |
+| Quote age >2s | `PASS` / `stale_market_data`, no IOC | derived §3.1.1 |
 | Same-time 1h/4h/5m close | high-period intake, invalidation, priority, trigger | derived §3.1.1 |
 
 Rows 3 and 4 in the source §3.1.4 table belong to #43. Row 7 belongs to
@@ -54,8 +59,11 @@ node scripts/generate-issue-42-evidence.mjs
 ```
 
 Generated against base commit `44faf2636833c003958eea59e22ca9529bf418aa`
-with Node `v24.11.1`. `replay-artifact-hashes.txt` records the SHA-256 of the
-manifest and summary themselves.
+with Node `v24.11.1`. `base_commit` is the **merge base with `origin/main`**,
+not the current `HEAD`: committing the generated artifacts therefore does not
+move the recorded base, and regenerating on the same base reproduces the
+committed bytes exactly. `replay-artifact-hashes.txt` records the SHA-256 of
+the manifest and summary themselves.
 
 | Scenario | Raw result |
 | --- | --- |
@@ -72,7 +80,11 @@ manifest and summary themselves.
 | `row-8-first-target-below-min` | `PASS` / completed; below-minimum first target closes the full remaining position |
 | `row-9-stop-exit-in-block` | `PASS` / stop exit executed during the injected block |
 | `row-9-plus-1r-maintenance-in-block` | `PASS` / +1R exit executed; protection quantity equals position quantity |
+| `row-9b-existing-position-in-block` | `PASS` / `time_window_blocked` for the new entry; pre-existing position risk exit executed during the injected block |
+| `rule-5-24h-time-limit-expiry` | `PASS` / completed; `time_limit` market exit of the remaining `0.149` after the 24h expiry bar closed |
+| `rule-5-plus-1r-breakeven-trailing-tighten` | `PASS` / `plus_1R` sells `0.074`; remaining `0.075`; stop tightened `99.73` → `100.15` (fee-adjusted breakeven) → `100.27` (swing-derived), never loosened; protection quantity `0.075` equals position quantity |
 | `derived-limit-outside-band` | `PASS` / `exchange_rejected`, no IOC |
+| `derived-sell-outside-limit-band` | `PASS` / `exchange_rejected`, no IOC (short side) |
 | `derived-zero-fill-no-retry` | `PASS` / zero fill, no retry |
 | `derived-stale-quote` | `PASS` / `stale_market_data`, no IOC |
 | `same-bar-stop-vs-3r` | `PASS` / `same_bar_stop_first`, stop wins |
@@ -80,9 +92,12 @@ manifest and summary themselves.
 | `same-time-close-invalidated` | `PASS` / simultaneous high-period invalidation, no trigger |
 | `missing-all-quotes` | `NOT RUN`, no close-price fallback |
 
-The complete unit suite additionally covers the matrix paths not duplicated as
-standalone raw artifacts, including the row 9b pre-existing-position exit,
-sell-side band rejection, and the row 3 trend/pullback gates.
+The row 9b pre-existing-position exit and the sell-side band rejection now
+have standalone raw artifacts under `output/issue-42/replay/`, alongside the
+rest of the matrix. The complete unit suite additionally covers the matrix
+paths that are not standalone raw artifacts: the row 3 trend/pullback gates
+(exercised by every scenario that produces a signal) and the rejected
+loosening stop candidate, which must never write the stop back down.
 
 `NOT RUN` is independent of `PASS` and `FAIL`; a missing quote is recorded as
 `NOT RUN` and cannot be used as a close-price substitute. Database dumps are
@@ -99,7 +114,7 @@ All gates were run from `apps/desktop/` with
 | --- | --- | --- | --- |
 | Typecheck | `npm run typecheck` | PASS | `typecheck.txt` |
 | Build | `npm run build` | PASS | `build.txt` |
-| Unit/integration tests | `npm test` | PASS, 265 tests, 0 failures | `npm-test.txt` |
+| Unit/integration tests | `npm test` | PASS, 269 tests, 0 failures | `npm-test.txt` |
 | IPC boundary scan | `npm run scan:ipc` | PASS, 0 violations | `scan-ipc.txt` |
 | Storage boundary scan | `npm run scan:storage` | PASS, 0 violations | `scan-storage.txt` |
 | Trade boundary scan | `npm run scan:trade` | PASS, 0 violations | `scan-trade.txt` |

@@ -5,10 +5,21 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { replayStrategyAV01 } from '../dist/trade/index.js';
+import {
+  Decimal,
+  ProtectionManager,
+  SandboxExecutor,
+  createSqlProtectionEvidence,
+  replayStrategyAV01,
+} from '../dist/trade/index.js';
 import {
   DEFAULT_REPLAY_INSTRUMENT,
   DEFAULT_REPLAY_SCOPE,
+  buildClosedCandle,
+  buildExpiryCandles,
+  buildFixedSmokeCandles,
+  buildPlus1RTightenCandles,
+  buildShortPullbackCandles,
   withReplayDatabase,
 } from '../test/replay-helpers.mjs';
 
@@ -32,92 +43,6 @@ const baseSizing = Object.freeze({
   available_balance: '1000',
   leverage: 1,
 });
-
-function isoUtc(epochMs) {
-  return new Date(epochMs).toISOString().replace('.000Z', 'Z');
-}
-
-function buildClosedCandle(openMs, stepMs, values) {
-  return {
-    open_time: isoUtc(openMs),
-    close_time: isoUtc(openMs + stepMs),
-    open: values.open,
-    high: values.high,
-    low: values.low,
-    close: values.close,
-    state: 'closed',
-  };
-}
-
-function buildFixedSmokeCandles() {
-  const fourHourCandles = [];
-  const fourHourStartMs = FIXED_T0_MS - 200 * FOUR_HOURS_MS;
-  for (let index = 0; index < 200; index += 1) {
-    const basePrice = 96 + index * 0.02;
-    fourHourCandles.push(
-      buildClosedCandle(fourHourStartMs + index * FOUR_HOURS_MS, FOUR_HOURS_MS, {
-        open: basePrice.toFixed(2),
-        high: (basePrice + 0.06).toFixed(2),
-        low: (basePrice - 0.04).toFixed(2),
-        close: (basePrice + 0.02).toFixed(2),
-      }),
-    );
-  }
-
-  const oneHourCandles = [];
-  const oneHourStartMs = FIXED_T0_MS - 200 * ONE_HOUR_MS;
-  for (let index = 0; index < 199; index += 1) {
-    const basePrice = 96.02 + index * 0.02;
-    oneHourCandles.push(
-      buildClosedCandle(oneHourStartMs + index * ONE_HOUR_MS, ONE_HOUR_MS, {
-        open: basePrice.toFixed(2),
-        high: (basePrice + 0.06).toFixed(2),
-        low: (basePrice - 0.04).toFixed(2),
-        close: (basePrice + 0.02).toFixed(2),
-      }),
-    );
-  }
-  oneHourCandles.push(
-    buildClosedCandle(FIXED_T0_MS - ONE_HOUR_MS, ONE_HOUR_MS, {
-      open: '100.00',
-      high: '100.04',
-      low: '99.75',
-      close: '99.95',
-    }),
-  );
-
-  const fiveMinuteCandles = [];
-  const fiveMinuteStartMs = FIXED_T0_MS - 200 * FIVE_MINUTES_MS;
-  for (let index = 0; index <= 200; index += 1) {
-    fiveMinuteCandles.push(
-      buildClosedCandle(fiveMinuteStartMs + index * FIVE_MINUTES_MS, FIVE_MINUTES_MS, {
-        open: '99.90',
-        high: '99.95',
-        low: '99.85',
-        close: '99.92',
-      }),
-    );
-  }
-
-  const postT0FiveMinuteBars = [
-    { open: '99.92', high: '99.95', low: '99.88', close: '99.93' },
-    { open: '99.93', high: '99.96', low: '99.89', close: '99.94' },
-    { open: '99.94', high: '100.00', low: '99.90', close: '99.96' },
-    { open: '99.94', high: '99.96', low: '99.88', close: '99.91' },
-    { open: '99.91', high: '99.97', low: '99.89', close: '99.95' },
-    { open: '99.95', high: '100.08', low: '99.92', close: '100.05' },
-  ];
-  postT0FiveMinuteBars.forEach((barValues, offset) => {
-    const openMs = FIXED_T0_MS + (offset + 1) * FIVE_MINUTES_MS;
-    fiveMinuteCandles.push(buildClosedCandle(openMs, FIVE_MINUTES_MS, barValues));
-  });
-
-  return {
-    '5m': fiveMinuteCandles,
-    '1h': oneHourCandles,
-    '4h': fourHourCandles,
-  };
-}
 
 function buildFixture(sqliteDriver, overrides = {}) {
   return {
@@ -872,6 +797,165 @@ const scenarios = [
     },
   },
   {
+    id: 'row-9b-existing-position-in-block',
+    options: {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const seededEntry = new SandboxExecutor(repository).execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_existingpos01',
+          client_order_id: 'seeded-existing-pos-entry',
+          instrument,
+          request: {
+            client_order_id: 'seeded-existing-pos-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.10000000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(seededEntry.position, null);
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: seededEntry.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:00:00Z',
+        });
+      },
+    },
+    run({ driver }) {
+      const output = replayStrategyAV01(
+        buildFixture(driver, {
+          sample_id: '42-row-9-existing-position-in-block',
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '99.70',
+              ask: '99.72',
+              reference_price: '99.70',
+              source: 'fixture',
+            },
+          ],
+          blocks: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              blocked: true,
+              reason: 'cme_maintenance',
+              expected_unlock: '2026-01-10T09:00:00Z',
+            },
+          ],
+        }),
+      );
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.entry.order, null);
+      assert.equal(output.exits.length, 1);
+      assert.equal(output.exits[0]?.kind, 'stop_loss');
+      assert.equal(output.exits[0]?.result, 'executed');
+      return [{ label: 'replay', output }];
+    },
+  },
+  {
+    id: 'rule-5-24h-time-limit-expiry',
+    run({ driver }) {
+      const output = replayStrategyAV01(
+        buildFixture(driver, {
+          sample_id: '42-rule-5-24h-time-limit-expiry',
+          candles: buildExpiryCandles(),
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '100.04',
+              ask: '100.05',
+              reference_price: '100.05',
+              source: '5m:2026-01-10T08:30:00Z:entry_quote',
+            },
+            {
+              event_time: '2026-01-11T08:40:00Z',
+              bid: '100.02',
+              ask: '100.04',
+              reference_price: '100.02',
+              source: '5m:2026-01-11T08:35:00Z:expiry_quote',
+            },
+          ],
+        }),
+      );
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'completed');
+      assert.equal(output.exits.length, 1);
+      assert.equal(output.exits[0]?.kind, 'time_limit');
+      assert.equal(output.exits[0]?.result, 'executed');
+      assert.equal(output.exits[0]?.event_time, '2026-01-11T08:40:00Z');
+      assert.equal(output.exits[0]?.order?.filled_quantity, output.entry.quantity);
+      const positions = dumpRowsForTable(output, 'positions');
+      assert.equal(positions.length, 1);
+      assert.equal(positions[0]?.state, 'closed');
+      assert.equal(positions[0]?.quantity, '0.00000000');
+      return [{ label: 'replay', output }];
+    },
+  },
+  {
+    id: 'rule-5-plus-1r-breakeven-trailing-tighten',
+    run({ driver }) {
+      const output = replayStrategyAV01(
+        buildFixture(driver, {
+          sample_id: '42-rule-5-plus-1r-breakeven-trailing-tighten',
+          candles: buildPlus1RTightenCandles(),
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '100.04',
+              ask: '100.05',
+              reference_price: '100.05',
+              source: '5m:2026-01-10T08:30:00Z:entry_quote',
+            },
+            {
+              event_time: '2026-01-10T08:40:00Z',
+              bid: '100.45',
+              ask: '100.47',
+              reference_price: '100.45',
+              source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+            },
+            {
+              event_time: '2026-01-10T09:05:00Z',
+              bid: '100.60',
+              ask: '100.62',
+              reference_price: '100.60',
+              source: '5m:2026-01-10T09:00:00Z:trailing_quote',
+            },
+          ],
+        }),
+      );
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'completed');
+      assert.equal(output.exits.length, 1);
+      assert.equal(output.exits[0]?.kind, 'plus_1R');
+      assert.equal(output.exits[0]?.result, 'executed');
+      assert.equal(output.exits[0]?.order?.filled_quantity, '0.07400000');
+      assert.equal(output.entry.quantity, '0.14900000');
+      const positions = dumpRowsForTable(output, 'positions');
+      const protections = dumpRowsForTable(output, 'protections');
+      assert.equal(positions.length, 1);
+      assert.equal(positions[0]?.quantity, '0.07500000');
+      assert.equal(protections.length, 1);
+      assert.equal(protections[0]?.quantity, positions[0]?.quantity);
+      // 止损只收紧：初始 99.73 → 扣费保本 100.15 → 摆动低点派生价，且不放宽。
+      const tightenedStop = Decimal.parse(protections[0]?.trigger_price ?? '0');
+      assert.ok(tightenedStop.compare(Decimal.parse('99.73000000')) > 0);
+      assert.ok(tightenedStop.compare(Decimal.parse('100.15000000')) >= 0);
+      // 收紧后的止损仍在市场正确一侧（低于最近一次成交价 100.45）。
+      assert.ok(tightenedStop.compare(Decimal.parse('100.45000000')) < 0);
+      // 最后一次写入来自摆动低点收紧（09:05），保本收紧发生在 +1R 减仓当刻（08:40）。
+      assert.equal(protections[0]?.updated_at, '2026-01-10T09:05:00Z');
+      return [{ label: 'replay', output }];
+    },
+  },
+  {
     id: 'derived-limit-outside-band',
     run({ driver }) {
       const output = replayStrategyAV01(
@@ -891,6 +975,50 @@ const scenarios = [
       assert.equal(output.conclusion, 'PASS');
       assert.equal(output.state, 'ended');
       assert.equal(output.rejection_reason, 'exchange_rejected');
+      assert.equal(output.entry.order, null);
+      assert.equal(output.entry.quantity, null);
+      assert.equal(dumpRowsForTable(output, 'orders').length, 0);
+      return [{ label: 'replay', output }];
+    },
+  },
+  {
+    id: 'derived-sell-outside-limit-band',
+    run({ driver }) {
+      const output = replayStrategyAV01(
+        buildFixture(driver, {
+          sample_id: '42-sell-outside-limit-band',
+          direction: 'short',
+          candles: buildShortPullbackCandles(),
+          sizing: {
+            product: 'swap',
+            contract_value: '0.01',
+            funding: {
+              interval_hours: 8,
+              last_settled_rate: '0.0001',
+              next_predicted_rate: '0.0001',
+            },
+            taker_fee_rate: '0.0005',
+            equity: '1000',
+            total_risk_remaining: '15',
+            sub_budget_remaining: '15',
+            available_balance: '1000',
+            leverage: 1,
+          },
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '99.85',
+              ask: '99.87',
+              reference_price: '99.85',
+              source: '5m:2026-01-10T08:30:00Z:bid_outside_band',
+            },
+          ],
+        }),
+      );
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'ended');
+      assert.equal(output.rejection_reason, 'exchange_rejected');
+      assert.ok(output.signal !== null);
       assert.equal(output.entry.order, null);
       assert.equal(output.entry.quantity, null);
       assert.equal(dumpRowsForTable(output, 'orders').length, 0);
@@ -1130,7 +1258,10 @@ function executeScenario(scenario) {
 function main() {
   fs.rmSync(replayRoot, { recursive: true, force: true });
 
-  const baseCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+  // `base_commit` 必须是**稳定的基线**而不是当前 HEAD：
+  // 用 HEAD 会让「提交生成物之后再重新生成」得到不同的 base_commit，
+  // 已提交的字节就无法复现。merge-base 才是真正的不变量。
+  const baseCommit = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
     cwd: repoRoot,
     encoding: 'utf8',
   }).trim();

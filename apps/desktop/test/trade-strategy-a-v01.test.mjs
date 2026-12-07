@@ -15,6 +15,9 @@ import {
 import {
   DEFAULT_REPLAY_INSTRUMENT,
   DEFAULT_REPLAY_SCOPE,
+  buildExpiryCandles,
+  buildLooseSwingCandles,
+  buildPlus1RTightenCandles,
   cleanupReplayDatabases,
   withReplayDatabase,
 } from './replay-helpers.mjs';
@@ -1528,5 +1531,158 @@ test('row 8: first-target quantity below minimum closes full remaining position;
     assert.equal(positions[0].state, 'closed');
     assert.equal(positions[0].quantity, '0.00000000');
     assert.equal(dumpRowsForTable(directPlusThreeR, 'orders').length, 2);
+  });
+});
+
+test('§3.1.2 rule 5: first fill reaching 24h market-exits the remaining position with kind time_limit', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const expiryOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-rule-5-24h-time-limit-expiry',
+      candles: buildExpiryCandles(),
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.04',
+          ask: '100.05',
+          reference_price: '100.05',
+          source: '5m:2026-01-10T08:30:00Z:entry_quote',
+        },
+        {
+          event_time: '2026-01-11T08:40:00Z',
+          bid: '100.02',
+          ask: '100.04',
+          reference_price: '100.02',
+          source: '5m:2026-01-11T08:35:00Z:expiry_quote',
+        },
+      ],
+    });
+
+    assert.equal(expiryOutput.conclusion, 'PASS');
+    assert.equal(expiryOutput.state, 'completed');
+    assert.equal(expiryOutput.rejection_reason, null);
+    assert.equal(expiryOutput.entry.quantity, '0.14900000');
+    assert.equal(expiryOutput.exits.length, 1);
+    assert.equal(expiryOutput.exits[0].kind, 'time_limit');
+    assert.equal(expiryOutput.exits[0].result, 'executed');
+    assert.equal(expiryOutput.exits[0].event_time, '2026-01-11T08:40:00Z');
+    // 到期退的是**剩余仓位**（全额市价退出）。
+    assert.equal(expiryOutput.exits[0].order.filled_quantity, expiryOutput.entry.quantity);
+    assert.equal(expiryOutput.exits[0].order.order_type, 'market');
+
+    const positions = dumpRowsForTable(expiryOutput, 'positions');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+  });
+});
+
+test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing price and covers the remaining quantity', async t => {
+  await t.test('swing-derived candidate tightens further and never loosens the stop', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+      const tightenedOutput = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-rule-5-plus-1r-breakeven-trailing-tighten',
+        candles: buildPlus1RTightenCandles(),
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: '5m:2026-01-10T08:30:00Z:entry_quote',
+          },
+          {
+            event_time: '2026-01-10T08:40:00Z',
+            bid: '100.45',
+            ask: '100.47',
+            reference_price: '100.45',
+            source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+          },
+          {
+            event_time: '2026-01-10T09:05:00Z',
+            bid: '100.60',
+            ask: '100.62',
+            reference_price: '100.60',
+            source: '5m:2026-01-10T09:00:00Z:trailing_quote',
+          },
+        ],
+      });
+
+      assert.equal(tightenedOutput.conclusion, 'PASS');
+      assert.equal(tightenedOutput.state, 'completed');
+      assert.equal(tightenedOutput.exits.length, 1);
+      assert.equal(tightenedOutput.exits[0].kind, 'plus_1R');
+      assert.equal(tightenedOutput.exits[0].result, 'executed');
+      // +1R 只减原仓 50%（向下取交易单位）。
+      assert.equal(tightenedOutput.entry.quantity, '0.14900000');
+      assert.equal(tightenedOutput.exits[0].order.filled_quantity, '0.07400000');
+
+      const positions = dumpRowsForTable(tightenedOutput, 'positions');
+      const protections = dumpRowsForTable(tightenedOutput, 'protections');
+      assert.equal(positions.length, 1);
+      assert.equal(positions[0].quantity, '0.07500000');
+      assert.equal(protections.length, 1);
+      // 保护数量等于剩余持仓数量。
+      assert.equal(protections[0].quantity, positions[0].quantity);
+
+      const initialStop = '99.73000000';
+      const breakevenStop = '100.15000000';
+      const tightenedStop = protections[0].trigger_price;
+      // 只收紧不放宽：止损价高于初始止损，且不低于扣费保本价。
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(initialStop)) > 0);
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(breakevenStop)) >= 0);
+      // 收紧后的止损仍在市场正确一侧（低于最近一次成交价 100.45）。
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse('100.45000000')) < 0);
+      // 最后一次写入来自摆动低点收紧（09:05），保本收紧发生在 +1R 减仓当刻（08:40）。
+      assert.equal(protections[0].updated_at, '2026-01-10T09:05:00Z');
+    });
+  });
+
+  await t.test('a looser swing candidate is rejected and never writes the stop back down', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+      const rejectedOutput = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-rule-5-plus-1r-breakeven-only',
+        candles: buildLooseSwingCandles(),
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: '5m:2026-01-10T08:30:00Z:entry_quote',
+          },
+          {
+            event_time: '2026-01-10T08:40:00Z',
+            bid: '100.45',
+            ask: '100.47',
+            reference_price: '100.45',
+            source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+          },
+          {
+            event_time: '2026-01-10T09:05:00Z',
+            bid: '100.60',
+            ask: '100.62',
+            reference_price: '100.60',
+            source: '5m:2026-01-10T09:00:00Z:loose_swing_quote',
+          },
+        ],
+      });
+
+      assert.equal(rejectedOutput.conclusion, 'PASS');
+      assert.equal(rejectedOutput.exits.length, 1);
+      assert.equal(rejectedOutput.exits[0].kind, 'plus_1R');
+      assert.equal(rejectedOutput.exits[0].result, 'executed');
+
+      const positions = dumpRowsForTable(rejectedOutput, 'positions');
+      const protections = dumpRowsForTable(rejectedOutput, 'protections');
+      assert.equal(protections.length, 1);
+      assert.equal(protections[0].quantity, positions[0].quantity);
+      // 保本价 = 入场均价 100.05 × (1 + 2×0.0005) 向下取 tick = 100.15。
+      assert.equal(protections[0].trigger_price, '100.15000000');
+      // 摆动候选更松，只收紧不放宽，因此没有再写库（最后写入仍是 +1R 当刻）。
+      assert.equal(protections[0].updated_at, '2026-01-10T08:40:00Z');
+    });
   });
 });

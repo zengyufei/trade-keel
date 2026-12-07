@@ -3,7 +3,7 @@
   "base_commit": "44faf2636833c003958eea59e22ca9529bf418aa",
   "origin_main": "44faf2636833c003958eea59e22ca9529bf418aa",
   "node": "v24.11.1",
-  "scenario_count": 20,
+  "scenario_count": 24,
   "all_byte_identical": true,
   "scenarios": [
     {
@@ -436,6 +436,105 @@
       ]
     },
     {
+      "id": "row-9b-existing-position-in-block",
+      "sample_ids": [
+        "42-row-9-existing-position-in-block"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": "time_window_blocked",
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-9b-existing-position-in-block/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-9b-existing-position-in-block/run-2/replay.json",
+            "sha256": "e1d376bb5f9090b6786377ba6f4acc63cfad35fad91a51dbb69b7f1de3fd817b"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-9b-existing-position-in-block/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-9b-existing-position-in-block/run-2/database_dump.json",
+            "sha256": "60999d33e93f272e6de1d7293dcc2d5acbf9b9fa568ee13c0d14944030de60dc"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-5-24h-time-limit-expiry",
+      "sample_ids": [
+        "42-rule-5-24h-time-limit-expiry"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/rule-5-24h-time-limit-expiry/run-1/replay.json",
+            "run_2": "output/issue-42/replay/rule-5-24h-time-limit-expiry/run-2/replay.json",
+            "sha256": "a2bedbdfd76c9bf7a5a7806ccc5e8afd339b1fdfbcb965bca67551c98c0cbd34"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/rule-5-24h-time-limit-expiry/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/rule-5-24h-time-limit-expiry/run-2/database_dump.json",
+            "sha256": "8b2b78cec9aa8f5e0a0e699f45fc667b5d07fcdc545e246a87c6e999c52b12ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-5-plus-1r-breakeven-trailing-tighten",
+      "sample_ids": [
+        "42-rule-5-plus-1r-breakeven-trailing-tighten"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/rule-5-plus-1r-breakeven-trailing-tighten/run-1/replay.json",
+            "run_2": "output/issue-42/replay/rule-5-plus-1r-breakeven-trailing-tighten/run-2/replay.json",
+            "sha256": "ebcc987c1c3c5dba8cf3899848fc555d943b795bc39f027b7c074219fe450425"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/rule-5-plus-1r-breakeven-trailing-tighten/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/rule-5-plus-1r-breakeven-trailing-tighten/run-2/database_dump.json",
+            "sha256": "8d2931d1b606cf01e52d71ba905d4eb24eb754d5b2e7bfa185fc27b0a8a3478d"
+          }
+        }
+      ]
+    },
+    {
       "id": "derived-limit-outside-band",
       "sample_ids": [
         "42-buy-outside-limit-band"
@@ -458,6 +557,34 @@
           "database_dump": {
             "run_1": "output/issue-42/replay/derived-limit-outside-band/run-1/database_dump.json",
             "run_2": "output/issue-42/replay/derived-limit-outside-band/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "derived-sell-outside-limit-band",
+      "sample_ids": [
+        "42-sell-outside-limit-band"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "exchange_rejected",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/derived-sell-outside-limit-band/run-1/replay.json",
+            "run_2": "output/issue-42/replay/derived-sell-outside-limit-band/run-2/replay.json",
+            "sha256": "b732d4af8e5190cf67e18de533bc3cb48b419af59d3e7a4a59b3846fe53457c9"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/derived-sell-outside-limit-band/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/derived-sell-outside-limit-band/run-2/database_dump.json",
             "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
           }
         }
