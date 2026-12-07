@@ -73,15 +73,16 @@ export interface SandboxMatchRequest {
   readonly reference_price: string;
   /** 滑点率（缺省 0）。 */
   readonly slippage_rate?: string;
-  /** 成交时间（RFC3339 UTC，显式传入以保证可重复）。 */
+  /** 成交时间（RFC3339 UTC 的 `Z` 形式，不接受闰秒；显式传入以保证可重复）。 */
   readonly matched_at: string;
-  /** 部分成交计划；缺省表示一次性全额成交。 */
+  /** 非空的部分成交计划；仅缺省时按单片尝试全额撮合。 */
   readonly fill_plan?: readonly SandboxFillSlice[];
   /** 缺省流动性。 */
   readonly liquidity?: SandboxLiquidity;
 }
 
 export interface SandboxFill {
+  /** 后缀为原计划片的一基序号；跳过不可成交片时允许断号。 */
   readonly fill_id: string;
   readonly client_order_id: string;
   readonly instId: string;
@@ -94,7 +95,7 @@ export interface SandboxFill {
   readonly fee_currency: string;
   readonly liquidity: SandboxLiquidity;
   readonly filled_at: string;
-  /** 切片序号（计数，不是金额；契约 §2 允许 number 只用于序号 / 计数 / 时间）。 */
+  /** 原计划片的零基下标；缺省计划的单片下标为 0。 */
   readonly slice_index: number;
 }
 
@@ -110,6 +111,7 @@ export interface SandboxMatchResult {
   readonly remaining_quantity: string;
   /** 生效限价（限价单才有）。 */
   readonly limit_price: string | null;
+  /** 各片舍入至 8 位的名义额之和 ÷ 实际成交量，再舍入至 8 位；无成交时为 null。 */
   readonly average_price: string | null;
   readonly total_fee: string;
   readonly fee_currency: string;
@@ -158,6 +160,22 @@ function assertNonEmpty(field: string, value: string): void {
   }
 }
 
+function assertMatchedAt(value: string): void {
+  const wholeSecond = typeof value === 'string'
+    ? /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?Z$/.exec(value)?.[1]
+    : undefined;
+  if (wholeSecond !== undefined) {
+    const iso = `${wholeSecond}.000Z`;
+    const date = new Date(iso);
+    if (Number.isFinite(date.getTime()) && date.toISOString() === iso) {
+      return;
+    }
+  }
+  throw new TradeError('trade_invalid_argument', 'matched_at 必须是有效的 RFC3339 UTC 时间（以 Z 结尾）', {
+    field: 'matched_at',
+  });
+}
+
 function effectiveLimitPrice(
   limitPrice: string,
   side: SandboxSide,
@@ -180,7 +198,7 @@ export function matchSandboxOrder(
 ): SandboxMatchResult {
   assertNonEmpty('client_order_id', request.client_order_id);
   assertNonEmpty('instId', request.instId);
-  assertNonEmpty('matched_at', request.matched_at);
+  assertMatchedAt(request.matched_at);
   if (request.side !== 'buy' && request.side !== 'sell') {
     throw new TradeError('trade_invalid_argument', 'side 必须是 buy 或 sell', { field: 'side' });
   }
@@ -229,8 +247,11 @@ export function matchSandboxOrder(
     });
   }
 
-  const slices = request.fill_plan && request.fill_plan.length > 0 ? request.fill_plan : undefined;
-  const plannedSlices = slices
+  const slices = request.fill_plan;
+  if (slices !== undefined && (!Array.isArray(slices) || slices.length === 0)) {
+    throw new TradeError('trade_invalid_argument', 'fill_plan 必须是非空数组', { field: 'fill_plan' });
+  }
+  const plannedSlices = slices !== undefined
     ? slices.map((slice) => {
         const sliceQuantity = floorToLot(Decimal.parse(slice.quantity), resolved.lot);
         if (sliceQuantity.compare(resolved.minQty) < 0) {

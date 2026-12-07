@@ -59,6 +59,16 @@
 重复运行一致性：同一输入连续跑 50 次，`JSON.stringify(matchSandboxOrder(...))` 必须逐字节相同
 （撮合是纯函数，不读时钟、不用随机数、不访问网络）。
 
+成交片的 `fill_id` 后缀对应**原成交计划片的一基序号**，不是「实际成交结果的连续序号」；
+因此跳过不可成交片时允许出现 `f001 → f003` 的断号，`slice_index` 同时保留原计划片的零基下标，
+避免对账方把被跳过的计划片误判为成交丢失。`average_price` 明确按各片已舍入至 8 位的名义额之和
+除以实际成交量，再舍入至 8 位；固定样本和测试均按此口径复算。
+
+`matched_at` 在撮合入口校验为有效 RFC3339 UTC `Z` 形式，接受可选小数秒但不接受闰秒。
+无时区、带偏移、无效日历日期、非法小时或换行等输入均以 `trade_invalid_argument` 拒绝。
+省略 `fill_plan` 时以单片尝试全额撮合，仍受限价约束；显式传入空数组则以
+`trade_invalid_argument` 拒绝，避免调用方误把空计划当成全额撮合。
+
 ## 4. 迁移 Up/Down 验证
 
 - 版本序列：`1 → 2 → 3`（单调递增，版本 3 从 #20 head 继续）；`LATEST_SCHEMA_VERSION = 3`。
@@ -97,14 +107,16 @@ npm run scan:trade  # 单独跑交易边界扫描
 | :-- | :-- | :-- |
 | `npm run typecheck` | exit 0 | `output/issue-27/typecheck.txt` |
 | `npm run build` | exit 0（tsc + esbuild） | `output/issue-27/build.txt` |
-| `npm test` | exit 0；156 tests / 156 pass / 0 fail；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `output/issue-27/npm-test.txt` |
+| `npm test` | exit 0；161 tests / 161 pass / 0 fail / 0 skipped；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `output/issue-27/npm-test.txt` |
 | `npm run scan:trade` | 22 个目标（11 源 + 11 产物），0 违规 | `output/issue-27/scan-trade.txt` |
 | 固定样本复算 | 全部命中期望值，重复 50 次逐字节一致 | `output/issue-27/fixed-sample-recompute.txt` |
 | 迁移 Up/Down（CLI） | up→3；有数据 down 退出码 1（`--force` 同样拒绝） | `output/issue-27/migration-evidence.txt` |
 | 三模式 / 账户隔离 | 同名订单三作用域互不可见；跨作用域读写 `trade_scope_violation`；交易所写请求 0；重启后仍隔离 | `output/issue-27/isolation-evidence.txt` |
 
-> `npm test` 使用 `node --test test/*.test.mjs` 收集，新增 6 个 `trade-*.test.mjs` 共 43 条用例
-> 全部通过，既有 113 条用例不受影响（除第 8 节说明的两条版本断言）。
+> `npm test` 使用 `node --test test/*.test.mjs` 收集，新增 6 个 `trade-*.test.mjs` 共 48 条用例
+> 全部通过，既有 113 条用例不受影响（除第 8 节说明的两条版本断言）。本轮复核新增覆盖：
+> 成交计划跳片编号、各片名义额均价复算、RFC3339 UTC 时间边界、显式空成交计划拒绝。
+> `npm-test.txt` 保留初版 156 条的日志，末尾附本轮 161 条的复验摘录。
 
 ## 8. 关于改动两个非 `trade-*` 测试文件
 

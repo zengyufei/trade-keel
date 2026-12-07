@@ -1,3 +1,4 @@
+# 初版基线（8606e92）
 $ npm test   # in apps/desktop (build + node --test + scan:ipc + scan:storage + scan:trade)
 npm test exit=0
 
@@ -243,4 +244,32 @@ bundled: dist/preload/preload.js, dist/renderer/renderer.js
   - dist/trade/sandbox-executor.js
   - dist/trade/sandbox-match.js
   - dist/trade/transport.js
+交易边界扫描结果：0 违规
+
+# 复核修订后复验（Node.js v24.11.1，apps/desktop）
+$ node --test test/trade-sandbox-match.test.mjs
+# 新增回归用例及定向测试统计摘录
+✔ 跳过不可成交片后，成交 ID 仍对应原计划片 (0.375458ms)
+✔ 均价可从各片舍入后的名义额复算 (0.11575ms)
+✔ 拒绝非 UTC 或日历时间无效的 matched_at (0.203458ms)
+✔ 有效的 UTC 小数秒时间原样进入撮合结果和成交 (0.078375ms)
+✔ 缺省成交计划允许全额撮合，显式空计划拒绝撮合 (0.145084ms)
+ℹ tests 12
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+
+$ npm test
+# 全量测试与静态扫描统计摘录
+--- npm test: exit 0 ---
+ℹ tests 161
+ℹ pass 161
+ℹ fail 0
+ℹ skipped 0
+静态扫描目标（7）：
+静态扫描结果：0 违规
+存储边界扫描目标（14）：
+存储边界扫描结果：0 违规
+交易边界扫描目标（22）：
 交易边界扫描结果：0 违规

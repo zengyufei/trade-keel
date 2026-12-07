@@ -155,6 +155,82 @@ test('固定样本 E：卖单限价优于市价 → 按市价成交（价格改�
   assert.equal(result.limit_price, '99.00000000');
 });
 
+test('跳过不可成交片后，成交 ID 仍对应原计划片', () => {
+  const result = matchSandboxOrder(
+    {
+      ...BASE_REQUEST,
+      client_order_id: 'ord-fixed-0006',
+      limit_price: '100.15',
+      quantity: '0.012',
+      reference_price: '100',
+      fill_plan: [
+        { quantity: '0.004' },
+        { quantity: '0.004', price_offset_rate: '0.002' },
+        { quantity: '0.004' },
+      ],
+    },
+    INSTRUMENT,
+  );
+  assert.equal(result.order_state, 'partially_filled');
+  assert.equal(result.remaining_quantity, '0.00400000');
+  assert.deepEqual(
+    result.fills.map(({ fill_id, slice_index, price }) => ({ fill_id, slice_index, price })),
+    [
+      { fill_id: 'ord-fixed-0006-f001', slice_index: 0, price: '100.10000000' },
+      { fill_id: 'ord-fixed-0006-f003', slice_index: 2, price: '100.10000000' },
+    ],
+  );
+});
+
+test('均价可从各片舍入后的名义额复算', () => {
+  const result = matchSandboxOrder(
+    {
+      ...BASE_REQUEST,
+      quantity: '1',
+      reference_price: '1.00000001',
+      slippage_rate: '0',
+      fill_plan: [{ quantity: '0.5' }, { quantity: '0.5' }],
+    },
+    { ...INSTRUMENT, tick_size: '0.00000001' },
+  );
+  assert.deepEqual(result.fills.map((fill) => fill.notional), ['0.50000001', '0.50000001']);
+  assert.equal(result.average_price, '1.00000002');
+});
+
+test('拒绝非 UTC 或日历时间无效的 matched_at', () => {
+  for (const matched_at of [
+    '2026-12-07',
+    '2026-12-07T00:00:00',
+    '2026-12-07T08:00:00+08:00',
+    '2026-02-29T00:00:00Z',
+    '2026-12-07T24:00:00Z',
+    '2026-12-07T00:00:00Z\n',
+  ]) {
+    assert.throws(
+      () => matchSandboxOrder({ ...BASE_REQUEST, matched_at }, INSTRUMENT),
+      (error) => error.code === 'trade_invalid_argument' && error.detail.field === 'matched_at',
+      JSON.stringify(matched_at),
+    );
+  }
+});
+
+test('有效的 UTC 小数秒时间原样进入撮合结果和成交', () => {
+  const matched_at = '2028-02-29T23:59:59.123456Z';
+  const result = matchSandboxOrder({ ...BASE_REQUEST, matched_at }, INSTRUMENT);
+  assert.equal(result.matched_at, matched_at);
+  assert.equal(result.fills[0].filled_at, matched_at);
+});
+
+test('缺省成交计划允许全额撮合，显式空计划拒绝撮合', () => {
+  const defaultResult = matchSandboxOrder(BASE_REQUEST, INSTRUMENT);
+  assert.equal(defaultResult.order_state, 'filled');
+  assert.equal(defaultResult.fills.length, 1);
+  assert.throws(
+    () => matchSandboxOrder({ ...BASE_REQUEST, fill_plan: [] }, INSTRUMENT),
+    (error) => error.code === 'trade_invalid_argument' && error.detail.field === 'fill_plan',
+  );
+});
+
 test('撮合是纯函数：同一输入重复运行逐字节一致', () => {
   const request = {
     ...BASE_REQUEST,
