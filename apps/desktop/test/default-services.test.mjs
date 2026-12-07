@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { DesktopHost } from '../dist/host/desktop-host.js';
+import { LATEST_SCHEMA_VERSION } from '../dist/storage/index.js';
 import { SYNTHETIC_SECRET_CANARY } from '../dist/host/redact.js';
 import { HOST_SERVICE_IDS, createDefaultHostServices } from '../dist/services/index.js';
 import { serviceById } from './helpers.mjs';
@@ -83,7 +84,7 @@ test('全部就绪：静态上下文与注入对象可用，能力位全为 fals
   // 本机状态库在主进程里真的打开了。
   const database = defaults.localDatabase();
   assert.ok(database, 'local_database 就绪后应能取到数据库句柄');
-  assert.equal(database.status().currentVersion, 2);
+  assert.equal(database.status().currentVersion, LATEST_SCHEMA_VERSION);
 
   await host.stop('explicit_quit');
   assert.equal(defaults.contextHolder.get(), null);

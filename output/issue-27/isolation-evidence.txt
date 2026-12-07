@@ -1,0 +1,10 @@
+scope A=sandbox/acct_alpha orders=1 own_mode=sandbox
+scope B=sandbox/acct_beta orders=1 own_account=acct_beta
+scope C=live/acct_alpha orders=1 own_mode=live
+A 读 B 的作用域: trade_scope_violation
+A 读 C 的作用域: trade_scope_violation
+A 写 live 行: trade_scope_violation
+sandbox 执行后交易所写请求次数=0
+执行后 A 的成交数=1 B 的成交数=0
+重启后 A orders=2 B orders=1
+重启后 A 读 B: trade_scope_violation

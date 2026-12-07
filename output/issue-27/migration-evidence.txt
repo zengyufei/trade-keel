@@ -1,0 +1,33 @@
+# 迁移 Up/Down 在隔离临时库验证（CLI 口径）
+
+$ node scripts/sqlite-migrate.mjs up --db <tmp>/mig.sqlite3
+applied: 1,2,3
+current_version: 3
+up_exit=0
+
+$ node scripts/sqlite-migrate.mjs status --db <tmp>/mig.sqlite3
+current_version: 3
+known_latest_version: 3
+applied: 1:001_local_config_cache,2:002_execution_intent_tables,3:003_t2_execution_tables
+pending: (none)
+unknown_versions: (none)
+ahead: false
+status_exit=0
+
+# 写入一行 T2 数据后回滚
+
+$ node scripts/sqlite-migrate.mjs down --to 2 --db <tmp>/mig.sqlite3
+storage_migration_failed: 回滚版本 3（003_t2_execution_tables）执行失败，已回滚 (version=3 reason=storage_sql_error)
+down_data_exit=1
+
+$ node scripts/sqlite-migrate.mjs down --to 2 --force --db <tmp>/mig.sqlite3   # T2 数据不因 --force 被静默丢弃
+storage_migration_failed: 回滚版本 3（003_t2_execution_tables）执行失败，已回滚 (version=3 reason=storage_sql_error)
+down_force_exit=1
+
+$ node scripts/sqlite-migrate.mjs status --db <tmp>/mig.sqlite3   # 回滚失败后版本与数据未变
+current_version: 3
+known_latest_version: 3
+applied: 1:001_local_config_cache,2:002_execution_intent_tables,3:003_t2_execution_tables
+pending: (none)
+unknown_versions: (none)
+ahead: false

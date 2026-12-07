@@ -1,0 +1,29 @@
+$ npm run scan:trade   # in apps/desktop
+
+> trade-keel-desktop@0.1.0 scan:trade
+> node scripts/scan-trade-boundary.mjs
+
+交易边界扫描目标（22）：
+  - src/trade/decimal.ts
+  - src/trade/errors.ts
+  - src/trade/index.ts
+  - src/trade/ledger.ts
+  - src/trade/modes.ts
+  - src/trade/position-book.ts
+  - src/trade/repository.ts
+  - src/trade/rounding.ts
+  - src/trade/sandbox-executor.ts
+  - src/trade/sandbox-match.ts
+  - src/trade/transport.ts
+  - dist/trade/decimal.js
+  - dist/trade/errors.js
+  - dist/trade/index.js
+  - dist/trade/ledger.js
+  - dist/trade/modes.js
+  - dist/trade/position-book.js
+  - dist/trade/repository.js
+  - dist/trade/rounding.js
+  - dist/trade/sandbox-executor.js
+  - dist/trade/sandbox-match.js
+  - dist/trade/transport.js
+交易边界扫描结果：0 违规
