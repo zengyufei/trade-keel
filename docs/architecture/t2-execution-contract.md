@@ -147,12 +147,18 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 | 组 | 码 |
 | :--- | :--- |
-| 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_stop_too_wide`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
+| 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
 | 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
-| 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap` |
+| 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap`、`instrument_incomplete` |
 | 执行 | `duplicate_intent`、`intent_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
 
 原因码是领域码，与 IPC 的 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal` 不同层，不得混用。
+
+### 9.2.1 尺寸入口新增码（REQ-T2-07，#37）
+
+- 领域码：`risk_stop_direction_invalid`（止损落在错误一侧）、`risk_leverage_unsupported`（杠杆不是 1x/2x/3x，或现货请求加杠杆）、`risk_user_limit`（用户名义额或数量上限生效）、`instrument_incomplete`（交易单位、最小量、合约面值、费率或资金费字段不可核实 → 不发单）。`short_not_supported` 沿用既有权限/范围组。
+- **调用方参数形态错误**（缺字段、类型错误）走参数层码 `trade_invalid_argument`，与 `ipc_bad_args` 同层，**不进 §9.2 领域码表**；不得再出现 `invalid_request` 这类同义新拼写。
+- 尺寸入口的拒绝结果不带 `quantity` 字段；拒绝明细只放计数/长度，不回显价格、数量、费率或账户内容。
 
 ## 10. 策略 A 常量（按 `交易策略与产品方案.md` 冻结）
 
