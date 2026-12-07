@@ -163,7 +163,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 ### 9.2.2 恢复后的 arm 闸门（REQ-T2-15，#40）
 
-- 恢复对账闭环完成后，系统处于**已武装但未启用**的默认状态：`armed=false`，新增风险（开仓、加仓、放大敞口）一律拒绝，原因码 `risk_trading_disarmed`。
+- 恢复对账闭环完成后，系统处于**已完成对账但未武装**的默认状态：`armed=false`，新增风险（开仓、加仓、放大敞口）一律拒绝，原因码 `risk_trading_disarmed`。
 - 该码与既有码的分工必须明确，不得互相顶替：
   - `protection_unconfirmed` = 保护覆盖不足（`uncovered_quantity > 0`），属覆盖事实问题；
   - `unknown_state_reconcile_required` = 存在被破坏的不变量，状态未知，需人工核对；
