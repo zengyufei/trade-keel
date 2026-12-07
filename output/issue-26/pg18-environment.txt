@@ -1,0 +1,5 @@
+image: postgres:18
+server version: postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+mapped endpoint: 127.0.0.1:32816
+run id: pg18_26_28983
+database: tk_test_pg18_26_28983_realtime

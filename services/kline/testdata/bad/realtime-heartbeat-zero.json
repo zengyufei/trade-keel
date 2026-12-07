@@ -1,0 +1,1 @@
+{"version":1,"service":{"name":"kline","environment":"dev"},"logging":{"level":"info","format":"text"},"shutdown_timeout_seconds":2,"okx":{"rest_base_url":"https://www.okx.com","request_timeout_seconds":15,"requests_per_second":5,"inst_ids":["BTC-USDT"],"bars":["5m"],"realtime":{"enabled":true,"ws_url":"wss://ws.okx.com:8443/ws/v5/public","heartbeat_seconds":0}}}

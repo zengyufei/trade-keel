@@ -1,0 +1,8 @@
+gofmt -l .: PASS (no output)
+go vet ./...: PASS
+go test ./... -count=1: PASS
+go test -race ./internal/realtime ./internal/wsconn -count=1: PASS
+PG 18.7 TestRealtimePersistenceIntegration: PASS (8 rows, restart idempotent)
+PG 19.0 TestRealtimePersistenceIntegration: PASS (8 rows, restart idempotent)
+PG 18.7 REST regression (collect/revision/quote-volume): 3/3 PASS
+PG 19.0 REST regression (collect/revision/quote-volume): 3/3 PASS

@@ -21,6 +21,12 @@ const (
 	CategoryHTTPStatus       = "http_status"
 	CategoryExchangeRejected = "exchange_rejected"
 	CategoryProtocol         = "protocol_error"
+	// The WebSocket failures. The rate limit and the authentication
+	// failures are told apart, so an operator can read the cause off the
+	// log line without a stack trace.
+	CategoryRateLimited = "rate_limited"
+	CategoryAuthFailed  = "auth_failed"
+	CategoryDataInvalid = "data_invalid"
 )
 
 // Error is a category-only failure.

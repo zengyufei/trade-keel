@@ -1,0 +1,12 @@
+=== RUN   TestRealtimePersistenceIntegration
+applied version 1 (k1_schema_v1)
+    realtime_test.go:203: backfill.complete map[bar:5m gaps:0 inst_id:BTC-USDT written:7]
+    realtime_test.go:203: backfill.complete map[bar:5m gaps:0 inst_id:BTC-USDT written:0]
+    realtime_test.go:203: feed.subscribed map[channels:1]
+    realtime_test.go:203: candle.closed map[bar:5m close_time:2026-12-06T18:45:00Z inst_id:BTC-USDT open_time:2026-12-06T18:40:00Z revision:1]
+    realtime_test.go:203: backfill.complete map[bar:5m gaps:0 inst_id:BTC-USDT written:0]
+    realtime_test.go:203: backfill.complete map[bar:5m gaps:0 inst_id:BTC-USDT written:0]
+    realtime_test.go:203: feed.subscribed map[channels:1]
+--- PASS: TestRealtimePersistenceIntegration (2.35s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	2.541s

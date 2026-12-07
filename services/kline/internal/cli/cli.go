@@ -216,6 +216,9 @@ func executeCollectRun(cfg config.Config, configPath string, stdout, stderr io.W
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
+	if cfg.RealtimeEnabled() {
+		return executeRealtimeRun(cfg, client, stdout, stderr)
+	}
 
 	dialCtx, cancelDial := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancelDial()
@@ -233,11 +236,7 @@ func executeCollectRun(cfg config.Config, configPath string, stdout, stderr io.W
 		return 1
 	}
 	defer conn.Close()
-	if err := migrate.Prepare(dialCtx, conn); err != nil {
-		fmt.Fprintln(stderr, err.Error())
-		return 1
-	}
-	if err := collect.VerifySchemaAtHead(dialCtx, conn); err != nil {
+	if err := prepareCollectionSchema(dialCtx, conn); err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
@@ -289,22 +288,9 @@ func executeCollectRun(cfg config.Config, configPath string, stdout, stderr io.W
 // buildOKXClient builds the OKX client from the configuration. The proxy secret
 // is read from the environment and stays in memory only.
 func buildOKXClient(cfg config.Config) (*okx.Client, error) {
-	var proxy *okx.ProxyConfig
-	if cfg.Proxy != nil && cfg.Proxy.OKX != nil {
-		link := cfg.Proxy.OKX
-		proxy = &okx.ProxyConfig{
-			Type:     link.Type,
-			Host:     link.Host,
-			Port:     link.Port,
-			Username: link.Username,
-		}
-		if link.Username != "" {
-			secret, present := os.LookupEnv(config.ProxyPasswordEnv)
-			if !present || secret == "" {
-				return nil, fmt.Errorf("proxy secret environment variable %s is not set", config.ProxyPasswordEnv)
-			}
-			proxy.Password = secret
-		}
+	proxy, err := buildProxy(cfg)
+	if err != nil {
+		return nil, err
 	}
 	return okx.NewClient(okx.ClientConfig{
 		RestBaseURL:       cfg.OKX.RestBaseURL,
@@ -312,4 +298,13 @@ func buildOKXClient(cfg config.Config) (*okx.Client, error) {
 		RequestsPerSecond: cfg.OKX.RequestsPerSecond,
 		Proxy:             proxy,
 	})
+}
+
+// prepareCollectionSchema applies the K1 migration and verifies that the
+// schema is at head. Both run modes share this boundary.
+func prepareCollectionSchema(ctx context.Context, conn *pgwire.Conn) error {
+	if err := migrate.Prepare(ctx, conn); err != nil {
+		return err
+	}
+	return collect.VerifySchemaAtHead(ctx, conn)
 }

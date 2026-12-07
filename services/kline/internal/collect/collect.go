@@ -240,31 +240,12 @@ func fetchWindow(ctx context.Context, client *okx.Client, instID, bar string, wa
 // is computed before the write: a new row starts at 1, an identical row is a
 // no-op, and a changed row is one revision above the stored one.
 func (c *Collector) write(ctx context.Context, candle okx.Candle, stats *Stats) (bool, error) {
-	existing, present, err := store.ReadCandle(ctx, c.options.Conn, okx.Exchange, candle.InstID, candle.Bar, candle.OpenTime)
-	if err != nil {
-		return false, err
-	}
-	revision := int64(1)
-	if present {
-		if sameCandle(existing.Candle, candle) {
-			stats.NoOp++
-			return false, nil
-		}
-		if existing.State == "closed" && candle.State == "provisional" {
-			stats.Skipped++
-			c.warn(fmt.Sprintf("closed candle must not regress to provisional: inst_id=%s bar=%s open_time=%s",
-				candle.InstID, candle.Bar, candle.OpenTime))
-			return false, nil
-		}
-		revision = existing.Revision + 1
-	}
-	applied, err := store.UpsertCandle(ctx, c.options.Conn, store.Candle{
+	result, err := store.WriteCandle(ctx, c.options.Conn, store.Candle{
 		Exchange:    okx.Exchange,
 		InstID:      candle.InstID,
 		Bar:         candle.Bar,
 		OpenTime:    candle.OpenTime,
 		State:       candle.State,
-		Revision:    revision,
 		Open:        candle.Open,
 		High:        candle.High,
 		Low:         candle.Low,
@@ -275,26 +256,17 @@ func (c *Collector) write(ctx context.Context, candle okx.Candle, stats *Stats) 
 	if err != nil {
 		return false, err
 	}
-	if !applied {
+	switch result.Outcome {
+	case store.OutcomeNoOp:
 		stats.NoOp++
+		return false, nil
+	case store.OutcomeRegression:
+		stats.Skipped++
+		c.warn(fmt.Sprintf("closed candle must not regress to provisional: inst_id=%s bar=%s open_time=%s",
+			candle.InstID, candle.Bar, candle.OpenTime))
 		return false, nil
 	}
 	return true, nil
-}
-
-// sameCandle reports whether the stored row already carries exactly this
-// content.
-func sameCandle(stored store.Candle, candle okx.Candle) bool {
-	if stored.State != candle.State || stored.Open != candle.Open || stored.High != candle.High {
-		return false
-	}
-	if stored.Low != candle.Low || stored.Close != candle.Close || stored.Volume != candle.Volume {
-		return false
-	}
-	if stored.QuoteVolume == nil || candle.QuoteVolume == nil {
-		return stored.QuoteVolume == nil && candle.QuoteVolume == nil
-	}
-	return *stored.QuoteVolume == *candle.QuoteVolume
 }
 
 // oldestTimestamp reads the timestamp of a raw row without validating it.

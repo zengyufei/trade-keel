@@ -34,6 +34,9 @@ type Clock interface {
 
 type realClock struct{}
 
+// RealClock returns the wall clock implementation of Clock.
+func RealClock() Clock { return realClock{} }
+
 func (realClock) Now() time.Time { return time.Now() }
 
 func (realClock) Sleep(ctx context.Context, duration time.Duration) error {

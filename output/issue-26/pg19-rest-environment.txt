@@ -1,0 +1,5 @@
+image: postgres:19
+server version: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+mapped endpoint: 127.0.0.1:32812
+run id: pg19_rest_26_17584
+databases: tk_test_pg19_rest_26_17584_collect, tk_test_pg19_rest_26_17584_revision, tk_test_pg19_rest_26_17584_quotevolume

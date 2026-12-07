@@ -81,3 +81,42 @@ func Category(instID string) (string, error) {
 	}
 	return "SPOT", nil
 }
+
+// BarFromParam resolves an OKX bar parameter back to the contract bar
+// literal. It is the inverse of BarParam, so the service keeps the contract
+// literal lower case and only the wire format changes.
+func BarFromParam(param string) (string, error) {
+	switch param {
+	case Param5m:
+		return "5m", nil
+	case Param1H:
+		return "1h", nil
+	case Param4H:
+		return "4h", nil
+	case Param1DUTC:
+		return "1d", nil
+	case Param1D:
+		return "", fmt.Errorf("bar parameter %q is refused: OKX %s opens at 00:00 UTC+8, so 1d must use %s",
+			Param1D, Param1D, Param1DUTC)
+	default:
+		return "", fmt.Errorf("bar parameter %q is not in the frozen mapping", param)
+	}
+}
+
+// ChannelName returns the OKX WebSocket channel name of one contract bar.
+func ChannelName(bar string) (string, error) {
+	param, err := BarParam(bar)
+	if err != nil {
+		return "", err
+	}
+	return "candle" + param, nil
+}
+
+// BarFromChannel returns the contract bar of one OKX channel. A channel that
+// is not a candle channel carries no bar.
+func BarFromChannel(channel string) (string, error) {
+	if !strings.HasPrefix(channel, "candle") {
+		return "", nil
+	}
+	return BarFromParam(strings.TrimPrefix(channel, "candle"))
+}

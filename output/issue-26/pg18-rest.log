@@ -1,0 +1,20 @@
+=== RUN   TestCollectIntegration
+applied version 1 (k1_schema_v1)
+    collect_test.go:156: first sync: combinations=8 collected=1600 written=1600 noop=0 skipped=0 rejected=0
+    collect_test.go:189: second sync: combinations=8 collected=1600 written=0 noop=1600 skipped=0 rejected=0
+--- PASS: TestCollectIntegration (8.65s)
+=== RUN   TestCollectRevisionIntegration
+applied version 1 (k1_schema_v1)
+    collect_test.go:264: third sync: combinations=1 collected=200 written=1 noop=199 skipped=0 rejected=0
+    collect_test.go:297: poll: combinations=1 collected=0 written=1 noop=98 skipped=1 rejected=0
+--- PASS: TestCollectRevisionIntegration (1.33s)
+=== RUN   TestCollectQuoteVolumeAdjudication
+applied version 1 (k1_schema_v1)
+    quote_volume_test.go:91: sync: combinations=1 collected=200 written=200 noop=0 skipped=0 rejected=1
+    quote_volume_test.go:98: warning: warn: okx candle rejected: inst_id=BTC-USDT bar=5m: quote_volume "-1" must be a non-negative decimal
+    quote_volume_test.go:125: missing quote volume: open_time=2026-12-06 18:15:00+00 state=closed quote_volume=NULL trade_count=NULL
+    quote_volume_test.go:135: invalid quote volume: open_time=2026-12-06T18:10:00Z rows=0 (the whole row was rejected)
+    quote_volume_test.go:148: stored rows=200, every trade_count is NULL, every quote_volume is a decimal or NULL
+--- PASS: TestCollectQuoteVolumeAdjudication (0.87s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	11.267s

@@ -49,6 +49,21 @@ type OKX struct {
 	RequestsPerSecond     int      `json:"requests_per_second"`
 	InstIDs               []string `json:"inst_ids"`
 	Bars                  []string `json:"bars"`
+	// Realtime is optional. When it is absent the run command keeps the
+	// K1 REST polling behaviour unchanged.
+	Realtime *Realtime `json:"realtime"`
+}
+
+// Realtime is the optional K2 live feed. It is off unless it is present
+// and enabled. The heartbeat interval is the expected frame interval; the
+// contract marks its real value as pending calibration.
+type Realtime struct {
+	Enabled          bool   `json:"enabled"`
+	WebSocketURL     string `json:"ws_url"`
+	HeartbeatSeconds int    `json:"heartbeat_seconds"`
+	ReconnectBaseMS  int    `json:"reconnect_backoff_ms"`
+	ReconnectMaxMS   int    `json:"reconnect_max_backoff_ms"`
+	FramesPerSecond  int    `json:"frames_per_second"`
 }
 
 // Proxy is the frozen #17 section. Only proxy.okx exists in K1.
@@ -123,6 +138,7 @@ func LoadWithEnvironment(path string, lookup func(string) (string, bool)) (Confi
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
 		return Config{}, configError(data, path, 1, 1, "$", "top-level value must be an object")
 	}
+	applyDefaults(&cfg, decodeObject(data))
 	raw := decodeObject(data)
 	for _, section := range []string{"database", "okx", "proxy"} {
 		if value, ok := raw[section]; ok && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
@@ -147,6 +163,52 @@ func LoadWithEnvironment(path string, lookup func(string) (string, bool)) (Confi
 		return Config{}, configError(data, path, line, column, field, reason)
 	}
 	return cfg, nil
+}
+
+// applyDefaults fills the optional K2 fields before strict validation, so a
+// missing optional field gets its documented default while an explicit bad
+// value is still rejected.
+func applyDefaults(cfg *Config, raw map[string]json.RawMessage) {
+	value, ok := raw["okx"]
+	if !ok {
+		return
+	}
+	var section map[string]json.RawMessage
+	_ = json.Unmarshal(value, &section)
+	inner, ok := section["realtime"]
+	if !ok {
+		return
+	}
+	if bytes.Equal(bytes.TrimSpace(inner), []byte("null")) {
+		return
+	}
+	if cfg.OKX == nil {
+		return
+	}
+	if cfg.OKX.Realtime == nil {
+		cfg.OKX.Realtime = &Realtime{}
+	}
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(inner, &fields)
+	realtime := cfg.OKX.Realtime
+	if _, ok := fields["heartbeat_seconds"]; !ok {
+		realtime.HeartbeatSeconds = 5
+	}
+	if _, ok := fields["reconnect_backoff_ms"]; !ok {
+		realtime.ReconnectBaseMS = 1000
+	}
+	if _, ok := fields["reconnect_max_backoff_ms"]; !ok {
+		realtime.ReconnectMaxMS = 30000
+	}
+	if _, ok := fields["frames_per_second"]; !ok {
+		realtime.FramesPerSecond = 5
+	}
+}
+
+// RealtimeEnabled reports whether the run command must use the live feed.
+// The absent section keeps the K1 REST polling behaviour.
+func (c Config) RealtimeEnabled() bool {
+	return c.OKX != nil && c.OKX.Realtime != nil && c.OKX.Realtime.Enabled
 }
 
 func decodeObject(data []byte) map[string]json.RawMessage {
@@ -207,6 +269,31 @@ func missingField(raw map[string]json.RawMessage) string {
 			}
 		}
 	}
+	if value, ok := raw["okx"]; ok {
+		var section map[string]json.RawMessage
+		_ = json.Unmarshal(value, &section)
+		if inner, present := section["realtime"]; present {
+			var realtime map[string]json.RawMessage
+			if bytes.Equal(bytes.TrimSpace(inner), []byte("null")) || json.Unmarshal(inner, &realtime) != nil {
+				return "okx.realtime"
+			}
+			value, ok := realtime["enabled"]
+			if !ok {
+				return "okx.realtime.enabled"
+			}
+			var enabled bool
+			if err := json.Unmarshal(value, &enabled); err != nil {
+				return "okx.realtime.enabled"
+			}
+			// The URL is only needed when the feed is on. An explicit
+			// disabled section stays valid without one.
+			if enabled {
+				if _, ok := realtime["ws_url"]; !ok {
+					return "okx.realtime.ws_url"
+				}
+			}
+		}
+	}
 	return ""
 }
 
@@ -259,6 +346,21 @@ func validate(cfg Config, raw map[string]json.RawMessage, lookup func(string) (s
 			return "okx.inst_ids", "must be a non-empty list of unique allowed instruments"
 		case !validList(okx.Bars, AllowedBars):
 			return "okx.bars", "must be a non-empty list of unique allowed bars"
+		}
+		if okx.Realtime != nil {
+			realtime := okx.Realtime
+			switch {
+			case realtime.Enabled && !validWebSocketURL(realtime.WebSocketURL):
+				return "okx.realtime.ws_url", "must be a wss URL, or a ws URL on a loopback test endpoint"
+			case realtime.HeartbeatSeconds < 1 || realtime.HeartbeatSeconds > 30:
+				return "okx.realtime.heartbeat_seconds", "must be between 1 and 30"
+			case realtime.ReconnectBaseMS < 1 || realtime.ReconnectBaseMS > 60000:
+				return "okx.realtime.reconnect_backoff_ms", "must be between 1 and 60000"
+			case realtime.ReconnectMaxMS < realtime.ReconnectBaseMS || realtime.ReconnectMaxMS > 600000:
+				return "okx.realtime.reconnect_max_backoff_ms", "must be at least reconnect_backoff_ms and at most 600000"
+			case realtime.FramesPerSecond < 1 || realtime.FramesPerSecond > 10:
+				return "okx.realtime.frames_per_second", "must be between 1 and 10"
+			}
 		}
 	}
 	if _, ok := raw["proxy"]; ok {
@@ -323,6 +425,32 @@ func validRestBaseURL(value string) bool {
 	return true
 }
 
+// validWebSocketURL accepts only wss, plus a plain ws URL on a loopback
+// host for a local test endpoint. An invalid proxy is never answered by a
+// direct connection, and a plaintext ws URL is never allowed to a remote
+// endpoint.
+func validWebSocketURL(value string) bool {
+	if strings.TrimSpace(value) != value || value == "" {
+		return false
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Opaque != "" || parsed.Host == "" || parsed.User != nil {
+		return false
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return false
+	}
+	switch parsed.Scheme {
+	case "wss":
+		return true
+	case "ws":
+		host := parsed.Hostname()
+		return host == "127.0.0.1" || host == "::1" || host == "[::1]"
+	default:
+		return false
+	}
+}
+
 // validList rejects an empty list, a duplicate entry and an entry outside the
 // whitelist.
 func validList(values []string, allowed []string) bool {
@@ -370,7 +498,7 @@ func fieldAt(data []byte, offset int64) string {
 		return "$"
 	}
 	text := string(lines[line-1])
-	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "database", "okx", "proxy", "name", "environment", "level", "format", "host", "port", "dbname", "user", "sslmode", "rest_base_url", "request_timeout_seconds", "requests_per_second", "inst_ids", "bars", "type", "username"} {
+	for _, key := range []string{"version", "service", "logging", "shutdown_timeout_seconds", "database", "okx", "proxy", "name", "environment", "level", "format", "host", "port", "dbname", "user", "sslmode", "rest_base_url", "request_timeout_seconds", "requests_per_second", "inst_ids", "bars", "realtime", "enabled", "ws_url", "heartbeat_seconds", "reconnect_backoff_ms", "reconnect_max_backoff_ms", "frames_per_second", "type", "username"} {
 		if strings.Contains(text, `"`+key+`"`) {
 			return key
 		}
@@ -379,32 +507,39 @@ func fieldAt(data []byte, offset int64) string {
 }
 
 var allowedKeyPaths = map[string]bool{
-	"version":                     true,
-	"service":                     true,
-	"service.name":                true,
-	"service.environment":         true,
-	"logging":                     true,
-	"logging.level":               true,
-	"logging.format":              true,
-	"shutdown_timeout_seconds":    true,
-	"database":                    true,
-	"database.host":               true,
-	"database.port":               true,
-	"database.dbname":             true,
-	"database.user":               true,
-	"database.sslmode":            true,
-	"okx":                         true,
-	"okx.rest_base_url":           true,
-	"okx.request_timeout_seconds": true,
-	"okx.requests_per_second":     true,
-	"okx.inst_ids":                true,
-	"okx.bars":                    true,
-	"proxy":                       true,
-	"proxy.okx":                   true,
-	"proxy.okx.type":              true,
-	"proxy.okx.host":              true,
-	"proxy.okx.port":              true,
-	"proxy.okx.username":          true,
+	"version":                               true,
+	"service":                               true,
+	"service.name":                          true,
+	"service.environment":                   true,
+	"logging":                               true,
+	"logging.level":                         true,
+	"logging.format":                        true,
+	"shutdown_timeout_seconds":              true,
+	"database":                              true,
+	"database.host":                         true,
+	"database.port":                         true,
+	"database.dbname":                       true,
+	"database.user":                         true,
+	"database.sslmode":                      true,
+	"okx":                                   true,
+	"okx.rest_base_url":                     true,
+	"okx.request_timeout_seconds":           true,
+	"okx.requests_per_second":               true,
+	"okx.inst_ids":                          true,
+	"okx.bars":                              true,
+	"okx.realtime":                          true,
+	"okx.realtime.enabled":                  true,
+	"okx.realtime.ws_url":                   true,
+	"okx.realtime.heartbeat_seconds":        true,
+	"okx.realtime.reconnect_backoff_ms":     true,
+	"okx.realtime.reconnect_max_backoff_ms": true,
+	"okx.realtime.frames_per_second":        true,
+	"proxy":                                 true,
+	"proxy.okx":                             true,
+	"proxy.okx.type":                        true,
+	"proxy.okx.host":                        true,
+	"proxy.okx.port":                        true,
+	"proxy.okx.username":                    true,
 }
 
 // unknownKeyPath resolves the decoder's bare unknown-field name to the full
