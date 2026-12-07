@@ -220,41 +220,8 @@ func TestSyncOnceFailsOnAnUnsupportedCombination(t *testing.T) {
 	}
 }
 
-// TestSameCandleDetectsContentChanges covers the no-op rule of the revision
-// semantics.
-func TestSameCandleDetectsContentChanges(t *testing.T) {
-	quoteVolume := "1250.5"
-	base := okx.Candle{
-		InstID: "BTC-USDT", Bar: "5m", OpenTime: "2026-12-06T18:20:00Z", State: "closed",
-		Open: "100", High: "110", Low: "90", Close: "105", Volume: "12.5", QuoteVolume: &quoteVolume,
-	}
-	stored := storeCandle(base)
-	if !sameCandle(stored, base) {
-		t.Fatal("identical content must be a no-op")
-	}
-	changed := base
-	changed.Close = "106"
-	if sameCandle(stored, changed) {
-		t.Fatal("a changed close must not be a no-op")
-	}
-	provisional := base
-	provisional.State = "provisional"
-	if sameCandle(stored, provisional) {
-		t.Fatal("a changed state must not be a no-op")
-	}
-	withoutQuote := base
-	withoutQuote.QuoteVolume = nil
-	if sameCandle(stored, withoutQuote) {
-		t.Fatal("a changed quote volume must not be a no-op")
-	}
-	missingStored := storeCandle(withoutQuote)
-	if !sameCandle(missingStored, withoutQuote) {
-		t.Fatal("two rows without a quote volume must be a no-op")
-	}
-	if sameCandle(missingStored, base) {
-		t.Fatal("a row without a quote volume must differ from a row with one")
-	}
-}
+// TestSameCandleDetectsContentChanges moved to the store package: the no-op
+// rule now lives in store.sameCandle and is tested there once.
 
 // TestEarliestPicksTheDueBar covers the poll schedule helper.
 func TestEarliestPicksTheDueBar(t *testing.T) {

@@ -37,6 +37,29 @@ type CandleRow struct {
 	UpdatedAt  string
 }
 
+// WriteOutcome reports what one idempotent candle write did.
+type WriteOutcome string
+
+const (
+	// OutcomeWritten means the row was inserted or a new revision was stored.
+	OutcomeWritten WriteOutcome = "written"
+	// OutcomeNoOp means the row already carried exactly this content.
+	OutcomeNoOp WriteOutcome = "noop"
+	// OutcomeRegression means a closed row would have regressed to
+	// provisional, so the write was refused.
+	OutcomeRegression WriteOutcome = "regression"
+)
+
+// WriteResult reports the outcome of one idempotent candle write.
+type WriteResult struct {
+	Outcome WriteOutcome
+	// Revision is the revision the row carries after the write.
+	Revision int64
+	// PreviousState is the state the row carried before the write. It is
+	// empty when the row did not exist yet.
+	PreviousState string
+}
+
 // UpsertCandle writes one candle. It reports applied=false when the write is a
 // no-op: an equal or lower revision, or a closed row that would regress to
 // provisional. A no-op leaves updated_at untouched because no row is updated.
@@ -69,6 +92,56 @@ func UpsertCandle(ctx context.Context, conn *pgwire.Conn, candle Candle) (bool, 
 		return false, fmt.Errorf("upsert candle: %w", err)
 	}
 	return rowsAffected(tag) > 0, nil
+}
+
+// WriteCandle applies one candle through the idempotent upsert. A new row
+// starts at revision 1, an identical row is a no-op and a changed row is one
+// revision above the stored one. A closed row never regresses to provisional,
+// so a late update cannot undo a confirmed close.
+func WriteCandle(ctx context.Context, conn *pgwire.Conn, candle Candle) (WriteResult, error) {
+	existing, present, err := ReadCandle(ctx, conn, candle.Exchange, candle.InstID, candle.Bar, candle.OpenTime)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	result := WriteResult{Outcome: OutcomeNoOp, Revision: 1}
+	if present {
+		result.PreviousState = existing.State
+		result.Revision = existing.Revision
+		if sameCandle(existing.Candle, candle) {
+			return result, nil
+		}
+		if existing.State == "closed" && candle.State == "provisional" {
+			result.Outcome = OutcomeRegression
+			return result, nil
+		}
+		result.Revision = existing.Revision + 1
+	}
+	stored := candle
+	stored.Revision = result.Revision
+	applied, err := UpsertCandle(ctx, conn, stored)
+	if err != nil {
+		return WriteResult{}, err
+	}
+	if !applied {
+		return result, nil
+	}
+	result.Outcome = OutcomeWritten
+	return result, nil
+}
+
+// sameCandle reports whether the stored row already carries exactly this
+// content. A missing quote volume and a stored one are never the same.
+func sameCandle(stored Candle, candle Candle) bool {
+	if stored.State != candle.State || stored.Open != candle.Open || stored.High != candle.High {
+		return false
+	}
+	if stored.Low != candle.Low || stored.Close != candle.Close || stored.Volume != candle.Volume {
+		return false
+	}
+	if stored.QuoteVolume == nil || candle.QuoteVolume == nil {
+		return stored.QuoteVolume == nil && candle.QuoteVolume == nil
+	}
+	return *stored.QuoteVolume == *candle.QuoteVolume
 }
 
 // ReadCandle returns one candle by candle_key.
@@ -111,6 +184,31 @@ func ReadCandle(ctx context.Context, conn *pgwire.Conn, exchange, instID, bar, o
 	}
 	row.UpdatedAt, _ = result.Value(0, 13)
 	return row, true, nil
+}
+
+// LatestClosedOpenTime returns the open_time of the newest closed candle of
+// one instrument and bar. The value is the contract format: RFC3339 UTC
+// seconds, the same shape the collector writes. It is the "last confirmed
+// open_time" the reconnect path uses as the start of its backfill window.
+func LatestClosedOpenTime(ctx context.Context, conn *pgwire.Conn, exchange, instID, bar string) (string, bool, error) {
+	statement := "SELECT to_char(open_time AT TIME ZONE 'UTC', 'YYYY-MM-DD')" +
+		" || 'T' || to_char(open_time AT TIME ZONE 'UTC', 'HH24:MI:SS') || 'Z'" +
+		" FROM candle WHERE exchange = " + quote(exchange) +
+		" AND inst_id = " + quote(instID) +
+		" AND bar = " + quote(bar) +
+		" AND state = 'closed' ORDER BY open_time DESC LIMIT 1"
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return "", false, fmt.Errorf("read latest closed candle: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return "", false, nil
+	}
+	value, ok := result.Value(0, 0)
+	if !ok {
+		return "", false, nil
+	}
+	return value, true, nil
 }
 
 // Task is the idempotency key of a collect_task row plus its retry budget.

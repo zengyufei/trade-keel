@@ -1,0 +1,5 @@
+image: postgres:19
+server version: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+mapped endpoint: 127.0.0.1:32815
+run id: pg19_26_29074
+database: tk_test_pg19_26_29074_realtime

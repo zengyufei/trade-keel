@@ -73,6 +73,23 @@ func TestHealthReportsOkxAsNotConnected(t *testing.T) {
 	}
 }
 
+// TestHealthWithRealtimeConfigKeepsK1Semantics proves that the optional K2
+// realtime section does not change the health report or its exit code.
+func TestHealthWithRealtimeConfigKeepsK1Semantics(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"health", "--config", filepath.Join("..", "..", "testdata", "valid-realtime.json")}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit=%d; stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	report := stdout.String()
+	if !strings.Contains(report, "okx: not_connected") {
+		t.Fatalf("realtime config must keep okx not_connected: %q", report)
+	}
+	if strings.Contains(report, "okx: ok") || strings.Contains(report, "healthy") {
+		t.Fatalf("health must not report the live feed as connected: %q", report)
+	}
+}
+
 // TestRunWithOkxNeedsADatabase covers the configuration rule of #17: with the
 // okx section present the database section is required.
 func TestRunWithOkxNeedsADatabase(t *testing.T) {
