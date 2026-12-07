@@ -1,0 +1,42 @@
+[smoke] 命令：node scripts/app-smoke.mjs --out /Users/Zhuanz1/orca/workspaces/trade-keel/tk20-sqlite/output/issue-20/09-app-smoke-detail.log --expect-db /Users/Zhuanz1/Library/Application Support/TradeKeel/trade-keel.sqlite3
+[smoke] 产物：/Users/Zhuanz1/orca/workspaces/trade-keel/tk20-sqlite/apps/desktop/dist-app/mac-arm64/TradeKeel.app
+[smoke] 环境：{"TRADEKEEL_HOST_FAULT_INJECT":null,"TRADEKEEL_VERIFY_LOGIN_LAUNCH":null,"TRADEKEEL_VERIFY_CAPTURE_PATH":null,"TRADEKEEL_VERIFY_CLOSE_WINDOW_MS":null}
+{"scope":"desktop_host","level":"info","message":"应用启动","app_name":"TradeKeel","app_version":"0.1.0","platform":"darwin","arch":"arm64","electron":"45.6.1","launch_mode":"normal","launch_at_login_enabled":false}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"starting"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 启动开始","host_service_count":5}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[host_context] 静态宿主上下文已就绪","app_name":"TradeKeel","app_version":"0.1.0","platform":"darwin","arch":"arm64","launch_mode":"normal"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"local_database","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[local_database] 本机状态库迁移完成","schema_version":2,"applied_versions":""}
+{"scope":"desktop_host","level":"info","message":"[local_database] 本机状态库已就绪","db_file":"trade-keel.sqlite3","schema_version":2,"journal_mode":"wal","foreign_keys":1,"busy_timeout":5000,"synchronous":2}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"local_database","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[state_store] 本地状态存储已就绪","persistence":"none","note":"REQ-T1-05 落地前的内存占位，不落盘、不存凭证"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"fixture_registry","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[fixture_registry] 离线 fixture 清单已就绪","fixture_count":2}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"fixture_registry","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"starting","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"[diagnostics_collector] 宿主诊断收集已就绪","fixture_count":2,"state_entries":2}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"ready","reason_code":null,"reason":null}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"ready"}
+{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
+[smoke] 启动完成：{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
+[smoke] 本机状态库检查：{"path":"/Users/Zhuanz1/Library/Application Support/TradeKeel/trade-keel.sqlite3","serviceReady":true,"exists":true,"walHeader":true,"schemaVersion":2,"tableCount":5}
+{"scope":"desktop_host","level":"info","message":"explicit_quit：开始停止宿主"}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"stopping"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 停止开始","reason":"explicit_quit"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"fixture_registry","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"state_store","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"[local_database] 本机状态库已关闭"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"local_database","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"host_context","service_state":"stopped","reason_code":"stopped","reason":"explicit_quit：宿主停止"}
+{"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"stopped"}
+{"scope":"desktop_host","level":"info","message":"desktop_host 已停止","reason":"explicit_quit"}
+{"scope":"desktop_host","level":"info","message":"explicit_quit：宿主已停止，销毁窗口并退出应用"}
+{"scope":"desktop_host","level":"info","message":"主窗口已销毁"}
+[smoke] osascript -e tell application id "com.tradekeel.desktop" to quit → exit=0 stdout= stderr=
+[smoke] 进程退出：code=0 signal=null
+{"summary":{"steps":[{"step":"startup","ok":true},{"step":"database","path":"/Users/Zhuanz1/Library/Application Support/TradeKeel/trade-keel.sqlite3","serviceReady":true,"exists":true,"walHeader":true,"schemaVersion":2,"tableCount":5},{"step":"explicit-quit","ok":true,"exit":{"code":0,"signal":null}}],"exit":{"code":0,"signal":null},"lines":41}}

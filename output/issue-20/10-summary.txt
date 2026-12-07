@@ -1,0 +1,32 @@
+# #20 取证汇总
+
+生成时间（UTC）：2026-12-07T01:53:18.754Z
+
+| 产物 | 命令 | 退出码 | 预期 |
+| --- | --- | --- | --- |
+| 00-environment.txt | `(collect)` | 0 | 0 |
+| 01-typecheck.log | `npm run typecheck` | 0 | 0 |
+| 02-build.log | `npm run build` | 0 | 0 |
+| 03-test.log | `npm test` | 0 | 0 |
+| 04-scan-storage.log | `npm run scan:storage` | 0 | 0 |
+| 05-migrate-cli.log (空库 status) | `node scripts/sqlite-migrate.mjs status --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (up) | `node scripts/sqlite-migrate.mjs up --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (up 幂等) | `node scripts/sqlite-migrate.mjs up --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (status) | `node scripts/sqlite-migrate.mjs status --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (down 目标非法（高于当前版本）) | `node scripts/sqlite-migrate.mjs down --to 9 --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 2 | 2 |
+| 05-migrate-cli.log (down --to 1) | `node scripts/sqlite-migrate.mjs down --to 1 --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (down --to 1 幂等) | `node scripts/sqlite-migrate.mjs down --to 1 --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (up 重新升到最高版本) | `node scripts/sqlite-migrate.mjs up --db /var/folders/bm/ctzfn01s1dg_hvvvgdvg9mhh0000gn/T/tk-evidence-migrate-7OwmFj/trade-keel.sqlite3` | 0 | 0 |
+| 05-migrate-cli.log (缺数据库路径) | `node scripts/sqlite-migrate.mjs status` | 2 | 2 |
+| 06-crash-recovery.log (场景 A：已提交事务) | `node test/fixtures/sqlite-crash-child.mjs <db> commit-then-kill committed-key` | 0 | 0 |
+| 06-crash-recovery.log (场景 B：未提交事务) | `node test/fixtures/sqlite-crash-child.mjs <db> mid-transaction-kill uncommitted-key` | 0 | 0 |
+| 07-concurrency.log (并发写) | `4 × node test/fixtures/sqlite-crash-child.mjs <db> write-rows writer-<i> 8` | 0 | 0 |
+| 08-secret-scan.log | `(注入合成标记并扫描库字节 / 日志 / 错误路径)` | 0 | 0 |
+| 09-build-app.log | `npm run build:app` | 0 | 0 |
+| 09-app-smoke.log | `node scripts/app-smoke.mjs --out /Users/Zhuanz1/orca/workspaces/trade-keel/tk20-sqlite/output/issue-20/09-app-smoke-detail.log --expect-db /Users/Zhuanz1/Library/Application Support/TradeKeel/trade-keel.sqlite3` | 0 | 0 |
+
+总判定：**全部通过**
+
+失败项：无
+
+未验证项见 `README.md` 的「已知限制」与「未验证项」两节。

@@ -60,6 +60,26 @@ export function registerSecretValue(value: unknown): void {
 }
 
 /**
+ * 已登记的敏感值清单（只读快照）。
+ *
+ * 存储层用它做两件事：**写入前**拦截含敏感值的载荷、**写入后**扫描库文件字节。
+ * 单一登记表保证「脱敏链路」与「凭证不入库」用的是同一份已知敏感值。
+ */
+export function registeredSecretValues(): readonly string[] {
+  return [...knownSecretValues];
+}
+
+/** 文本里是否出现已登记的敏感值。存储层在执行任何 SQL 之前用它做前置拦截。 */
+export function containsRegisteredSecretValue(input: string): boolean {
+  for (const value of knownSecretValues) {
+    if (input.includes(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * 登记环境变量中**键名像凭证**的值（如 `*_SECRET_*`、`*_TOKEN_*`、`*_PASSWORD*`）。
  *
  * 目的：环境里的凭证值一旦被拼进日志、快照或错误消息，脱敏链路必须能把它整体替换掉，

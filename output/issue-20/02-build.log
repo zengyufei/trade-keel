@@ -1,0 +1,13 @@
+$ npm run build
+cwd: /Users/Zhuanz1/orca/workspaces/trade-keel/tk20-sqlite/apps/desktop
+exit_code: 0
+duration_ms: 944
+
+--- stdout ---
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+
+--- stderr ---

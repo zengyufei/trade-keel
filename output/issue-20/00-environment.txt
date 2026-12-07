@@ -1,0 +1,9 @@
+date_utc: 2026-12-07T01:52:59.148Z
+platform: darwin
+arch: arm64
+os_release: 27.0.0
+node_version: v24.11.1
+electron_version: 45.6.1
+sqlite_version: 3.50.4
+sqlite_module: node:sqlite (Node/Electron 内置，无原生编译、无 electron-rebuild)
+host: Mac.local

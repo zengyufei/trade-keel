@@ -15,12 +15,16 @@ import type { HostService, HostServiceContext } from '../host/types';
 import { SYNTHETIC_SECRET_CANARY } from '../host/redact';
 import { DiagnosticsCollector } from './diagnostics';
 import { FixtureRegistry, OFFLINE_FIXTURE_IDS } from './fixture-registry';
+import { createLocalDatabaseService, LOCAL_DATABASE_SERVICE_ID } from './local-database';
 import { LocalStateStore } from './state-store';
 import { STATIC_CAPABILITIES, StaticContextHolder } from './static-context';
 import type { LaunchMode, StaticHostContext } from './static-context';
+import { resolveDatabaseFilePath } from '../storage';
+import type { LocalDatabase } from '../storage';
 
 export const HOST_SERVICE_IDS = {
   hostContext: 'host_context',
+  localDatabase: LOCAL_DATABASE_SERVICE_ID,
   stateStore: 'state_store',
   fixtureRegistry: 'fixture_registry',
   diagnostics: 'diagnostics_collector',
@@ -36,6 +40,12 @@ export interface DefaultHostServicesOptions {
   };
   /** 验证用故障注入：列出的 host_service 在 start 阶段抛错。默认为空。 */
   readonly faultInject?: readonly string[];
+  /**
+   * 用户数据目录（Electron 的 `app.getPath('userData')`）。
+   *
+   * 本机状态库的**单文件**就落在这里；渲染进程拿不到这个目录，也拿不到库文件路径。
+   */
+  readonly userDataDir: string;
 }
 
 export interface DefaultHostServices {
@@ -44,6 +54,8 @@ export interface DefaultHostServices {
   readonly stateStore: LocalStateStore;
   readonly fixtureRegistry: FixtureRegistry;
   readonly diagnostics: DiagnosticsCollector;
+  /** 已打开的本机状态库；host_service 尚未就绪时为 undefined。 */
+  localDatabase(): LocalDatabase | undefined;
 }
 
 export function createDefaultHostServices(options: DefaultHostServicesOptions): DefaultHostServices {
@@ -51,6 +63,12 @@ export function createDefaultHostServices(options: DefaultHostServicesOptions): 
   const stateStore = new LocalStateStore();
   const fixtureRegistry = new FixtureRegistry();
   const diagnostics = new DiagnosticsCollector();
+  const localDatabaseBundle = createLocalDatabaseService({
+    databaseFilePath: resolveDatabaseFilePath({
+      userDataDir: options.userDataDir,
+      env: process.env,
+    }),
+  });
 
   const hostContext: HostService = {
     id: HOST_SERVICE_IDS.hostContext,
@@ -122,6 +140,11 @@ export function createDefaultHostServices(options: DefaultHostServicesOptions): 
     },
   };
 
+  const localDatabaseService: HostService = {
+    ...localDatabaseBundle.service,
+    dependsOn: [HOST_SERVICE_IDS.hostContext],
+  };
+
   const diagnosticsService: HostService = {
     id: HOST_SERVICE_IDS.diagnostics,
     title: '宿主诊断收集',
@@ -146,11 +169,22 @@ export function createDefaultHostServices(options: DefaultHostServicesOptions): 
   };
 
   const faults = new Set(options.faultInject ?? []);
-  const services = [hostContext, stateStoreService, fixtureRegistryService, diagnosticsService].map(service =>
-    withFaultInjection(service, faults),
-  );
+  const services = [
+    hostContext,
+    localDatabaseService,
+    stateStoreService,
+    fixtureRegistryService,
+    diagnosticsService,
+  ].map(service => withFaultInjection(service, faults));
 
-  return { services, contextHolder, stateStore, fixtureRegistry, diagnostics };
+  return {
+    services,
+    contextHolder,
+    stateStore,
+    fixtureRegistry,
+    diagnostics,
+    localDatabase: localDatabaseBundle.getDatabase,
+  };
 }
 
 /**

@@ -5,7 +5,10 @@
  * 只通过环境变量与 AppleScript 驱动真实应用，不修改产品行为：
  *   node scripts/app-smoke.mjs --out <log> [--fault <ids>] [--login-launch]
  *        [--capture <png>] [--close-after-ms <n>] [--second-instance] [--reopen]
- *        [--hold-ms <n>] [--quit applescript|none] [--app <path>]
+ *        [--hold-ms <n>] [--quit applescript|none] [--app <path>] [--expect-db <path>]
+ *
+ * `--expect-db <path>`：断言打包后的应用真的在主进程打开了本机状态库：
+ * 文件存在、文件头是 WAL 模式、`schema_migrations` 里有版本记账。
  */
 
 import { spawn } from 'node:child_process';
@@ -31,6 +34,7 @@ function parseArgs(argv) {
     quit: 'applescript',
     holdMs: 0,
     timeoutMs: 30000,
+    expectDb: null,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
@@ -47,6 +51,7 @@ function parseArgs(argv) {
     else if (key === '--quit') args.quit = next();
     else if (key === '--hold-ms') args.holdMs = Number(next());
     else if (key === '--timeout-ms') args.timeoutMs = Number(next());
+    else if (key === '--expect-db') args.expectDb = next();
     else throw new Error(`未知参数 ${key}`);
   }
   return args;
@@ -145,6 +150,40 @@ summary.steps.push({ step: 'startup', ok: started });
 if (started) {
   const line = lines.find(entry => entry.includes('"message":"启动完成"'));
   note(`启动完成：${line}`);
+}
+
+if (args.expectDb) {
+  const dbPath = path.resolve(args.expectDb);
+  const databaseStep = { path: dbPath };
+  // 宿主日志给 host_service 的消息带 `[服务 id]` 前缀，所以只匹配消息体。
+  const databaseReady = await waitFor('本机状态库已就绪', 10000);
+  databaseStep.serviceReady = databaseReady;
+  try {
+    await fs.access(dbPath);
+    databaseStep.exists = true;
+    // SQLite 文件头第 18/19 字节是读写版本：2 = WAL。
+    const handle = await fs.open(dbPath, 'r');
+    const header = Buffer.alloc(20);
+    await handle.read(header, 0, 20, 0);
+    await handle.close();
+    databaseStep.walHeader = header[18] === 2 && header[19] === 2;
+    const { DatabaseSync } = await import('node:sqlite');
+    const connection = new DatabaseSync(dbPath);
+    const row = connection
+      .prepare('SELECT MAX(version) AS version FROM schema_migrations')
+      .get();
+    databaseStep.schemaVersion = row?.version ?? null;
+    const tableRow = connection
+      .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table'")
+      .get();
+    databaseStep.tableCount = Number(tableRow?.n ?? 0);
+    connection.close();
+  } catch (error) {
+    databaseStep.exists = false;
+    databaseStep.error = error instanceof Error ? error.message : String(error);
+  }
+  note(`本机状态库检查：${JSON.stringify(databaseStep)}`);
+  summary.steps.push({ step: 'database', ...databaseStep });
 }
 
 if (args.secondInstance) {
