@@ -2,12 +2,12 @@
 applied version 1 (k1_schema_v1)
     collect_test.go:156: first sync: combinations=8 collected=1600 written=1600 noop=0 skipped=0 rejected=0
     collect_test.go:189: second sync: combinations=8 collected=1600 written=0 noop=1600 skipped=0 rejected=0
---- PASS: TestCollectIntegration (7.68s)
+--- PASS: TestCollectIntegration (7.48s)
 === RUN   TestCollectRevisionIntegration
 applied version 1 (k1_schema_v1)
     collect_test.go:264: third sync: combinations=1 collected=200 written=1 noop=199 skipped=0 rejected=0
     collect_test.go:297: poll: combinations=1 collected=0 written=1 noop=98 skipped=1 rejected=0
---- PASS: TestCollectRevisionIntegration (0.83s)
+--- PASS: TestCollectRevisionIntegration (1.18s)
 === RUN   TestCollectQuoteVolumeAdjudication
 applied version 1 (k1_schema_v1)
     quote_volume_test.go:91: sync: combinations=1 collected=200 written=200 noop=0 skipped=0 rejected=1
@@ -15,6 +15,6 @@ applied version 1 (k1_schema_v1)
     quote_volume_test.go:125: missing quote volume: open_time=2026-12-06 18:15:00+00 state=closed quote_volume=NULL trade_count=NULL
     quote_volume_test.go:135: invalid quote volume: open_time=2026-12-06T18:10:00Z rows=0 (the whole row was rejected)
     quote_volume_test.go:148: stored rows=200, every trade_count is NULL, every quote_volume is a decimal or NULL
---- PASS: TestCollectQuoteVolumeAdjudication (0.67s)
+--- PASS: TestCollectQuoteVolumeAdjudication (0.76s)
 PASS
-ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	9.306s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	9.546s
