@@ -35,6 +35,13 @@ export type WindowSelection =
   | { readonly ok: true; readonly window: readonly NormalizedCandle[] }
   | { readonly ok: false; readonly reason: ObservableReason; readonly detail: string };
 
+/** 一根 K 线在输入序列里的位置（用于排序、定位与错误信息）。 */
+interface CandlePosition {
+  readonly candle: CandleInput;
+  readonly index: number;
+  readonly openMs: number;
+}
+
 /** 解析 UTC ISO-8601 时间戳；非 UTC 或非法时刻一律抛输入错误。 */
 export function parseTimestamp(value: unknown, field: string): number {
   if (typeof value !== 'string' || !TIMESTAMP_PATTERN.test(value)) {
@@ -104,7 +111,7 @@ export function selectWarmupWindow(request: IndicatorRequest): WindowSelection {
 
   const targetMs = parseTimestamp(request.target_open_time, 'target_open_time');
 
-  const upToTarget = request.candles
+  const upToTarget: CandlePosition[] = request.candles
     .map((candle, index) => ({
       candle,
       index,
@@ -132,8 +139,8 @@ export function selectWarmupWindow(request: IndicatorRequest): WindowSelection {
   const selected = upToTarget.slice(upToTarget.length - WARMUP_BARS);
 
   for (let index = 1; index < selected.length; index += 1) {
-    const previous = selected[index - 1] as { openMs: number; candle: CandleInput };
-    const current = selected[index] as { openMs: number; candle: CandleInput };
+    const previous = selected[index - 1] as CandlePosition;
+    const current = selected[index] as CandlePosition;
     if (current.openMs === previous.openMs) {
       throw new IndicatorInputError('invalid_candle_shape', '同一 open_time 出现多根 K 线', {
         open_time: current.candle.open_time,
