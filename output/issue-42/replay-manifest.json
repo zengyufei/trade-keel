@@ -1,0 +1,646 @@
+{
+  "issue": 42,
+  "base_commit": "44faf2636833c003958eea59e22ca9529bf418aa",
+  "origin_main": "44faf2636833c003958eea59e22ca9529bf418aa",
+  "node": "v24.11.1",
+  "scenario_count": 20,
+  "all_byte_identical": true,
+  "scenarios": [
+    {
+      "id": "observable-only",
+      "sample_ids": [
+        "42-observable-only"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "NOT RUN",
+          "state": "waiting_pullback",
+          "rejection_reason": "observable_only",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/observable-only/run-1/replay.json",
+            "run_2": "output/issue-42/replay/observable-only/run-2/replay.json",
+            "sha256": "ce7ca39577a0c8cee75b765708df6ee8e5e86f376bf3f08c1e9691d7c3410f99"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/observable-only/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/observable-only/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fixed-smoke",
+      "sample_ids": [
+        "42-sqlite-fixed-smoke"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "managing_position",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/fixed-smoke/run-1/replay.json",
+            "run_2": "output/issue-42/replay/fixed-smoke/run-2/replay.json",
+            "sha256": "c66ffea2c1941077e59a45b67bc8087ecb4a317b844feec65c713f0a1947b587"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/fixed-smoke/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/fixed-smoke/run-2/database_dump.json",
+            "sha256": "81cedbcbc0157dcc1a708e23cb0e00bd97b71e3007af0b30afc4ffa1f78b974d"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-1-bar-12-valid",
+      "sample_ids": [
+        "42-row-1-bar-12-valid"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "managing_position",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-1-bar-12-valid/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-1-bar-12-valid/run-2/replay.json",
+            "sha256": "2239142297cdbb4d8085a1748d7201b13b35279d71fb9f589b86ec4ced7bd55f"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-1-bar-12-valid/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-1-bar-12-valid/run-2/database_dump.json",
+            "sha256": "6f7d51bace086593626b39f686fc3d711f7cfa412d7f23548c797c553ed0dfc4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-1-bar-13-expired",
+      "sample_ids": [
+        "42-row-1-bar-13-expired"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "intent_expired",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-1-bar-13-expired/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-1-bar-13-expired/run-2/replay.json",
+            "sha256": "8d7aa2848151eb25a846581ba4d32ad6e415dda32c9e8dbec6dc9dbd34371b97"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-1-bar-13-expired/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-1-bar-13-expired/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-2-no-backfill",
+      "sample_ids": [
+        "42-row-2-no-backfill"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "managing_position",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-2-no-backfill/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-2-no-backfill/run-2/replay.json",
+            "sha256": "8cddc3d3b33b98a57624d2814779ffbf1cb80b50e6d6680fd03f31cf63a045f1"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-2-no-backfill/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-2-no-backfill/run-2/database_dump.json",
+            "sha256": "1595ec92750c274cc6f179da00616ed80747bb2c64e1b58d457c919cf606e7c6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-2-right-bar-2-crossing",
+      "sample_ids": [
+        "42-row-2-right-bar-2-crossing"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "waiting_pullback",
+          "rejection_reason": null,
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-2-right-bar-2-crossing/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-2-right-bar-2-crossing/run-2/replay.json",
+            "sha256": "ffef3f58273db18149c8ee21c9be8609da224685897adb483d74c9f5d98f36f1"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-2-right-bar-2-crossing/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-2-right-bar-2-crossing/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-5a-wide-stop",
+      "sample_ids": [
+        "42-row-5a-wide-stop"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "risk_stop_too_wide",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-5a-wide-stop/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-5a-wide-stop/run-2/replay.json",
+            "sha256": "aff7ce06ee78b90871d31cc9f7999b1605a09d7c5600be4afcad7239ce50594e"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-5a-wide-stop/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-5a-wide-stop/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-5b-blocked-entry",
+      "sample_ids": [
+        "42-row-5b-blocked-entry"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "time_window_blocked",
+          "tables": [
+            "orders",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-5b-blocked-entry/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-5b-blocked-entry/run-2/replay.json",
+            "sha256": "87f3ef59b318c98c1f17f0907fed2aa8f6a22fa835358c5f8ed898161271d8f6"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-5b-blocked-entry/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-5b-blocked-entry/run-2/database_dump.json",
+            "sha256": "a1c6a629756c7ceaa7bc5d373910f5986c1954b5620c593c72c523b01185c7a7"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-6-ioc-partial-restart",
+      "sample_ids": [
+        "42-row-6-ioc-partial",
+        "42-row-6-post-restart"
+      ],
+      "stages": [
+        {
+          "label": "stage-1",
+          "conclusion": "PASS",
+          "state": "managing_position",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-6-ioc-partial-restart/run-1/stage-1-replay.json",
+            "run_2": "output/issue-42/replay/row-6-ioc-partial-restart/run-2/stage-1-replay.json",
+            "sha256": "be4ac602b6b60c46793e851bcded7580cef43aaf8a88701d6fec44cd53b4f2d4"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-6-ioc-partial-restart/run-1/stage-1-database_dump.json",
+            "run_2": "output/issue-42/replay/row-6-ioc-partial-restart/run-2/stage-1-database_dump.json",
+            "sha256": "ece42daae8d71950860d71562df40fe89e76ca97c740e52938d6b89de13f83e0"
+          }
+        },
+        {
+          "label": "stage-2",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "protection_unconfirmed",
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-6-ioc-partial-restart/run-1/stage-2-replay.json",
+            "run_2": "output/issue-42/replay/row-6-ioc-partial-restart/run-2/stage-2-replay.json",
+            "sha256": "601bb6175f2869233d5557997b6e614e426a0cb7e6f1c3cd4e3a58a8f910f6b7"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-6-ioc-partial-restart/run-1/stage-2-database_dump.json",
+            "run_2": "output/issue-42/replay/row-6-ioc-partial-restart/run-2/stage-2-database_dump.json",
+            "sha256": "ece42daae8d71950860d71562df40fe89e76ca97c740e52938d6b89de13f83e0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-8-direct-plus-3r",
+      "sample_ids": [
+        "42-row-8-direct-plus-3r"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-8-direct-plus-3r/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-8-direct-plus-3r/run-2/replay.json",
+            "sha256": "ede5183257bb6a08d4659370c2bdf6e6a279536b7b10f40aa198b3ce32fb3800"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-8-direct-plus-3r/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-8-direct-plus-3r/run-2/database_dump.json",
+            "sha256": "dae42869ad502fc033c210e6ee36145e55a4c29e087331f5f73180c6f3319348"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-8-first-target-below-min",
+      "sample_ids": [
+        "42-row-8-first-target-below-min"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-8-first-target-below-min/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-8-first-target-below-min/run-2/replay.json",
+            "sha256": "9591be4c1e7301da547d6e7cd43ca0e18668713db6228e2f757872e46964e189"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-8-first-target-below-min/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-8-first-target-below-min/run-2/database_dump.json",
+            "sha256": "0696a3e796dc9794f1e6f1dfd2b1f93d446f8845183eaf21add16409776dcf83"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-9-stop-exit-in-block",
+      "sample_ids": [
+        "42-row-9-stop-exit-in-block"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-9-stop-exit-in-block/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-9-stop-exit-in-block/run-2/replay.json",
+            "sha256": "e09815625be2ec0d2385124897def4dca8709b5cf9d0180a7a480fd11b685606"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-9-stop-exit-in-block/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-9-stop-exit-in-block/run-2/database_dump.json",
+            "sha256": "ebf593eec9cbadd93227088d5986c3290128c599ed796bf9ecfc70c968a8bfd6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "row-9-plus-1r-maintenance-in-block",
+      "sample_ids": [
+        "42-row-9-plus-1r-maintenance-in-block"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/row-9-plus-1r-maintenance-in-block/run-1/replay.json",
+            "run_2": "output/issue-42/replay/row-9-plus-1r-maintenance-in-block/run-2/replay.json",
+            "sha256": "245737c980c8184d465ffa8e24b4527bb401885a408dc1b7275e3e25e5f261e1"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/row-9-plus-1r-maintenance-in-block/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/row-9-plus-1r-maintenance-in-block/run-2/database_dump.json",
+            "sha256": "30980585a7b2e6960545041434da101255f4576346e47e3f7b211102fb883c94"
+          }
+        }
+      ]
+    },
+    {
+      "id": "derived-limit-outside-band",
+      "sample_ids": [
+        "42-buy-outside-limit-band"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "exchange_rejected",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/derived-limit-outside-band/run-1/replay.json",
+            "run_2": "output/issue-42/replay/derived-limit-outside-band/run-2/replay.json",
+            "sha256": "5619964be0a907aa759ff96b880b77a673be1344789fde146fd3aaefbf9a2cfe"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/derived-limit-outside-band/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/derived-limit-outside-band/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "derived-zero-fill-no-retry",
+      "sample_ids": [
+        "42-ioc-zero-fill-no-retry"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/derived-zero-fill-no-retry/run-1/replay.json",
+            "run_2": "output/issue-42/replay/derived-zero-fill-no-retry/run-2/replay.json",
+            "sha256": "88e706c3d5abcc336760430567af8a20923bae4459248ef7359f39a39cea0ba2"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/derived-zero-fill-no-retry/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/derived-zero-fill-no-retry/run-2/database_dump.json",
+            "sha256": "dcae72f52c96f3254340df854b64d930f981daa04fd3203d4c302cf7080f1ade"
+          }
+        }
+      ]
+    },
+    {
+      "id": "derived-stale-quote",
+      "sample_ids": [
+        "42-quote-age-over-2s"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": "stale_market_data",
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/derived-stale-quote/run-1/replay.json",
+            "run_2": "output/issue-42/replay/derived-stale-quote/run-2/replay.json",
+            "sha256": "b7248a3137e2885368eeb95b4fa3dfa490c409cf911c729d6da8970862c48301"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/derived-stale-quote/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/derived-stale-quote/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-bar-stop-vs-3r",
+      "sample_ids": [
+        "42-same-bar-stop-vs-3r"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "completed",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/same-bar-stop-vs-3r/run-1/replay.json",
+            "run_2": "output/issue-42/replay/same-bar-stop-vs-3r/run-2/replay.json",
+            "sha256": "de313eac403e5f8983b860d4f06dc08a2923ebc2b2f02644e7d65c256b198d27"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/same-bar-stop-vs-3r/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/same-bar-stop-vs-3r/run-2/database_dump.json",
+            "sha256": "1e63d65c9c99eccce80a3437490e8d750da12fda88e2e215bd03935def75eab3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-time-close-valid",
+      "sample_ids": [
+        "42-same-time-close-valid"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "managing_position",
+          "rejection_reason": null,
+          "tables": [
+            "orders",
+            "fills",
+            "positions",
+            "protections",
+            "ledger_entries",
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/same-time-close-valid/run-1/replay.json",
+            "run_2": "output/issue-42/replay/same-time-close-valid/run-2/replay.json",
+            "sha256": "9d6a05fefd59594c1c6648a8d6e3eefafec6c4f3d7e81e5347401c4e2998e3eb"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/same-time-close-valid/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/same-time-close-valid/run-2/database_dump.json",
+            "sha256": "0b4ce02877e7448af013685325172e6a2741729fd47b5e03d139e0294c9fab66"
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-time-close-invalidated",
+      "sample_ids": [
+        "42-same-time-close-invalidated"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "PASS",
+          "state": "ended",
+          "rejection_reason": null,
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/same-time-close-invalidated/run-1/replay.json",
+            "run_2": "output/issue-42/replay/same-time-close-invalidated/run-2/replay.json",
+            "sha256": "36eb684d513a1837ac6c2fb394f0f42946d08cf73f522feb858e961585735310"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/same-time-close-invalidated/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/same-time-close-invalidated/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing-all-quotes",
+      "sample_ids": [
+        "42-missing-all-quotes"
+      ],
+      "stages": [
+        {
+          "label": "replay",
+          "conclusion": "NOT RUN",
+          "state": "triggered",
+          "rejection_reason": null,
+          "tables": [
+            "risk_state"
+          ],
+          "byte_identical": true,
+          "replay": {
+            "run_1": "output/issue-42/replay/missing-all-quotes/run-1/replay.json",
+            "run_2": "output/issue-42/replay/missing-all-quotes/run-2/replay.json",
+            "sha256": "8e52ad491bf8068935e6c5f9d12e002932b57a0c49a501689b0ca2eef58100dc"
+          },
+          "database_dump": {
+            "run_1": "output/issue-42/replay/missing-all-quotes/run-1/database_dump.json",
+            "run_2": "output/issue-42/replay/missing-all-quotes/run-2/database_dump.json",
+            "sha256": "ba17620020ce4a1d10a0f7fd156cdbd59946baae07362f6a36cff643917f39ba"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+$ git diff --check
+(no output)
+exit=0
+
+$ git diff HEAD --check
+(no output)
+exit=0

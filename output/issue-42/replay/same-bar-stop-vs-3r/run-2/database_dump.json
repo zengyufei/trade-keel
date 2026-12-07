@@ -1,0 +1,189 @@
+[
+  {
+    "table": "orders",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "client_order_id": "42-same-bar-stop-vs-3r-entry",
+      "intent_id": "42-same-bar-stop-vs-3r-intent",
+      "exchange_order_id": null,
+      "instId": "BTC-USDT",
+      "side": "buy",
+      "order_type": "limit",
+      "state": "filled",
+      "price": "100.15000000",
+      "quantity": "0.14900000",
+      "filled_quantity": "0.14900000",
+      "average_price": "100.06000000",
+      "fee_total": "0.00745447",
+      "currency": "USDT",
+      "reason_code": null,
+      "created_at": "2026-01-10T08:35:01.000Z",
+      "updated_at": "2026-01-10T08:35:01.000Z"
+    }
+  },
+  {
+    "table": "orders",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "client_order_id": "42-same-bar-stop-vs-3r-exit-0",
+      "intent_id": "42-same-bar-stop-vs-3r-exit-intent-0",
+      "exchange_order_id": null,
+      "instId": "BTC-USDT",
+      "side": "sell",
+      "order_type": "market",
+      "state": "filled",
+      "price": null,
+      "quantity": "0.14900000",
+      "filled_quantity": "0.14900000",
+      "average_price": "99.70000000",
+      "fee_total": "0.00742765",
+      "currency": "USDT",
+      "reason_code": null,
+      "created_at": "2026-01-10T08:40:00Z",
+      "updated_at": "2026-01-10T08:40:00Z"
+    }
+  },
+  {
+    "table": "fills",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "fill_id": "42-same-bar-stop-vs-3r-entry-f001",
+      "client_order_id": "42-same-bar-stop-vs-3r-entry",
+      "instId": "BTC-USDT",
+      "side": "buy",
+      "quantity": "0.14900000",
+      "price": "100.06000000",
+      "notional": "14.90894000",
+      "fee_rate": "0.00050000",
+      "fee_amount": "0.00745447",
+      "fee_currency": "USDT",
+      "liquidity": "taker",
+      "filled_at": "2026-01-10T08:35:01.000Z"
+    }
+  },
+  {
+    "table": "fills",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "fill_id": "42-same-bar-stop-vs-3r-exit-0-f001",
+      "client_order_id": "42-same-bar-stop-vs-3r-exit-0",
+      "instId": "BTC-USDT",
+      "side": "sell",
+      "quantity": "0.14900000",
+      "price": "99.70000000",
+      "notional": "14.85530000",
+      "fee_rate": "0.00050000",
+      "fee_amount": "0.00742765",
+      "fee_currency": "USDT",
+      "liquidity": "taker",
+      "filled_at": "2026-01-10T08:40:00Z"
+    }
+  },
+  {
+    "table": "positions",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "position_id": "pos-42-same-bar-stop-vs-3r-entry",
+      "instId": "BTC-USDT",
+      "base_ccy": "BTC",
+      "quote_ccy": "USDT",
+      "ownership": "strategy",
+      "direction": "long",
+      "state": "closed",
+      "quantity": "0.00000000",
+      "average_entry_price": "100.06000000",
+      "realized_pnl": "-0.05364000",
+      "margin": "0.00000000",
+      "leverage": "1.00000000",
+      "opened_at": "2026-01-10T08:35:01.000Z",
+      "updated_at": "2026-01-10T08:40:00Z"
+    }
+  },
+  {
+    "table": "protections",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "protection_id": "0bc26a11bc58150887480f4d8b2ddaea",
+      "position_id": "pos-42-same-bar-stop-vs-3r-entry",
+      "kind": "stop_loss",
+      "state": "active",
+      "quantity": "0.14900000",
+      "trigger_price": "99.73000000",
+      "confirmation_source": "sandbox_sim",
+      "exchange_order_id": null,
+      "reason_code": null,
+      "created_at": "2026-01-10T08:35:01.000Z",
+      "updated_at": "2026-01-10T08:35:01.000Z"
+    }
+  },
+  {
+    "table": "ledger_entries",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "entry_id": "42-same-bar-stop-vs-3r-entry-f001-fee",
+      "entry_type": "fee",
+      "amount": "-0.00745447",
+      "currency": "USDT",
+      "instId": "BTC-USDT",
+      "reference_id": "42-same-bar-stop-vs-3r-entry-f001",
+      "occurred_at": "2026-01-10T08:35:01.000Z",
+      "created_at": "2026-01-10T08:35:01.000Z"
+    }
+  },
+  {
+    "table": "ledger_entries",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "entry_id": "42-same-bar-stop-vs-3r-exit-0-f001-fee",
+      "entry_type": "fee",
+      "amount": "-0.00742765",
+      "currency": "USDT",
+      "instId": "BTC-USDT",
+      "reference_id": "42-same-bar-stop-vs-3r-exit-0-f001",
+      "occurred_at": "2026-01-10T08:40:00Z",
+      "created_at": "2026-01-10T08:40:00Z"
+    }
+  },
+  {
+    "table": "ledger_entries",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "entry_id": "42-same-bar-stop-vs-3r-exit-0-f001-pnl",
+      "entry_type": "realized_pnl",
+      "amount": "-0.05364000",
+      "currency": "USDT",
+      "instId": "BTC-USDT",
+      "reference_id": "42-same-bar-stop-vs-3r-exit-0-f001",
+      "occurred_at": "2026-01-10T08:40:00Z",
+      "created_at": "2026-01-10T08:40:00Z"
+    }
+  },
+  {
+    "table": "risk_state",
+    "row": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_42",
+      "base_equity": "1000.00000000",
+      "ratio": "1.00000000",
+      "total_equity": "1000.00000000",
+      "realized_pnl": "0.00000000",
+      "net_deposit": "1000.00000000",
+      "day_reserved": "0.00000000",
+      "swing_reserved": "0.00000000",
+      "day_anchor": "1000.00000000",
+      "week_anchor": "1000.00000000",
+      "high_water": "1000.00000000",
+      "halt_flags": "none",
+      "updated_at": "2026-01-10T00:00:00Z"
+    }
+  }
+]

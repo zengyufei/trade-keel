@@ -182,3 +182,19 @@ export {
   type RiskGateDecision,
   type SizingPlanInput,
 } from './recovery';
+export {
+  replay,
+  replayStrategyAV01,
+  type ReplayBlockFact,
+  type ReplayCandle,
+  type ReplayConclusion,
+  type ReplayEntry,
+  type ReplayExit,
+  type ReplayFixture,
+  type ReplayOutput,
+  type ReplayQuote,
+  type ReplaySignal,
+  type ReplaySetupState,
+  type ReplayDirection,
+  type ReplayDumpRow,
+} from './strategy-a-v01';

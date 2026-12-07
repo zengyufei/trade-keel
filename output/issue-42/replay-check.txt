@@ -1,0 +1,29 @@
+Issue #42 deterministic replay evidence
+base_commit: 44faf2636833c003958eea59e22ca9529bf418aa
+origin_main: 44faf2636833c003958eea59e22ca9529bf418aa
+node: v24.11.1
+scenarios: 20
+all_byte_identical: true
+
+scenario | stage | conclusion | state | rejection_reason | tables
+observable-only | replay | NOT RUN | waiting_pullback | observable_only | risk_state
+fixed-smoke | replay | PASS | managing_position |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-1-bar-12-valid | replay | PASS | managing_position |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-1-bar-13-expired | replay | PASS | ended | intent_expired | risk_state
+row-2-no-backfill | replay | PASS | managing_position |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-2-right-bar-2-crossing | replay | PASS | waiting_pullback |  | risk_state
+row-5a-wide-stop | replay | PASS | ended | risk_stop_too_wide | risk_state
+row-5b-blocked-entry | replay | PASS | ended | time_window_blocked | orders,risk_state
+row-6-ioc-partial-restart | stage-1 | PASS | managing_position |  | orders,fills,positions,ledger_entries,risk_state
+row-6-ioc-partial-restart | stage-2 | PASS | ended | protection_unconfirmed | orders,fills,positions,ledger_entries,risk_state
+row-8-direct-plus-3r | replay | PASS | completed |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-8-first-target-below-min | replay | PASS | completed |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-9-stop-exit-in-block | replay | PASS | completed |  | orders,fills,positions,protections,ledger_entries,risk_state
+row-9-plus-1r-maintenance-in-block | replay | PASS | completed |  | orders,fills,positions,protections,ledger_entries,risk_state
+derived-limit-outside-band | replay | PASS | ended | exchange_rejected | risk_state
+derived-zero-fill-no-retry | replay | PASS | ended |  | orders,risk_state
+derived-stale-quote | replay | PASS | ended | stale_market_data | risk_state
+same-bar-stop-vs-3r | replay | PASS | completed |  | orders,fills,positions,protections,ledger_entries,risk_state
+same-time-close-valid | replay | PASS | managing_position |  | orders,fills,positions,protections,ledger_entries,risk_state
+same-time-close-invalidated | replay | PASS | ended |  | risk_state
+missing-all-quotes | replay | NOT RUN | triggered |  | risk_state
