@@ -258,7 +258,6 @@ func (c *Collector) write(ctx context.Context, candle okx.Candle, stats *Stats) 
 		}
 		revision = existing.Revision + 1
 	}
-	quoteVolume := candle.QuoteVolume
 	applied, err := store.UpsertCandle(ctx, c.options.Conn, store.Candle{
 		Exchange:    okx.Exchange,
 		InstID:      candle.InstID,
@@ -271,7 +270,7 @@ func (c *Collector) write(ctx context.Context, candle okx.Candle, stats *Stats) 
 		Low:         candle.Low,
 		Close:       candle.Close,
 		Volume:      candle.Volume,
-		QuoteVolume: &quoteVolume,
+		QuoteVolume: candle.QuoteVolume,
 	})
 	if err != nil {
 		return false, err
@@ -292,10 +291,10 @@ func sameCandle(stored store.Candle, candle okx.Candle) bool {
 	if stored.Low != candle.Low || stored.Close != candle.Close || stored.Volume != candle.Volume {
 		return false
 	}
-	if stored.QuoteVolume == nil {
-		return candle.QuoteVolume == ""
+	if stored.QuoteVolume == nil || candle.QuoteVolume == nil {
+		return stored.QuoteVolume == nil && candle.QuoteVolume == nil
 	}
-	return *stored.QuoteVolume == candle.QuoteVolume
+	return *stored.QuoteVolume == *candle.QuoteVolume
 }
 
 // oldestTimestamp reads the timestamp of a raw row without validating it.

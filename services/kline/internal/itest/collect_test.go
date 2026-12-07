@@ -164,8 +164,10 @@ func TestCollectIntegration(t *testing.T) {
 	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE trade_count IS NOT NULL"); got != "0" {
 		t.Fatalf("rows with a trade count: %s", got)
 	}
-	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE quote_volume IS NULL"); got != "0" {
-		t.Fatalf("rows without a quote volume: %s", got)
+	// The #17 adjudication: a quote volume is a decimal string or NULL, never
+	// a broken decimal and never an empty string.
+	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE quote_volume IS NOT NULL AND quote_volume !~ '^[0-9]+(\\.[0-9]+)?$'"); got != "0" {
+		t.Fatalf("rows with an invalid quote volume: %s", got)
 	}
 	if got := scalar(t, conn, "SELECT count(*) FROM candle WHERE state <> 'closed'"); got != "0" {
 		t.Fatalf("rows that are not closed: %s", got)

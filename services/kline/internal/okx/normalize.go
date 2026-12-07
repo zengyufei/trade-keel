@@ -7,7 +7,9 @@ import (
 )
 
 // Candle is one validated candle. Every numeric field stays a decimal string
-// so no value ever passes through a float.
+// so no value ever passes through a float. QuoteVolume is nil when the
+// source does not provide it: a missing quote volume is stored as NULL and
+// never as an empty string.
 type Candle struct {
 	InstID      string
 	Bar         string
@@ -18,7 +20,7 @@ type Candle struct {
 	Low         string
 	Close       string
 	Volume      string
-	QuoteVolume string
+	QuoteVolume *string
 }
 
 // RejectError reports why one row was refused. It never carries the raw row.
@@ -35,22 +37,29 @@ func (e *RejectError) Error() string {
 // rowFields is the OKX candle row width.
 const rowFields = 9
 
+// rowFieldsWithoutQuoteVolume is the width of a row that does not carry the
+// quote volume field at all.
+const rowFieldsWithoutQuoteVolume = 8
+
 // Normalize turns one OKX row into a validated candle. The row layout is
 // [ts, open, high, low, close, volume, volume_currency, quote_volume,
-// confirm]. Any rule failure rejects the whole row; a half-valid row is
-// never returned.
+// confirm]. A missing quote volume keeps the row and leaves the quote volume
+// unset, so the stored column is NULL and never an empty string; an invalid
+// one rejects the whole row. Any other rule failure rejects the whole row
+// too; a half-valid row is never returned.
 func Normalize(instID, bar string, row []string) (Candle, error) {
 	durationMS, err := BarDuration(bar)
 	if err != nil {
 		return Candle{}, &RejectError{InstID: instID, Bar: bar, Reason: err.Error()}
 	}
-	if len(row) != rowFields {
-		return Candle{}, reject(instID, bar, "row has %d fields, want %d", len(row), rowFields)
+	fields, err := alignRow(instID, bar, row)
+	if err != nil {
+		return Candle{}, err
 	}
 
-	timestamp, err := parseTimestamp(row[0])
+	timestamp, err := parseTimestamp(fields[0])
 	if err != nil {
-		return Candle{}, reject(instID, bar, "timestamp %q is not an integer number of milliseconds", row[0])
+		return Candle{}, reject(instID, bar, "timestamp %q is not an integer number of milliseconds", fields[0])
 	}
 	// The alignment rule lives in the validation layer, not at the request
 	// entry, so every row is checked wherever it came from.
@@ -64,11 +73,11 @@ func Normalize(instID, bar string, row []string) (Candle, error) {
 		name  string
 		value string
 	}{
-		{"open", row[1]},
-		{"high", row[2]},
-		{"low", row[3]},
-		{"close", row[4]},
-		{"volume", row[5]},
+		{"open", fields[1]},
+		{"high", fields[2]},
+		{"low", fields[3]},
+		{"close", fields[4]},
+		{"volume", fields[5]},
 	}
 	for _, entry := range values {
 		if !DecimalSyntax(entry.value) {
@@ -78,17 +87,12 @@ func Normalize(instID, bar string, row []string) (Candle, error) {
 			return Candle{}, reject(instID, bar, "%s %q must be a non-negative decimal", entry.name, entry.value)
 		}
 	}
-	if row[7] == "" {
-		return Candle{}, reject(instID, bar, "quote_volume is missing")
-	}
-	if !DecimalSyntax(row[7]) {
-		return Candle{}, reject(instID, bar, "quote_volume %q is not a decimal string", row[7])
-	}
-	if !DecimalUnsigned(row[7]) {
-		return Candle{}, reject(instID, bar, "quote_volume %q must be a non-negative decimal", row[7])
+	quoteVolume, err := quoteVolumeValue(instID, bar, fields[7])
+	if err != nil {
+		return Candle{}, err
 	}
 
-	open, high, low, close := row[1], row[2], row[3], row[4]
+	open, high, low, close := fields[1], fields[2], fields[3], fields[4]
 	if CompareDecimal(low, high) > 0 {
 		return Candle{}, reject(instID, bar, "low %s is above high %s", low, high)
 	}
@@ -99,9 +103,9 @@ func Normalize(instID, bar string, row []string) (Candle, error) {
 		return Candle{}, reject(instID, bar, "close %s is outside low..high (%s..%s)", close, low, high)
 	}
 
-	state, err := stateFromConfirm(row[8])
+	state, err := stateFromConfirm(fields[8])
 	if err != nil {
-		return Candle{}, reject(instID, bar, "confirm %q is not a known state", row[8])
+		return Candle{}, reject(instID, bar, "confirm %q is not a known state", fields[8])
 	}
 
 	return Candle{
@@ -113,8 +117,8 @@ func Normalize(instID, bar string, row []string) (Candle, error) {
 		High:        high,
 		Low:         low,
 		Close:       close,
-		Volume:      row[5],
-		QuoteVolume: row[7],
+		Volume:      fields[5],
+		QuoteVolume: quoteVolume,
 	}, nil
 }
 
@@ -130,6 +134,52 @@ func CloseTime(openTime string, bar string) (string, error) {
 		return "", fmt.Errorf("open_time %q is not RFC3339: %w", openTime, err)
 	}
 	return parsed.UTC().Add(time.Duration(durationMS) * time.Millisecond).Format(time.RFC3339), nil
+}
+
+// alignRow maps one raw row onto the frozen nine field layout. A row that
+// does not carry the quote volume field at all is padded with an empty quote
+// volume, so the row is kept and the quote volume ends up NULL. The confirm
+// flag is required and has a two value domain, so a short row only counts as
+// a row without a quote volume when its last field is that flag. Every other
+// width is a malformed row.
+func alignRow(instID, bar string, row []string) ([]string, error) {
+	switch len(row) {
+	case rowFields:
+		return row, nil
+	case rowFieldsWithoutQuoteVolume:
+		last := row[rowFieldsWithoutQuoteVolume-1]
+		if _, err := stateFromConfirm(last); err != nil {
+			return nil, reject(instID, bar, "row has %d fields, want %d: %s",
+				len(row), rowFields, err.Error())
+		}
+		aligned := make([]string, 0, rowFields)
+		aligned = append(aligned, row[:rowFieldsWithoutQuoteVolume-1]...)
+		aligned = append(aligned, "")
+		aligned = append(aligned, last)
+		return aligned, nil
+	default:
+		return nil, reject(instID, bar, "row has %d fields, want %d", len(row), rowFields)
+	}
+}
+
+// quoteVolumeValue reads the quote volume slot. A slot that carries no value
+// is a missing quote volume: the candle carries no quote volume and the row
+// is stored with a NULL quote volume. The decoder reads a JSON null as an
+// empty string, so an absent value and a null value are the same case here.
+// A slot that carries a value must be a non-negative decimal; anything else
+// rejects the whole row.
+func quoteVolumeValue(instID, bar, value string) (*string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	if !DecimalSyntax(value) {
+		return nil, reject(instID, bar, "quote_volume %q is not a decimal string", value)
+	}
+	if !DecimalUnsigned(value) {
+		return nil, reject(instID, bar, "quote_volume %q must be a non-negative decimal", value)
+	}
+	kept := value
+	return &kept, nil
 }
 
 // stateFromConfirm maps the OKX confirm flag onto the candle state.

@@ -1,6 +1,6 @@
 # Issue #17 evidence — OKX history collection, normalization and idempotent upsert
 
-All evidence in this directory was produced by the two scripts next to it.
+All evidence in this directory was produced by the scripts next to it.
 The database secret only ever came from `TRADE_KEEL_DB_PASSWORD`; the proxy
 secret only ever comes from `TRADE_KEEL_OKX_PROXY_PASSWORD`. Every file here
 was scanned for both, for the home directory and for temporary paths before
@@ -27,6 +27,10 @@ TRADE_KEEL_DB_PASSWORD=*** ./output/issue-17/run-evidence.sh unit
 TRADE_KEEL_DB_PASSWORD=*** PG_IMAGE=postgres:18 LABEL=pg18 ./output/issue-17/run-evidence.sh pg
 TRADE_KEEL_DB_PASSWORD=*** PG_IMAGE=postgres:19 LABEL=pg19 ./output/issue-17/run-evidence.sh pg
 
+# the quote_volume adjudication, on its own container and its own dynamic port
+TRADE_KEEL_DB_PASSWORD=*** PG_IMAGE=postgres:18 LABEL=quote-volume \
+  ./output/issue-17/run-quote-volume-evidence.sh
+
 # command line surface and the real OKX endpoint
 TRADE_KEEL_DB_PASSWORD=*** PG_HOST=... PG_PORT=... PG_DATABASE=... PG_CONTAINER=... \
 OKX_PROXY_HOST=... OKX_PROXY_PORT=... ./output/issue-17/run-cli-evidence.sh
@@ -41,6 +45,7 @@ OKX_PROXY_HOST=... OKX_PROXY_PORT=... ./output/issue-17/run-cli-evidence.sh
 | `go test ./...` (no network, no PostgreSQL) | PASS — 6 packages | `unit-tests.log` |
 | PostgreSQL 18.7 integration | PASS | `pg18-integration.log` |
 | PostgreSQL 19.0 integration | PASS | `pg19-integration.log` |
+| `quote_volume` adjudication, PostgreSQL 18.7 | PASS | `quote-volume-evidence.log` |
 | `validate` / `health` / `migrate up` / `run` / graceful stop | PASS — exit 0 | `cli-evidence.log` |
 | Unreachable proxy fails closed | PASS — exit 1, one line, no direct connection | `cli-evidence.log` |
 | Spot check against the OKX public page | PASS — exact match | `cli-evidence.log` |
@@ -70,6 +75,49 @@ instrument lines are in `okx-1d-alignment-probe.txt`. The negative `1D`
 sample is retained there as a test fixture. Unit tests cover aligned `1Dutc`
 and misaligned `1D`-style rows for all four instruments in
 `collect/collect_test.go` and `okx/normalize_test.go`.
+
+## The `quote_volume` adjudication
+
+The review of this pull request found the implementation stricter than the
+frozen contract. `docs/architecture/k1-postgres-schema.md` states that
+`quote_volume` is a decimal string that must be stored when the exchange
+provides it and may be `null` when it does not, but the normalizer rejected
+the whole row as soon as the field was missing. That dropped a K line that
+was otherwise valid and would have shown up as a gap in the coverage
+statistics of #19.
+
+The adjudication keeps that contract and settles the two remaining cases:
+
+| Case | Rule | Result |
+| :--- | :--- | :--- |
+| `quote_volume` missing (the field is absent, a JSON null or an empty string) | the row is kept | the candle is written and `quote_volume` reads back as `NULL` |
+| `quote_volume` present but invalid (not a number, negative, unparseable) | the whole row is rejected | nothing is written for that `candle_key`; the record never appears in the database |
+| `trade_count` | always absent | the column is always `NULL`; K1 never invents a value and never stores `0` |
+
+Nothing else in the contract changed. Every other field keeps its
+normalization and validation rule, the row width rule still refuses a
+malformed row, the REST contract is untouched and the database schema
+already allowed a `NULL` quote volume (`candle_quote_volume_decimal_check`),
+so no migration was needed.
+
+The implementation stays in the existing normalize and insert path:
+`okx.quoteVolumeValue` reads the slot and returns no value for a missing
+one, `okx.Candle.QuoteVolume` became a `*string`, `collect.write` passes
+that value straight into `store.UpsertCandle`, which writes `NULL` for a
+missing quote volume, and `collect.sameCandle` treats two missing quote
+volumes as the same content. The decoder reads a JSON `null` as an empty
+string, so a `null` and an empty value are the same case in the validator; a
+row that does not carry the field at all is padded with an empty quote
+volume, and only when its last field is the confirm flag — the confirm flag
+is required, so a short row without it is still a malformed row.
+
+`quote-volume-evidence.log` holds the database-backed proof on PostgreSQL
+18.7: the row without a quote volume is stored and reads back with
+`quote_volume IS NULL` and `trade_count IS NULL`, and the row with the
+invalid quote volume `-1` is rejected as a whole, so
+`SELECT count(*)` for its `candle_key` is `0`. The image digest, the dynamic
+port and the server version are in `quote-volume-environment.txt`. The same
+scenario also runs in `pg18-integration.log` and `pg19-integration.log`.
 
 ## Configuration contract (#124 classes 15–22)
 
@@ -119,11 +167,12 @@ assert that the direct target received zero requests on failure.
 
 Normalization keeps decimals as strings and never parses them as floats: it
 validates syntax only (optional sign, no exponent, no NaN/Inf), requires
-`low <= open,close <= high`, `volume >= 0` and a non-empty `quote_volume`,
-maps `confirm` 1/0 to `closed`/`provisional`, rejects any other value, sets
-`trade_count` to NULL and derives `close_time` for validation without storing
-it. Any invalid row produces one single-line redacted warning, increments the
-rejected count and is skipped; no partial row is written.
+`low <= open,close <= high` and `volume >= 0`, treats a missing
+`quote_volume` as a `NULL` value and rejects an invalid one, maps `confirm`
+1/0 to `closed`/`provisional`, rejects any other value, sets `trade_count` to
+NULL and derives `close_time` for validation without storing it. Any invalid
+row produces one single-line redacted warning, increments the rejected count
+and is skipped; no partial row is written.
 
 Upsert reuses `store.ReadCandle` and `store.UpsertCandle`. A new row starts at
 revision 1; an identical row is a no-op that leaves `updated_at` unchanged;
@@ -146,7 +195,7 @@ first run covered eight combinations (two instruments times `5m`, `1h`,
 | Third sync, one modified closed candle | `written=1`, revision `1` → `2`, `updated_at` advanced |
 | Poll, closed candle reported as provisional | `written=1 noop=98 skipped=1`, warning `closed candle must not regress to provisional`, stored state stayed `closed` |
 | Poll, forming candle | stored as `provisional` at revision 1 |
-| All stored rows | `trade_count` NULL and `quote_volume` non-NULL |
+| All stored rows | `trade_count` NULL and `quote_volume` a decimal or NULL (the fake source provides one for every row, so none is NULL here) |
 
 `pg18-integration.log` and `pg19-integration.log` contain the unedited test
 output; the image digests, dynamic ports and server versions are in the
