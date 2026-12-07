@@ -466,7 +466,7 @@ function toServiceSnapshot(record: ServiceRecord): ServiceSnapshot {
     id: record.id,
     title: record.title,
     required: record.required,
-    dependsOn: [...record.dependsOn],
+    depends_on: [...record.dependsOn],
     service_state: record.state,
     reason: record.reason,
     reason_code: record.reasonCode,

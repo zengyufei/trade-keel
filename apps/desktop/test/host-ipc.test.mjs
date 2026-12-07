@@ -2,40 +2,39 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { DesktopHost } from '../dist/host/desktop-host.js';
-import {
-  HOST_IPC_ALLOWLIST,
-  HOST_IPC_CHANNELS,
-  HOST_IPC_RENDERER_CALLABLE,
-  registerHostIpc,
-} from '../dist/main/host-ipc.js';
+import { registerHostIpc } from '../dist/main/host-ipc.js';
+import { IPC_CHANNELS, IPC_ERROR_MESSAGES } from '../dist/main/ipc-manifest.js';
+import { RENDERER_CALLABLE_CHANNELS } from '../dist/main/ipc-manifest.js';
 import { createEventLog, createTrackingServices } from './helpers.mjs';
+import { createChildFrame, createEvent, createFakeIpcMain, createFrame, createIpcLog } from './ipc-helpers.mjs';
 
-function createFakeIpcMain() {
-  const handlers = new Map();
-  const listeners = new Map();
-  return {
-    handlers,
-    listeners,
-    handle(channel, listener) {
-      handlers.set(channel, listener);
-    },
-    on(channel, listener) {
-      listeners.set(channel, listener);
-    },
-  };
-}
+const RENDERER_ENTRY_PATH = '/Applications/TradeKeel.app/Contents/Resources/app/dist/renderer/index.html';
+const RENDERER_ENTRY_URL = `file://${RENDERER_ENTRY_PATH}`;
 
-function setup() {
+/** 合成标记：只用于验证脱敏链路，绝不是真实凭证。 */
+const MARKER_NAME = 'TK_TEST_SECRET_MARKER';
+const MARKER_VALUE = 'SYNTH_ENV_MARKER_VALUE_DO_NOT_LEAK_9f3a2c';
+process.env[MARKER_NAME] = MARKER_VALUE;
+
+function setup(options = {}) {
+  const log = createEventLog();
   const host = new DesktopHost({
-    services: createTrackingServices([{ id: 'a' }], createEventLog()),
+    services: createTrackingServices(options.services ?? [{ id: 'a' }], log),
   });
   const ipcMain = createFakeIpcMain();
   const calls = { explicitQuit: 0, hideWindow: 0, launchAtLogin: [] };
+  const ipcLog = createIpcLog();
   let enabled = false;
+  const mainFrame = createFrame(RENDERER_ENTRY_URL);
 
   registerHostIpc({
     ipcMain,
-    getSnapshot: () => host.snapshot(),
+    senderPolicy: {
+      mainFrame,
+      rendererEntryPath: RENDERER_ENTRY_PATH,
+      devOrigin: null,
+    },
+    getSnapshot: options.getSnapshot ?? (() => host.snapshot()),
     requestExplicitQuit: () => {
       calls.explicitQuit += 1;
     },
@@ -48,53 +47,244 @@ function setup() {
       enabled = value;
       return enabled;
     },
+    log: (level, message, fields) => {
+      ipcLog.log(level, message, fields);
+    },
   });
 
-  return { host, ipcMain, calls };
+  return { host, ipcMain, calls, ipcLog, mainFrame };
 }
 
-test('只注册白名单通道', () => {
+test('只注册清单里的 renderer 可调用通道；host:state 不注册到 ipcMain', () => {
   const { ipcMain } = setup();
   const registered = [...ipcMain.handlers.keys(), ...ipcMain.listeners.keys()].sort();
-  assert.deepEqual(registered, [...HOST_IPC_RENDERER_CALLABLE].sort());
-  assert.equal(HOST_IPC_ALLOWLIST.length, 6);
-  assert.equal(HOST_IPC_RENDERER_CALLABLE.length, 5);
-  assert.ok(
-    !registered.includes(HOST_IPC_CHANNELS.state),
-    'host:state 只做主进程 → 渲染进程推送，渲染进程不得注册或调用',
-  );
+  assert.deepEqual(registered, [...RENDERER_CALLABLE_CHANNELS].sort());
+  assert.equal(registered.length, 5);
+  assert.ok(!registered.includes(IPC_CHANNELS.state), 'host:state 只做主进程 → 渲染进程推送');
+  assert.ok(!ipcMain.handlers.has(IPC_CHANNELS.state));
+  assert.ok(!ipcMain.listeners.has(IPC_CHANNELS.state));
 });
 
-test('host:snapshot 返回宿主快照（只读状态）', async () => {
-  const { host, ipcMain } = setup();
+test('未知通道没有 handler，也不会误接到已有 handler', async () => {
+  const { ipcMain, host } = setup();
+  let snapshotCalls = 0;
+  ipcMain.handlers.set(IPC_CHANNELS.snapshot, () => {
+    snapshotCalls += 1;
+    return host.snapshot();
+  });
+
+  for (const unknown of ['host:unknown', 'host:snapshot-typo', 'host:snapshot ', 'HOST:SNAPSHOT', 'fs.readFile']) {
+    assert.equal(ipcMain.handlers.has(unknown), false, `${unknown} 不得有 handler`);
+    assert.equal(ipcMain.listeners.has(unknown), false, `${unknown} 不得有 listener`);
+    await assert.rejects(
+      () => ipcMain.invoke(unknown, createEvent(createFrame(RENDERER_ENTRY_URL))),
+      /no handler registered/,
+    );
+  }
+  assert.equal(snapshotCalls, 0, '未知通道不得触发任何已有 handler');
+});
+
+test('允许的调用：快照 / 登录启动 / 显式退出 / 隐藏窗口', async () => {
+  const { ipcMain, calls, mainFrame, host } = setup();
   await host.start();
-  const handler = ipcMain.handlers.get(HOST_IPC_CHANNELS.snapshot);
-  assert.ok(handler);
-  const snapshot = handler({});
+  const event = createEvent(mainFrame);
+
+  const snapshot = await ipcMain.invoke(IPC_CHANNELS.snapshot, event);
   assert.equal(snapshot.host_state, 'ready');
   assert.equal(snapshot.services[0].service_state, 'ready');
-});
 
-test('host:explicit-quit 与 window:hide 触发对应动作', () => {
-  const { ipcMain, calls } = setup();
-  ipcMain.listeners.get(HOST_IPC_CHANNELS.explicitQuit)?.({});
-  ipcMain.listeners.get(HOST_IPC_CHANNELS.hideWindow)?.({});
+  assert.equal(await ipcMain.invoke(IPC_CHANNELS.launchAtLoginGet, event), false);
+  assert.equal(await ipcMain.invoke(IPC_CHANNELS.launchAtLoginSet, event, true), true);
+  assert.equal(await ipcMain.invoke(IPC_CHANNELS.launchAtLoginGet, event), true);
+  assert.deepEqual(calls.launchAtLogin, [true]);
+
+  ipcMain.emit(IPC_CHANNELS.explicitQuit, event);
+  ipcMain.emit(IPC_CHANNELS.hideWindow, event);
   assert.equal(calls.explicitQuit, 1);
   assert.equal(calls.hideWindow, 1);
 });
 
-test('launch_at_login：get 只读，set 仅接受 boolean', () => {
-  const { ipcMain, calls } = setup();
-  const get = ipcMain.handlers.get(HOST_IPC_CHANNELS.launchAtLoginGet);
-  const set = ipcMain.handlers.get(HOST_IPC_CHANNELS.launchAtLoginSet);
-  assert.ok(get && set);
+test('错误 sender：子 frame / 其他 webContents / null 一律 ipc_forbidden 且不执行动作', async () => {
+  const { ipcMain, calls, mainFrame } = setup();
+  const event = createEvent(mainFrame);
 
-  assert.equal(get({}), false);
-  assert.equal(set({}, true), true);
-  assert.equal(get({}), true);
-  assert.deepEqual(calls.launchAtLogin, [true]);
+  const forbidden = [
+    createEvent(createChildFrame(RENDERER_ENTRY_URL, mainFrame)),
+    createEvent(createFrame(RENDERER_ENTRY_URL)),
+    createEvent(null),
+    createEvent(undefined),
+    createEvent(createFrame('file:///tmp/evil/index.html')),
+    createEvent(createFrame('http://localhost:5173/index.html')),
+  ];
 
-  assert.throws(() => set({}, 'yes'), /boolean/);
-  assert.throws(() => set({}, 1), /boolean/);
-  assert.deepEqual(calls.launchAtLogin, [true], '非法载荷不得写入登录项');
+  for (const badEvent of forbidden) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.snapshot, badEvent),
+      error => {
+        assert.equal(error.code, 'ipc_forbidden');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_forbidden);
+        assert.ok(!error.message.includes('/'), '错误不得回显路径或 URL');
+        return true;
+      },
+    );
+  }
+
+  ipcMain.emit(IPC_CHANNELS.explicitQuit, createEvent(createFrame(RENDERER_ENTRY_URL)));
+  ipcMain.emit(IPC_CHANNELS.hideWindow, createEvent(null));
+  assert.equal(calls.explicitQuit, 0, '被拒的调用不得触发动作');
+  assert.equal(calls.hideWindow, 0, '被拒的调用不得触发动作');
+});
+
+test('参数校验：无参通道收到任何参数即 ipc_bad_args', async () => {
+  const { ipcMain, calls, mainFrame } = setup();
+  const event = createEvent(mainFrame);
+
+  for (const channel of [
+    IPC_CHANNELS.snapshot,
+    IPC_CHANNELS.launchAtLoginGet,
+  ]) {
+    await assert.rejects(
+      () => ipcMain.invoke(channel, event, 'extra'),
+      error => {
+        assert.equal(error.code, 'ipc_bad_args');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_bad_args);
+        assert.ok(!error.message.includes('extra'), '错误不得回显被拒参数');
+        return true;
+      },
+    );
+  }
+
+  for (const channel of [IPC_CHANNELS.explicitQuit, IPC_CHANNELS.hideWindow]) {
+    ipcMain.emit(channel, event, 'extra');
+  }
+  assert.equal(calls.explicitQuit, 0);
+  assert.equal(calls.hideWindow, 0);
+});
+
+test('参数校验：launch-at-login:set 只接受恰好一个 boolean', async () => {
+  const { ipcMain, calls, mainFrame } = setup();
+  const event = createEvent(mainFrame);
+
+  assert.equal(await ipcMain.invoke(IPC_CHANNELS.launchAtLoginSet, event, true), true);
+  assert.equal(await ipcMain.invoke(IPC_CHANNELS.launchAtLoginSet, event, false), false);
+  assert.deepEqual(calls.launchAtLogin, [true, false]);
+
+  const rejected = [
+    [],
+    ['yes'],
+    [1],
+    [null],
+    [undefined],
+    [true, false],
+    [{ enabled: true }],
+  ];
+  for (const args of rejected) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.launchAtLoginSet, event, ...args),
+      error => {
+        assert.equal(error.code, 'ipc_bad_args');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_bad_args);
+        return true;
+      },
+    );
+  }
+  assert.deepEqual(calls.launchAtLogin, [true, false], '非法载荷不得写入登录项');
+});
+
+test('宿主内部异常只回稳定码，堆栈与内部细节不跨 IPC 边界', async () => {
+  const { ipcMain, ipcLog, mainFrame } = setup({
+    getSnapshot: () => {
+      throw new Error(`内部故障：${MARKER_VALUE} at /Users/someone/app/main.js`);
+    },
+  });
+  const event = createEvent(mainFrame);
+
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.snapshot, event),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.ok(!error.stack.includes('at '), '主进程堆栈不得跨 IPC 边界');
+      assert.ok(!error.message.includes('/Users/'));
+      assert.ok(!error.message.includes(MARKER_VALUE));
+      return true;
+    },
+  );
+  assert.ok(ipcLog.text.includes('ipc_internal'), '主进程日志必须记录稳定码');
+  assert.ok(!ipcLog.text.includes(MARKER_VALUE), '主进程日志不得含合成标记');
+});
+
+test('合成标记不得出现在快照、IPC 错误与日志里', async () => {
+  const log = createEventLog();
+  const ipcLog = createIpcLog();
+  const host = new DesktopHost({
+    services: createTrackingServices(
+      [
+        { id: 'host_context' },
+        { id: 'state_store', dependsOn: ['host_context'], failStart: `连接失败：${MARKER_VALUE}` },
+      ],
+      log,
+    ),
+  });
+  const ipcMain = createFakeIpcMain();
+  const mainFrame = createFrame(RENDERER_ENTRY_URL);
+  registerHostIpc({
+    ipcMain,
+    senderPolicy: { mainFrame, rendererEntryPath: RENDERER_ENTRY_PATH, devOrigin: null },
+    getSnapshot: () => host.snapshot(),
+    requestExplicitQuit: () => undefined,
+    hideWindow: () => undefined,
+    getLaunchAtLogin: () => false,
+    setLaunchAtLogin: () => false,
+    log: (level, message, fields) => {
+      ipcLog.log(level, message, fields);
+    },
+  });
+
+  // 必须先注册边界（登记环境里的敏感值）再启动宿主，失败原因才走完整的脱敏链路。
+  await host.start();
+  const snapshot = await ipcMain.invoke(IPC_CHANNELS.snapshot, createEvent(mainFrame));
+  const serialized = JSON.stringify(snapshot);
+  assert.ok(!serialized.includes(MARKER_VALUE), '快照不得含合成标记');
+  assert.ok(serialized.includes('[REDACTED]'), '快照里的敏感值必须被替换');
+  assert.ok(!ipcLog.text.includes(MARKER_VALUE), '日志不得含合成标记');
+
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.snapshot, createEvent(mainFrame), 'extra'),
+    error => {
+      assert.ok(!error.message.includes(MARKER_VALUE));
+      assert.ok(!error.stack.includes(MARKER_VALUE));
+      return true;
+    },
+  );
+});
+
+test('快照载荷只含契约 §6 字段（跨 IPC 视角）', async () => {
+  const { ipcMain, mainFrame, host } = setup();
+  await host.start();
+  const snapshot = await ipcMain.invoke(IPC_CHANNELS.snapshot, createEvent(mainFrame));
+
+  assert.deepEqual(Object.keys(snapshot).sort(), [
+    'host_state',
+    'sequence',
+    'services',
+    'startup_error',
+    'updated_at',
+  ]);
+  for (const service of snapshot.services) {
+    assert.deepEqual(Object.keys(service).sort(), [
+      'depends_on',
+      'id',
+      'reason',
+      'reason_code',
+      'required',
+      'service_state',
+      'started_at',
+      'stopped_at',
+      'title',
+    ]);
+  }
+  const serialized = JSON.stringify(snapshot);
+  assert.ok(!serialized.includes('/Users/'));
+  assert.ok(!serialized.includes('process.env'));
 });

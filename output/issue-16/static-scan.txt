@@ -1,0 +1,19 @@
+# 命令：npm run scan:ipc（等价于 node scripts/scan-ipc-boundary.mjs）
+# 工作目录：apps/desktop
+# 时间：2026-12-07T00:12:07Z
+
+
+> trade-keel-desktop@0.1.0 scan:ipc
+> node scripts/scan-ipc-boundary.mjs
+
+静态扫描目标（7）：
+  - src/renderer/renderer.ts
+  - src/renderer/index.html
+  - dist/renderer/renderer.js
+  - dist/renderer/index.html
+  - src/preload/preload.ts
+  - src/preload/host-api.ts
+  - dist/preload/preload.js
+静态扫描结果：0 违规
+
+# 退出码：0

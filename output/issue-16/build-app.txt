@@ -1,0 +1,32 @@
+# 命令：npm run build:app
+# 工作目录：apps/desktop
+# 时间：2026-12-07T00:11:24Z
+
+
+> trade-keel-desktop@0.1.0 build:app
+> npm run build && electron-builder --mac --arm64 --dir
+
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+  • electron-builder  version=26.18.0 os=27.0.0
+  • loaded configuration  file=package.json ("build" field)
+  • author is missed in the package.json  appPackageFile=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop/package.json
+  • executing @electron/rebuild  electronVersion=45.6.1 arch=arm64 buildFromSource=false workspaceRoot=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop projectDir=./ appDir=./
+  • installing native dependencies  arch=arm64
+  • completed installing native dependencies
+  • packaging       platform=darwin arch=arm64 electron=45.6.1 appOutDir=dist-app/mac-arm64
+  • downloaded      label=electron progress=100%
+  • downloaded electron zip extracted successfully  output=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop/dist-app/mac-arm64
+  • searching for node modules  pm=npm searchDir=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop
+  • no node modules found in collection, trying next search directory  pm=npm searchDir=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop
+  • searching for node modules  pm=traversal searchDir=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop
+  • using manual traversal of node_modules to build dependency tree
+  • no node modules found in collection, trying next search directory  pm=traversal searchDir=/Users/Zhuanz1/orca/workspaces/trade-keel/tk16-ipc/apps/desktop
+  • no node modules returned while searching directories  searchDirectories=[""]
+  • default Electron icon is used  reason=application icon is not set
+  • skipped macOS code signing  reason=identity explicitly is set to null
+
+# 退出码：0

@@ -30,7 +30,7 @@ test('全部就绪：host_state=ready，快照字段为 service_state / host_sta
   }
   assert.ok(HOST_STATES.includes(snapshot.host_state));
   assert.deepEqual(Object.keys(serviceById(snapshot, 'state_store')).sort(), [
-    'dependsOn',
+    'depends_on',
     'id',
     'reason',
     'reason_code',

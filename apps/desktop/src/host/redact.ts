@@ -43,6 +43,36 @@ function isAlreadyRedacted(value: string): boolean {
   return value === REDACTED || value === 'Bearer' || value === 'Basic';
 }
 
+/**
+ * 已知敏感值登记表。
+ *
+ * 形态匹配（`key=value`、`Authorization: Bearer …`）只能拦住**带键名**的凭证；
+ * 一旦某个凭证值被原样拼进一句自然语言（例如错误消息、诊断串），
+ * 形态匹配就抓不住它。这里再登记「已知敏感值」本身，做第二道保险。
+ */
+const knownSecretValues = new Set<string>();
+
+/** 登记一个已知敏感值；过短的值（< 8 字符）不登记，避免误伤普通文本。 */
+export function registerSecretValue(value: unknown): void {
+  if (typeof value === 'string' && value.trim().length >= 8) {
+    knownSecretValues.add(value);
+  }
+}
+
+/**
+ * 登记环境变量中**键名像凭证**的值（如 `*_SECRET_*`、`*_TOKEN_*`、`*_PASSWORD*`）。
+ *
+ * 目的：环境里的凭证值一旦被拼进日志、快照或错误消息，脱敏链路必须能把它整体替换掉，
+ * 而不是指望调用方记得带上键名。ADR-0009 §5「所有进入渲染进程或日志的文本先过 redact.ts」。
+ */
+export function registerSecretValuesFromEnv(env: NodeJS.ProcessEnv): void {
+  for (const [key, value] of Object.entries(env)) {
+    if (typeof value === 'string' && SECRET_KEY_PATTERN.test(key)) {
+      registerSecretValue(value);
+    }
+  }
+}
+
 export function redact(input: string): string {
   let output = input.replace(PEM_BLOCK, '[REDACTED_PRIVATE_KEY]');
   output = output.replace(
@@ -79,6 +109,12 @@ export function redact(input: string): string {
       return `${key}${separator}${REDACTED}`;
     },
   );
+  // 已知敏感值：原样出现的凭证值整体替换（按字面量匹配，不用正则，避免转义问题）。
+  for (const value of knownSecretValues) {
+    if (output.includes(value)) {
+      output = output.split(value).join(REDACTED);
+    }
+  }
   return output;
 }
 
