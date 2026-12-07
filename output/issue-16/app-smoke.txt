@@ -18,8 +18,8 @@
 {"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"ready","reason_code":null,"reason":null}
 {"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"ready"}
 {"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
-{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 [smoke] 启动完成：{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
+{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 {"scope":"desktop_host","level":"info","message":"验证：主窗口截图已写入","path":"../../output/issue-16/app-smoke.png","width":960,"height":688}
 [smoke] 进程退出：code=null signal=null
 {"scope":"desktop_host","level":"info","message":"explicit_quit：开始停止宿主"}

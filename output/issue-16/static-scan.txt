@@ -1,6 +1,6 @@
 # 命令：npm run scan:ipc（等价于 node scripts/scan-ipc-boundary.mjs）
 # 工作目录：apps/desktop
-# 时间：2026-12-07T00:12:07Z
+# 时间：2026-12-07T00:14:34Z
 
 
 > trade-keel-desktop@0.1.0 scan:ipc

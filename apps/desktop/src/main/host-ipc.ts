@@ -102,7 +102,9 @@ function guard<T>(
     const validated = assertAllowed(options.senderPolicy, schema, event, args);
     return run(validated.value);
   } catch (error) {
-    throw toBoundaryError(error, options, channel);
+    const boundary = toBoundaryError(error, options, channel);
+    logRejection(boundary, options, channel);
+    throw boundary;
   }
 }
 
@@ -121,7 +123,8 @@ function guardSend(
     assertAllowed(options.senderPolicy, schema, event, args);
     run();
   } catch (error) {
-    logRejection(toBoundaryError(error, options, channel), options, channel);
+    const boundary = toBoundaryError(error, options, channel);
+    logRejection(boundary, options, channel);
   }
 }
 
@@ -151,7 +154,6 @@ function toBoundaryError(
   channel: string,
 ): IpcBoundaryError {
   if (error instanceof IpcBoundaryError) {
-    logRejection(error, options, channel);
     return error;
   }
   // 宿主内部异常：细节只进主进程日志（已脱敏），对外只给稳定码。

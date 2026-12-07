@@ -78,7 +78,7 @@
 | --- | --- | --- |
 | `npm run typecheck` | 通过（退出码 0，无诊断） | `typecheck.txt` |
 | `npm run build:app` | 通过（退出码 0，产出未签名 `.app`，electron-builder 26.18.0 / Electron 45.6.1 / darwin-arm64） | `build-app.txt` |
-| `npm test` | **86 个测试全部通过，0 失败，0 跳过** | `test.txt` |
+| `npm test` | **87 个测试全部通过，0 失败，0 跳过** | `test.txt` |
 | `npm run scan:ipc` | 静态扫描 7 个目标，**0 违规** | `static-scan.txt` |
 | `node scripts/marker-check.mjs` | 合成标记在快照 / IPC 错误 / 日志 / DOM 文本中**均为 0 处** | `synthetic-marker.txt` |
 | `node scripts/app-smoke.mjs …` | 打包 .app 实机启动正常，**无任何拒绝日志** | `app-smoke-run.txt`、`app-smoke.txt`、`app-smoke.png` |
@@ -87,7 +87,7 @@
 
 ### 3.1 测试计数
 
-`npm test` = `npm run build && node --test test/*.test.mjs && npm run scan:ipc` → `tests 86 / pass 86 / fail 0 / skipped 0`。
+`npm test` = `npm run build && node --test test/*.test.mjs && npm run scan:ipc` → `tests 87 / pass 87 / fail 0 / skipped 0`。
 
 本票新增或改写的测试文件：
 

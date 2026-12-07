@@ -1,6 +1,6 @@
 # 命令：node scripts/app-smoke.mjs --out output/issue-16/app-smoke.txt --capture output/issue-16/app-smoke.png --settle-ms 2000 --hold-ms 4000 --quit none
 # 工作目录：apps/desktop
-# 时间：2026-12-07T00:12:17Z
+# 时间：2026-12-07T00:14:39Z
 # 产物：dist-app/mac-arm64/TradeKeel.app（未签名 .app，electron-builder --mac --arm64 --dir）
 # 目的：实机验证打包形态下 sender 校验通过（主窗口顶层 frame 的对象相等判定成立），且 IPC 往返可用
 
@@ -24,8 +24,8 @@
 {"scope":"desktop_host","level":"info","message":"host_service 状态变化","id":"diagnostics_collector","service_state":"ready","reason_code":null,"reason":null}
 {"scope":"desktop_host","level":"info","message":"host_state 变化","host_state":"ready"}
 {"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
-{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 [smoke] 启动完成：{"scope":"desktop_host","level":"info","message":"启动完成","host_state":"ready","launch_mode":"normal","window_visibility":"show"}
+{"scope":"desktop_host","level":"info","message":"主窗口已显示"}
 {"scope":"desktop_host","level":"info","message":"验证：主窗口截图已写入","path":"../../output/issue-16/app-smoke.png","width":960,"height":688}
 [smoke] 进程退出：code=null signal=null
 {"scope":"desktop_host","level":"info","message":"explicit_quit：开始停止宿主"}

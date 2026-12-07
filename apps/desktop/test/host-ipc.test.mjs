@@ -161,6 +161,20 @@ test('参数校验：无参通道收到任何参数即 ipc_bad_args', async () =
   assert.equal(calls.hideWindow, 0);
 });
 
+test('拒绝只记一条日志：不重复、不回显来源信息', async () => {
+  const { ipcMain, ipcLog } = setup();
+  await assert.rejects(() =>
+    ipcMain.invoke(IPC_CHANNELS.snapshot, createEvent(createFrame(RENDERER_ENTRY_URL))),
+  );
+
+  const rejections = ipcLog.lines.filter(line => line.message === 'IPC 调用被拒绝');
+  assert.equal(rejections.length, 1, '一次拒绝只记一条日志');
+  assert.equal(rejections[0].code, 'ipc_forbidden');
+  assert.equal(rejections[0].channel, IPC_CHANNELS.snapshot);
+  assert.ok(!ipcLog.text.includes('file://'), '日志不得回显来源 URL');
+  assert.ok(!ipcLog.text.includes('/Users/'), '日志不得回显主机路径');
+});
+
 test('参数校验：launch-at-login:set 只接受恰好一个 boolean', async () => {
   const { ipcMain, calls, mainFrame } = setup();
   const event = createEvent(mainFrame);
