@@ -1,0 +1,194 @@
+=== npm test ===
+
+> trade-keel-desktop@0.1.0 test
+> npm run build && node --test test/*.test.mjs && npm run scan:ipc && npm run scan:storage
+
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+(node:15719) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 默认服务图：required / optional 与依赖声明符合 ADR-0008 (1.417541ms)
+✔ 全部就绪：静态上下文与注入对象可用，能力位全为 false (12.607917ms)
+✔ 故障注入必需服务：隔离 + 反向停止 + 脱敏原因 (2.314875ms)
+✔ 故障注入可选服务：host_state=degraded，必需服务仍就绪 (1.586417ms)
+✔ 故障注入根上下文：下游全部 skipped，host_state=not_ready (0.2725ms)
+✔ 故障注入本机状态库：必需服务失败，宿主 fail fast 进入 not_ready (0.223666ms)
+✔ 全部就绪：host_state=ready，快照字段为 service_state / host_state (6.946375ms)
+✔ required 失败即 fail fast：不再启动后续服务，依赖方 skipped，已启动者反向停止 (0.81ms)
+✔ optional 失败：不阻断其它服务，全部必需就绪时 host_state=degraded (0.681458ms)
+✔ optional 失败 + required 失败：host_state 仍为 not_ready (0.15125ms)
+✔ required 失败即 fail fast：首个失败后不再尝试启动任何后续服务 (0.11125ms)
+✔ required 失败即 fail fast：传递依赖者 skipped，与失败服务无关者保持 stopped (0.119583ms)
+✔ 缺依赖：启动任何 host_service 之前失败，host_state=not_ready 且逐模块给出原因 (0.134125ms)
+✔ 循环依赖：启动任何 host_service 之前失败 (0.129625ms)
+✔ explicit_quit：按启动的严格反向顺序停止，host_state 走 stopping → stopped (0.1995ms)
+✔ 停止失败不阻断其它服务停止，并记录 stop_failed (0.220208ms)
+✔ 启动失败后再次 stop：不会重复停止已停止的服务 (0.131125ms)
+✔ 重复 start 不会重复启动；stop 后可重新启动 (0.151083ms)
+✔ 并发 start 只启动一次 (0.084625ms)
+✔ 订阅者抛错不影响宿主状态推进 (0.161834ms)
+✔ 启动前快照为 stopped / not_started (0.051667ms)
+✔ explicit_quit：先停止宿主（explicit_quit），再销毁窗口，最后退出应用 (1.897125ms)
+✔ explicit_quit 幂等：重复触发只停止一次、只退出一次 (0.1205ms)
+✔ 宿主停止抛错时仍销毁窗口并退出，避免退出路径卡死 (0.191625ms)
+✔ 关闭窗口：非退出态只隐藏，explicit_quit 发起后才允许真正关闭 (0.059666ms)
+✔ 拓扑排序：依赖先于被依赖方启动，同层保持声明顺序 (1.743667ms)
+✔ 拓扑排序：声明顺序稳定，可重复得到同一结果 (0.112041ms)
+✔ 缺依赖：抛 missing_dependency，且不返回任何启动顺序 (0.275958ms)
+✔ 循环依赖：抛 dependency_cycle 并给出环路径 (0.180041ms)
+✔ 自依赖：按循环依赖处理 (0.078833ms)
+✔ 重复标识：抛 duplicate_service (0.062666ms)
+✔ 只注册清单里的 renderer 可调用通道；host:state 不注册到 ipcMain (4.981709ms)
+✔ 未知通道没有 handler，也不会误接到已有 handler (1.135041ms)
+✔ 允许的调用：快照 / 登录启动 / 显式退出 / 隐藏窗口 (0.802958ms)
+✔ 错误 sender：子 frame / 其他 webContents / null 一律 ipc_forbidden 且不执行动作 (1.174917ms)
+✔ 参数校验：无参通道收到任何参数即 ipc_bad_args (0.329792ms)
+✔ 拒绝只记一条日志：不重复、不回显来源信息 (0.257375ms)
+✔ 参数校验：launch-at-login:set 只接受恰好一个 boolean (0.3365ms)
+✔ 宿主内部异常只回稳定码，堆栈与内部细节不跨 IPC 边界 (0.262375ms)
+✔ 合成标记不得出现在快照、IPC 错误与日志里 (0.475083ms)
+✔ 快照载荷只含契约 §6 字段（跨 IPC 视角） (0.278916ms)
+✔ sender 校验：主窗口顶层 frame + 本应用 renderer 入口被接受 (0.483959ms)
+✔ sender 校验：子 frame / 其他 webContents / null / 缺失 frame 一律拒绝 (0.073833ms)
+✔ sender 校验：主窗口尚未建立时（mainFrame 为 null）一律拒绝 (0.053208ms)
+✔ sender 校验：file:// 形态必须解析后等于 renderer 入口 (0.067417ms)
+✔ sender 校验：dev server 形态必须是 localhost 且 origin 等于实际加载地址 (0.079917ms)
+✔ sender 校验：未配置 dev origin 时 http(s) 形态一律拒绝 (0.061ms)
+✔ sender 校验：非法 URL 与非 http/file 协议一律拒绝 (0.061792ms)
+✔ 参数校验：无参通道收到任何参数即失败 (0.054792ms)
+✔ 参数校验：exact_boolean 只接受恰好一个 boolean (0.055292ms)
+✔ 边界错误：只有三个稳定码、固定短句，堆栈是固定串 (0.584084ms)
+✔ 快照白名单：只保留契约 §6 字段 (1.659833ms)
+✔ 快照白名单：startup_error 为 null 时保持 null (0.114625ms)
+✔ createSenderPolicy 归一化缺省值 (0.104625ms)
+✔ 清单通道集合与契约文档 §3 完全一致 (0.660209ms)
+✔ 方向与传输形态符合契约：host:state 只主进程 → 渲染进程 (0.074042ms)
+✔ 参数 schema 与返回类型符合契约 §3 / §5 (0.08175ms)
+✔ preload 方法名在清单内唯一，且 renderer 可调用集合与方法集合一一对应 (0.064166ms)
+✔ 错误码只有三个，message 是固定短句且以错误码开头 (0.068833ms)
+✔ readIpcErrorCode 能从 Electron 加前缀的跨进程错误里读出稳定码 (0.070375ms)
+✔ toRendererIpcError 只输出稳定码与固定短句 (0.069833ms)
+✔ 默认关闭：只读不写系统登录项 (1.353041ms)
+✔ 用户显式开启/关闭：写入登录项且不隐藏应用（静默到 Dock） (0.248959ms)
+✔ wasLaunchedAtLogin：登录项拉起或系统隐藏拉起都算登录启动 (0.129375ms)
+✔ 初始可见性：非登录启动一律显示主窗口 (0.124208ms)
+✔ 初始可见性：登录启动静默到 Dock，唯一例外是 host_state=not_ready (0.126958ms)
+✔ preload 暴露的方法集合与清单双向相等（无遗漏、无多余） (7.140208ms)
+✔ preload 方法集合与 renderer 可调用集合双向一致 (0.138958ms)
+✔ preload 不暴露 ipcRenderer 本体，也没有通用 invoke/send 逃生口 (0.077167ms)
+✔ 每个具名方法都路由到清单里对应的通道 (0.186458ms)
+✔ host:state 只以回调形式暴露，不提供 send (0.072166ms)
+✔ invoke 的跨进程错误被归一成稳定码与固定短句 (0.263666ms)
+✔ invoke 的未知错误被归一成 ipc_internal，不泄露内部细节 (0.086917ms)
+✔ redact：键值形态的凭证被替换 (1.009125ms)
+✔ redact：非敏感键不得吞掉后面的凭证键值（回归） (0.134458ms)
+✔ redact：Authorization / Bearer、URL 凭证与私钥块 (0.087084ms)
+✔ redactFields：命中凭证键名整体替换，嵌套与数组递归脱敏 (0.450791ms)
+✔ describeError：只取 name 与 message，不带 stack (0.061167ms)
+✔ createRedactingLogger：message 与字段都脱敏 (0.108167ms)
+✔ 宿主快照与日志都不含合成敏感标记（REQ-G-03） (4.420334ms)
+✔ 渲染进程产物能真实渲染快照（DOM 断言不是空断言） (4.393375ms)
+✔ DOM 文本不含合成标记；失败原因显示为已脱敏文本 (6.746833ms)
+✔ 渲染进程产物里没有 Node 能力入口（fs / process.env / require） (0.487958ms)
+✔ 已有实例：新实例立刻退出，不注册 second-instance，不创建第二个 desktop_host (0.608417ms)
+✔ 首个实例：持有锁并注册 second-instance，收到重复启动时聚焦已有窗口 (0.090167ms)
+(node:15731) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 崩溃恢复：SIGKILL 后已提交事务可见 (43.447292ms)
+✔ 崩溃恢复：SIGKILL 后未提交事务不可见 (37.013375ms)
+✔ 崩溃恢复：未提交事务的写锁在重开后已释放 (33.970834ms)
+✔ 并发写：多进程同时写，全部行都在且不丢写 (46.581ms)
+(node:15732) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 建库：打开即建表 + WAL 生效 + 重开后数据可读回 (6.017ms)
+✔ 打开参数：journal_mode=WAL、foreign_keys=ON、busy_timeout=5000、synchronous=FULL (1.721125ms)
+✔ 数据库路径：环境变量可覆盖，未覆盖时落在用户数据目录 (0.108333ms)
+✔ 迁移：schema_migrations 记账完整，up 幂等 (2.229541ms)
+✔ 迁移：down 可回退到指定版本，且保留 schema_migrations 记账 (2.344792ms)
+✔ 迁移：down 目标非法时明确报错 (1.859625ms)
+✔ 迁移：库里版本高于本 runner 认识的最高版本时拒绝继续 (2.63075ms)
+✔ 迁移：库里存在本 runner 不认识的版本时拒绝继续 (3.279167ms)
+✔ 迁移：已应用版本的校验和漂移时拒绝继续，不静默覆盖旧库 (3.200292ms)
+✔ 迁移：某个版本 DDL 失败时该版本事务回滚并报错，不留下半截 schema (2.293917ms)
+✔ 事务：多步写入在单事务里整体生效，中途抛错整体回滚 (2.690167ms)
+✔ 事务：嵌套事务被拒绝 (1.7755ms)
+✔ 事务：意图与审计事件在同一个事务里提交 (1.847417ms)
+✔ 隔离：跨模式读写互不可见 (1.759875ms)
+✔ 隔离：非法模式与非法 account_id 被拒绝 (1.491958ms)
+✔ 审计事件：追加写，UPDATE / DELETE 被数据库层拒绝 (1.806292ms)
+✔ 审计事件：五要素缺一不可写入 (1.746875ms)
+✔ 短缓存：到期即不可见，清理只删过期行 (1.868875ms)
+✔ 短缓存：TTL 非法时拒绝写入 (1.596625ms)
+✔ 敏感值：凭证类键名与已登记敏感值都拒绝入库，DB 字节里查无此值 (2.831667ms)
+✔ 敏感值：非敏感配置正常读写 (2.158542ms)
+✔ 静态扫描：渲染进程与 preload 无 fs / child_process / process.env / 通用 invoke (4.575417ms)
+✔ 静态扫描：注释里的能力描述不会被误判为真实调用 (0.065625ms)
+✔ 静态扫描：字符串字面量里的 require 不会被当成注释吃掉 (0.061375ms)
+✔ 固定样本：EMA20/EMA50/ATR14/ADX14 逐根与独立实现一致（相对容差 ≤ 1e-9） (3.824ms)
+✔ 固定样本：computeAtTarget 与序列末项一致 (1.741708ms)
+✔ 手算表：EMA 首 N 个 close 的简单平均初始化，之后按 2/(N+1) 递推 (0.096833ms)
+✔ 手算表：TR 取三个候选的最大值，首根无前收时取 high−low (0.060958ms)
+✔ 手算表：ATR14 首 14 个 TR 均值初始化，之后 Wilder 递推 (0.099417ms)
+✔ 手算表：+DM/−DM 按「不大于则 0」规则，Wilder 平滑后 DI/DX/ADX 逐项对齐 (0.146083ms)
+✔ 平滑 TR 与 ATR 同口径（首 14 个均值 + Wilder 递推） (1.396167ms)
+✔ Wilder 平滑：首 period 个均值，之后 (prev×(period−1)+current)/period (0.058417ms)
+✔ 零分母：平滑 TR = 0 ⇒ DI 全 0；DI 分母 = 0 ⇒ DX = 0；ADX = 0 (0.364292ms)
+✔ 数据不足：目标及之前不足 200 根 → 只观察，不返回任何数值 (0.6185ms)
+✔ 目标为第一根：窗口只有 1 根 → 只观察 (0.348209ms)
+✔ 目标缺失：目标 K 线不在输入序列里 → 只观察 (0.304292ms)
+✔ 窗口内有缺口：相邻 K 线间隔大于一个周期 → 只观察 (0.512625ms)
+✔ 周期不对齐：起点不在 UTC 网格上 → 只观察 (0.955333ms)
+✔ 周期不匹配：收盘时间不等于起点加周期时长 → 只观察 (0.518125ms)
+✔ 未确认收盘：窗口内存在 provisional K 线 → 只观察 (0.714791ms)
+✔ 时间安全：目标之后的 K 线不影响结果（截断后缀一致） (0.897667ms)
+✔ 时间安全：目标之后追加极端价格也不影响结果 (0.91ms)
+✔ 时间安全：目标之后的坏数据（非法十进制）既不报错也不影响结果 (0.843458ms)
+✔ 时间安全：换一个更晚的目标，截断到该目标后的结果一致 (0.793208ms)
+✔ 重复回放：同一输入反复计算结果完全一致 (1.932542ms)
+✔ 输入契约：非法十进制、非 UTC 时间戳、重复 K 线、非法周期都抛输入错误 (0.7805ms)
+✔ 窗口只含已收盘 K 线：目标之后的 provisional 不影响结果 (0.68225ms)
+✔ 静态边界：指标模块不做 I/O、不碰存储层、不引入 Electron (0.87625ms)
+ℹ tests 137
+ℹ suites 0
+ℹ pass 137
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 300.953542
+
+> trade-keel-desktop@0.1.0 scan:ipc
+> node scripts/scan-ipc-boundary.mjs
+
+静态扫描目标（7）：
+  - src/renderer/renderer.ts
+  - src/renderer/index.html
+  - dist/renderer/renderer.js
+  - dist/renderer/index.html
+  - src/preload/preload.ts
+  - src/preload/host-api.ts
+  - dist/preload/preload.js
+静态扫描结果：0 违规
+
+> trade-keel-desktop@0.1.0 scan:storage
+> node scripts/scan-storage-boundary.mjs
+
+存储边界扫描目标（14）：
+  - apps/desktop/src/storage/database.ts
+  - apps/desktop/src/storage/driver.ts
+  - apps/desktop/src/storage/errors.ts
+  - apps/desktop/src/storage/index.ts
+  - apps/desktop/src/storage/migrations.ts
+  - apps/desktop/src/storage/migrator.ts
+  - apps/desktop/src/storage/paths.ts
+  - apps/desktop/src/storage/sensitive.ts
+  - apps/desktop/src/storage/store.ts
+  - apps/desktop/src/renderer/renderer.ts
+  - apps/desktop/src/preload/host-api.ts
+  - apps/desktop/src/preload/preload.ts
+  - apps/desktop/dist/renderer/renderer.js
+  - apps/desktop/dist/preload/preload.js
+存储边界扫描结果：0 违规
