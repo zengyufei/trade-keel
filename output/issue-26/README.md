@@ -44,7 +44,7 @@
 }
 ```
 
-- `heartbeat_seconds` 默认 5，是告警窗口；`30s` 数据故障窗口由契约固定。心跳真实值仍标注为待校准。
+- `heartbeat_seconds` 默认 5，可配置范围 1–30（必须小于 30s 数据故障窗口）；`30s` 故障窗口由契约固定。心跳真实值仍标注为待校准。
 - 只有本机测试端点允许 `ws://127.0.0.1:<dynamic-port>` 或 `ws://[::1]:<dynamic-port>`；远程 `ws://` 与 `http://` 一律拒绝。
 - `database` 分节仍需满足 K1 规则；实时模式复用 `TRADE_KEEL_DB_PASSWORD` 与 `proxy.okx` 的既有环境变量约束。
 

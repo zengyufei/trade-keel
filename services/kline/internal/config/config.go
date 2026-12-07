@@ -352,8 +352,8 @@ func validate(cfg Config, raw map[string]json.RawMessage, lookup func(string) (s
 			switch {
 			case realtime.Enabled && !validWebSocketURL(realtime.WebSocketURL):
 				return "okx.realtime.ws_url", "must be a wss URL, or a ws URL on a loopback test endpoint"
-			case realtime.HeartbeatSeconds < 1 || realtime.HeartbeatSeconds > 120:
-				return "okx.realtime.heartbeat_seconds", "must be between 1 and 120"
+			case realtime.HeartbeatSeconds < 1 || realtime.HeartbeatSeconds > 30:
+				return "okx.realtime.heartbeat_seconds", "must be between 1 and 30"
 			case realtime.ReconnectBaseMS < 1 || realtime.ReconnectBaseMS > 60000:
 				return "okx.realtime.reconnect_backoff_ms", "must be between 1 and 60000"
 			case realtime.ReconnectMaxMS < realtime.ReconnectBaseMS || realtime.ReconnectMaxMS > 600000:

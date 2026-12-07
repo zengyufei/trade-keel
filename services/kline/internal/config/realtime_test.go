@@ -38,6 +38,19 @@ func TestValidRealtimeConfigAndDefaults(t *testing.T) {
 	}
 }
 
+func TestHeartbeatThirtySecondsIsAccepted(t *testing.T) {
+	cfg, err := LoadWithEnvironment(filepath.Join("..", "..", "testdata", "valid-realtime-heartbeat-30.json"), emptyEnvironment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.RealtimeEnabled() {
+		t.Fatal("the 30s heartbeat config must enable the live feed")
+	}
+	if got := cfg.OKX.Realtime.HeartbeatSeconds; got != 30 {
+		t.Fatalf("heartbeat=%d, want the 30s maximum", got)
+	}
+}
+
 func TestDisabledRealtimeSectionNeedsNoWebSocketURL(t *testing.T) {
 	cfg, err := LoadWithEnvironment(filepath.Join("..", "..", "testdata", "valid-realtime-disabled.json"), emptyEnvironment)
 	if err != nil {
@@ -60,7 +73,7 @@ func TestBadRealtimeConfigMatrix(t *testing.T) {
 		{"realtime-ws-url-remote-ws.json", "okx.realtime.ws_url"},
 		{"realtime-ws-url-loopback-invalid-host.json", "okx.realtime.ws_url"},
 		{"realtime-heartbeat-zero.json", "okx.realtime.heartbeat_seconds"},
-		{"realtime-heartbeat-121.json", "okx.realtime.heartbeat_seconds"},
+		{"realtime-heartbeat-31.json", "okx.realtime.heartbeat_seconds"},
 		{"realtime-backoff-zero.json", "okx.realtime.reconnect_backoff_ms"},
 		{"realtime-max-backoff-less.json", "okx.realtime.reconnect_max_backoff_ms"},
 		{"realtime-fps-eleven.json", "okx.realtime.frames_per_second"},
