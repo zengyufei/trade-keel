@@ -264,13 +264,25 @@ npm test
 
 **已知问题**
 
-1. **首根 +DM/−DM 的取值是本模块的判定**：原文未定义「没有前一根」时的 +DM/−DM，
+1. **指标输入契约尚未经 ArchBot 冻结**：Issue #28 的分诊说明写明「实现前需 ArchBot 冻结
+   指标输入契约：窗口数据结构、确认收盘判定、指标输出字段与『不可交易』状态码」。
+   本票在未拿到该冻结契约的情况下先行实现，冻结内容如下，**请 ArchBot 复核或改写**：
+   - 窗口数据结构 = `kline.contract/v1` candle 的结构子集
+     （`open_time`/`close_time`/`open`/`high`/`low`/`close`/`state`）；
+   - 确认收盘判定 = `state === 'closed'`，且 `close_time === open_time + 周期时长`，
+     且起点落在该周期的 UTC 对齐网格上；
+   - 指标输出字段 = `IndicatorPoint`（见
+     `apps/desktop/src/trade/indicators/types.ts`）；
+   - 「不可交易」状态码 = `observable_only` + 六个原因码
+     （`target_missing` / `insufficient_window` / `unclosed_candle` / `window_gap` /
+     `period_mismatch` / `not_utc_aligned`）。
+2. **首根 +DM/−DM 的取值是本模块的判定**：原文未定义「没有前一根」时的 +DM/−DM，
    本模块取 0 并计入首个 14 根均值（§3.4）。请 ArchBot 复核这一判定。
-2. **首根 TR 口径**：首根没有前收，`TR[0] = high − low`，并据此参与 ATR 的
+3. **首根 TR 口径**：首根没有前收，`TR[0] = high − low`，并据此参与 ATR 的
    首 14 个均值（§3.2）。同样请 ArchBot 复核。
-3. **指标值精度**：内部是 IEEE754 double，超长小数串（如 30 位小数）会被截断到
+4. **指标值精度**：内部是 IEEE754 double，超长小数串（如 30 位小数）会被截断到
    double 精度。指标只用于门槛比较与观察展示，不用于下单数值。
-4. **窗口只支持「目标 + 之前 199 根」**：更长的历史序列会被截到最近的 200 根，
+5. **窗口只支持「目标 + 之前 199 根」**：更长的历史序列会被截到最近的 200 根，
    不做多窗口对比。
 
 ## 9. 脱敏说明
