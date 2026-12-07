@@ -1,0 +1,6 @@
+=== 环境 ===
+date_utc: 2026-12-07T07:25:41Z
+node: v24.11.1
+npm: 11.6.2
+python3: Python 3.11.9
+git_head: 7d550e4fe2627cad429baa76192d08f751edc20e

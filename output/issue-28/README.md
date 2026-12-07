@@ -232,6 +232,19 @@ npm test
 | `logs/build.log` | `npm run build` 结果 |
 | `logs/test.log` | `npm test` 结果（含全部测试用例与计数） |
 | `logs/expected-values.log` | 独立预期值生成器的输出 |
+| `logs/environment.txt` | 运行时间、Node/npm/Python 版本与 git HEAD |
+
+**实测结果（2026-12-07，commit `7d550e4`）**：
+
+```text
+npm run typecheck   → 退出码 0，无错误
+npm run build       → 退出码 0，tsc + esbuild bundle 均成功
+npm test            → ℹ tests 137 / ℹ pass 137 / ℹ fail 0 / ℹ skipped 0 / ℹ todo 0
+                      静态扫描：ipc 0 违规、storage 0 违规
+```
+
+其中 137 条用例包含仓库既有的 113 条与本票新增的 24 条
+（`apps/desktop/test/trade-indicators.test.mjs`）。
 
 ## 7. 测试摘要
 
