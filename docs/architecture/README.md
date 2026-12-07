@@ -12,6 +12,7 @@
 | `k1-postgres-schema.md` | K1 schema v1（candle / collect_task / backfill_cursor / schema_migration）、可回滚迁移与 migrate 退出码 | 已确认，#15 |
 | `production-postgres-compose.md` | Linux 生产 PostgreSQL 的 Docker Compose 部署要点、账号分离、TLS/sslmode、备份与恢复演练验收口径 | 已确认（owner 拍板 Compose，M0），#12，docs-only |
 | `desktop-ipc-contract.md` | 桌面端渲染进程 → 宿主 IPC 边界：6 通道唯一事实源、sender/参数校验、快照字段白名单、错误脱敏与非目标 | 已确认，#14 落地最小集、#16 补齐可审计边界 |
+| `t2-execution-contract.md` | T2 交易执行契约：十进制与取整、三模式命名空间、T/E 与风险停机、状态机与 SQLite 表、审计 schema 与原因码、策略 A v0.1/v0.2 常量、IPC 扩展 | 已确认，#20 起 T2 全链 |
 
 ## 2. 建议阅读顺序
 
