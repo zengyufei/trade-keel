@@ -46,6 +46,8 @@ const INSTRUMENT = {
   taker_fee_rate: '0.0005',
 };
 
+const ETH_INSTRUMENT = { ...INSTRUMENT, instId: 'ETH-USDT', base_ccy: 'ETH' };
+
 const tempDirs = [];
 
 test.after(() => {
@@ -69,20 +71,22 @@ function openScope() {
   };
 }
 
-/** 落一笔本地模拟入场（成交、订单、持仓、账本一起写）。 */
+/** 落一笔本地模拟成交（成交、订单、持仓、账本一起写）。 */
 function seedEntry(repository, options) {
   const executor = new SandboxExecutor(repository);
+  const instrument = options.instrument ?? INSTRUMENT;
+  const side = options.side ?? 'buy';
   return executor.execute({
     scope: SCOPE,
     intent_id: `intent_${options.clientOrderId}`,
     client_order_id: options.clientOrderId,
-    instrument: INSTRUMENT,
+    instrument,
     request: {
       client_order_id: options.clientOrderId,
-      instId: INSTRUMENT.instId,
-      side: 'buy',
+      instId: instrument.instId,
+      side,
       order_type: 'limit',
-      limit_price: '100.00',
+      limit_price: side === 'buy' ? '100.00' : '99.00',
       quantity: options.quantity,
       reference_price: '99.50',
       slippage_rate: '0.001',
@@ -92,9 +96,9 @@ function seedEntry(repository, options) {
   });
 }
 
-function positionOf(repository) {
-  const position = repository.findPositionByInstrument(SCOPE, INSTRUMENT.instId, 'strategy');
-  assert.ok(position, '策略持仓应当存在');
+function positionOf(repository, instId = INSTRUMENT.instId) {
+  const position = repository.findPositionByInstrument(SCOPE, instId, 'strategy');
+  assert.ok(position, `${instId} 策略持仓应当存在`);
   return position;
 }
 
@@ -539,4 +543,86 @@ test('保护管理器与对账读同一份证据 → 保护标识一致，对账
   assert.equal(stopLoss.coverage.uncovered_quantity, '0.00000000');
   assert.equal(report.positions[0].uncovered_quantity, '0.00000000');
   assert.equal(report.unknown_state, false);
+});
+
+test('#145：BTC 和 ETH 同账户并存时，止损数量、开仓轮次与覆盖缺口互不影响', (context) => {
+  const { driver, repository } = openScope();
+  context.after(() => driver.close());
+  const manager = new ProtectionManager(repository, createSqlProtectionEvidence(driver));
+  const kind = 'stop_loss';
+
+  seedEntry(repository, { clientOrderId: 'ord-btc-short', side: 'sell', quantity: '1' });
+  seedEntry(repository, {
+    clientOrderId: 'ord-btc-flip', quantity: '4', matchedAt: '2026-12-07T00:01:00Z',
+  });
+  const btc = positionOf(repository);
+  const btcProtection = manager.ensure({
+    scope: SCOPE, position: btc, kind, trigger_price: '95', now: '2026-12-07T00:02:00Z',
+  });
+  assert.equal(btcProtection.quantity, '3.00000000');
+  assert.equal(btcProtection.epoch, 2);
+
+  seedEntry(repository, {
+    clientOrderId: 'ord-eth-short', instrument: ETH_INSTRUMENT, side: 'sell',
+    quantity: '7', fillPlan: [{ quantity: '5' }], matchedAt: '2026-12-07T00:03:00Z',
+  });
+  const eth = positionOf(repository, ETH_INSTRUMENT.instId);
+  const ethProtection = manager.ensure({
+    scope: SCOPE, position: eth, kind, trigger_price: '105', now: '2026-12-07T00:04:00Z',
+  });
+  assert.equal(ethProtection.quantity, '5.00000000');
+  assert.equal(ethProtection.epoch, 1);
+  const btcAfterEth = manager.ensure({
+    scope: SCOPE, position: btc, kind, trigger_price: '95', now: '2026-12-07T00:04:30Z',
+  });
+  assert.equal(btcAfterEth.quantity, '3.00000000');
+  assert.equal(btcAfterEth.epoch, 2);
+  assert.equal(btcAfterEth.protection_id, btcProtection.protection_id);
+  assert.notEqual(btcProtection.protection_id, ethProtection.protection_id);
+
+  function verifyCoverage(position, protection, epoch, coverage) {
+    const expectedId = computeProtectionId({ ...SCOPE, position_id: position.position_id, kind, epoch });
+    const assessment = manager.assess(SCOPE, position, kind);
+    assert.equal(protection.protection_id, expectedId, position.instId);
+    assert.equal(assessment.protection_id, expectedId, position.instId);
+    assert.equal(assessment.epoch, epoch, position.instId);
+    assert.equal(assessment.state, 'active', position.instId);
+    assert.deepEqual(assessment.coverage, coverage, position.instId);
+    return assessment;
+  }
+
+  const btcCovered = {
+    filled_quantity: '3.00000000', covered_quantity: '3.00000000', uncovered_quantity: '0.00000000',
+  };
+  const ethCovered = {
+    filled_quantity: '5.00000000', covered_quantity: '5.00000000', uncovered_quantity: '0.00000000',
+  };
+  verifyCoverage(btc, btcProtection, 2, btcCovered);
+  verifyCoverage(eth, ethProtection, 1, ethCovered);
+
+  seedEntry(repository, {
+    clientOrderId: 'ord-btc-add', quantity: '1', matchedAt: '2026-12-07T00:05:00Z',
+  });
+  const btcWithGap = {
+    filled_quantity: '4.00000000', covered_quantity: '3.00000000', uncovered_quantity: '1.00000000',
+  };
+  const btcAssessment = verifyCoverage(positionOf(repository), btcProtection, 2, btcWithGap);
+  const ethAssessment = verifyCoverage(eth, ethProtection, 1, ethCovered);
+  assert.equal(btcAssessment.reason_code, 'protection_unconfirmed');
+  assert.equal(ethAssessment.reason_code, null);
+
+  const report = recoverAfterRestart(driver, SCOPE);
+  assert.equal(report.unknown_state, false);
+  for (const [assessment, instId] of [[btcAssessment, btc.instId], [ethAssessment, eth.instId]]) {
+    const recovered = report.positions.find(position => position.inst_id === instId);
+    assert.ok(recovered, instId);
+    assert.equal(recovered.position_id, assessment.position_id, instId);
+    assert.equal(recovered.entry_epoch, assessment.epoch, instId);
+    assert.equal(recovered.uncovered_quantity, assessment.coverage.uncovered_quantity, instId);
+    const stopLoss = recovered.protections.find(protection => protection.kind === kind);
+    assert.ok(stopLoss, instId);
+    assert.equal(stopLoss.protection_id, assessment.protection_id, instId);
+    assert.equal(stopLoss.state, 'active', instId);
+    assert.deepEqual(stopLoss.coverage, assessment.coverage, instId);
+  }
 });
