@@ -1,0 +1,54 @@
+SPOT_FIXED {
+  "quantity": "38.52000000",
+  "base_quantity": "38.52000000",
+  "price_distance": "1.00000000",
+  "per_unit_loss": "1.29800000",
+  "price_loss": "38.52000000",
+  "entry_fee": "3.85200000",
+  "exit_fee": "3.81348000",
+  "stop_slippage": "3.81348000",
+  "planned_risk": "49.99896000",
+  "notional": "3852.00000000",
+  "margin_required": null,
+  "binding": "single_trade_risk",
+  "single_limit": "50.00000000",
+  "total_limit": "150.00000000",
+  "caps": {
+    "max_quantity_by_single_trade_risk": "38.52080123",
+    "max_quantity_by_total_risk": "115.56240369",
+    "max_quantity_by_sub_budget": "100.00000000",
+    "max_quantity_by_available_balance": "9980.13952235"
+  }
+}
+PERP_FIXED {
+  "quantity": "3.00000000",
+  "quantity_unit": "contract",
+  "base_quantity": "0.30000000",
+  "contracts": "3.00000000",
+  "per_unit_loss": "0.13180000",
+  "funding_rate_used": "0.00010000",
+  "funding_settlements": 2,
+  "funding_buffer": "0.00600000",
+  "planned_risk": "0.39540000",
+  "notional": "30.00000000",
+  "margin_required": "10.00000000",
+  "binding": "single_trade_risk",
+  "margin_per_unit": "3.33333334",
+  "budget_margin_per_unit": "10.00000000",
+  "occupancy_per_unit": "10.02190000"
+}
+LEVERAGE 1 {"quantity":"3.00000000","planned_risk":"0.39540000","notional":"30.00000000","margin_required":"30.00000000"}
+LEVERAGE 2 {"quantity":"3.00000000","planned_risk":"0.39540000","notional":"30.00000000","margin_required":"15.00000000"}
+LEVERAGE 3 {"quantity":"3.00000000","planned_risk":"0.39540000","notional":"30.00000000","margin_required":"10.00000000"}
+FUNDING_HOLD 8 {"funding_settlements":2,"funding_buffer":"0.00600000","per_unit_loss":"0.13180000","planned_risk":"0.39540000"}
+FUNDING_HOLD 24 {"funding_settlements":4,"funding_buffer":"0.01200000","per_unit_loss":"0.13380000","planned_risk":"0.40140000"}
+FUNDING_HOLD 72 {"funding_settlements":10,"funding_buffer":"0.03000000","per_unit_loss":"0.13980000","planned_risk":"0.41940000"}
+STOP_98_99 {
+  "ok": false,
+  "reason_code": "risk_stop_too_wide",
+  "detail": {
+    "limit_count": 1
+  },
+  "has_quantity": false
+}
+AC4_LEVERAGE_SUBBUDGET [{"leverage":1,"quantity":"2.00000000","planned_risk":"0.26360000","notional":"20.00000000","margin_required":"20.00000000","binding":"sub_budget"},{"leverage":2,"quantity":"2.00000000","planned_risk":"0.26360000","notional":"20.00000000","margin_required":"10.00000000","binding":"sub_budget"},{"leverage":3,"quantity":"2.00000000","planned_risk":"0.26360000","notional":"20.00000000","margin_required":"6.66666667","binding":"sub_budget"}]
