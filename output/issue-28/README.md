@@ -289,6 +289,9 @@ npm test            → ℹ tests 137 / ℹ pass 137 / ℹ fail 0 / ℹ skipped 
    - 「不可交易」状态码 = `observable_only` + 六个原因码
      （`target_missing` / `insufficient_window` / `unclosed_candle` / `window_gap` /
      `period_mismatch` / `not_utc_aligned`）。
+   - 目标之后的行只允许读 `open_time` 用于定位；但**时间戳字段即使是未来行也必须可解析**，
+     否则抛 `IndicatorInputError`（`invalid_timestamp`）。
+   - ArchBot 于 2026-12-07 复核通过并冻结以上口径（PR #133 评审），后续 #42/门禁沿用。
 2. **首根 +DM/−DM 的取值是本模块的判定**：原文未定义「没有前一根」时的 +DM/−DM，
    本模块取 0 并计入首个 14 根均值（§3.4）。请 ArchBot 复核这一判定。
 3. **首根 TR 口径**：首根没有前收，`TR[0] = high − low`，并据此参与 ATR 的
