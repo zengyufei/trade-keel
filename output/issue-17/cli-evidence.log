@@ -1,0 +1,38 @@
+== validate ==
+ok config=<config>/okx-proxy.json
+exit=0
+== health ==
+process_ready: ready
+config_valid: valid
+postgres: not_connected
+okx: not_connected
+exit=0
+== migrate up ==
+applied version 1 (k1_schema_v1)
+exit=0
+== run (single worker, SIGTERM after the initial window) ==
+exit=0
+-- stdout --
+ready
+sync complete combinations=1 collected=200 written=200 noop=0 skipped=0 rejected=0
+poll bar=5m combinations=1 collected=0 written=1 noop=1 skipped=0 rejected=0
+-- stderr --
+== stored rows ==
+total=201
+state=closed count=200
+state=provisional count=1
+trade_count_not_null=0
+quote_volume_null=0
+revision_gt_1=0
+== spot check against the OKX public page ==
+stored: 2026-12-06 18:55:00+00|45992.6|46103.8|45992.6|46066.8|189.03994475|8708064.269742261
+public: 1796583300000|45992.6|46103.8|45992.6|46066.8|189.03994475|8708064.269742261|8708064.269742261|1
+== unreachable proxy fails closed ==
+exit=1
+-- stdout --
+ready
+-- stderr --
+collect BTC-USDT 5m: okx proxy_unreachable
+== rows after the failed run ==
+total=201
+cli evidence written to output/issue-17/cli-evidence.log

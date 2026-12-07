@@ -11,8 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/zengyufei/trade-keel/services/kline/internal/collect"
 	"github.com/zengyufei/trade-keel/services/kline/internal/config"
 	"github.com/zengyufei/trade-keel/services/kline/internal/migrate"
+	"github.com/zengyufei/trade-keel/services/kline/internal/okx"
 	"github.com/zengyufei/trade-keel/services/kline/internal/pgwire"
 )
 
@@ -70,8 +72,17 @@ func executeRuntime(command string, args []string, stdout, stderr io.Writer) int
 		} else {
 			fmt.Fprintln(stdout, "postgres: unconfigured")
 		}
-		fmt.Fprintln(stdout, "okx: unconfigured")
+		if cfg.OKX != nil {
+			// health never starts a collection probe, so a configured OKX
+			// section is reported as not_connected rather than ok.
+			fmt.Fprintln(stdout, "okx: not_connected")
+		} else {
+			fmt.Fprintln(stdout, "okx: unconfigured")
+		}
 	case "run":
+		if cfg.OKX != nil {
+			return executeCollectRun(cfg, *path, stdout, stderr)
+		}
 		fmt.Fprintln(stdout, "ready")
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -178,4 +189,127 @@ func executeMigrate(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// executeCollectRun runs the single worker collection loop. The configuration
+// must carry both the database and the okx section; the database is never
+// migrated automatically.
+func executeCollectRun(cfg config.Config, configPath string, stdout, stderr io.Writer) int {
+	if cfg.Database == nil {
+		missing := &config.Error{
+			Path:   configPath,
+			Line:   1,
+			Column: 1,
+			Field:  "database",
+			Reason: "section is required when okx is configured",
+		}
+		fmt.Fprintf(stderr, "config error: %s\n", missing.Error())
+		return 2
+	}
+	secret, present := os.LookupEnv(databaseSecretEnv)
+	if !present || secret == "" {
+		fmt.Fprintf(stderr, "database secret environment variable %s is not set\n", databaseSecretEnv)
+		return 1
+	}
+	client, err := buildOKXClient(cfg)
+	if err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+
+	dialCtx, cancelDial := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancelDial()
+	conn, err := pgwire.Dial(dialCtx, pgwire.Config{
+		Host:           cfg.Database.Host,
+		Port:           cfg.Database.Port,
+		User:           cfg.Database.User,
+		Database:       cfg.Database.DBName,
+		Secret:         secret,
+		SSLMode:        cfg.Database.SSLMode,
+		ConnectTimeout: 10 * time.Second,
+	})
+	if err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+	defer conn.Close()
+	if err := migrate.Prepare(dialCtx, conn); err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+	if err := collect.VerifySchemaAtHead(dialCtx, conn); err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+
+	collector := collect.New(collect.Options{
+		Client:  client,
+		Conn:    conn,
+		InstIDs: cfg.OKX.InstIDs,
+		Bars:    cfg.OKX.Bars,
+		Warn:    stderr,
+		Info:    stdout,
+	})
+
+	fmt.Fprintln(stdout, "ready")
+	runCtx, stopRun := context.WithCancel(context.Background())
+	defer stopRun()
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	done := make(chan error, 1)
+	go func() { done <- collector.Run(runCtx) }()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		return 0
+	case <-signals:
+	}
+	stopRun()
+	timeout := time.Duration(cfg.ShutdownTimeoutSeconds) * time.Second
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+	case <-timer.C:
+		fmt.Fprintf(stderr, "shutdown did not finish within %s\n", timeout)
+		return 1
+	}
+	return 0
+}
+
+// buildOKXClient builds the OKX client from the configuration. The proxy secret
+// is read from the environment and stays in memory only.
+func buildOKXClient(cfg config.Config) (*okx.Client, error) {
+	var proxy *okx.ProxyConfig
+	if cfg.Proxy != nil && cfg.Proxy.OKX != nil {
+		link := cfg.Proxy.OKX
+		proxy = &okx.ProxyConfig{
+			Type:     link.Type,
+			Host:     link.Host,
+			Port:     link.Port,
+			Username: link.Username,
+		}
+		if link.Username != "" {
+			secret, present := os.LookupEnv(config.ProxyPasswordEnv)
+			if !present || secret == "" {
+				return nil, fmt.Errorf("proxy secret environment variable %s is not set", config.ProxyPasswordEnv)
+			}
+			proxy.Password = secret
+		}
+	}
+	return okx.NewClient(okx.ClientConfig{
+		RestBaseURL:       cfg.OKX.RestBaseURL,
+		RequestTimeout:    time.Duration(cfg.OKX.RequestTimeoutSeconds) * time.Second,
+		RequestsPerSecond: cfg.OKX.RequestsPerSecond,
+		Proxy:             proxy,
+	})
 }

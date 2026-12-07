@@ -13,7 +13,8 @@ import (
 )
 
 // Candle is one K-line row. Every numeric field stays a decimal string so no
-// value ever passes through a float.
+// value ever passes through a float. A nil QuoteVolume is a missing quote
+// volume and is written as NULL.
 type Candle struct {
 	Exchange    string
 	InstID      string
@@ -39,7 +40,8 @@ type CandleRow struct {
 // UpsertCandle writes one candle. It reports applied=false when the write is a
 // no-op: an equal or lower revision, or a closed row that would regress to
 // provisional. A no-op leaves updated_at untouched because no row is updated.
-// trade_count is always written as NULL; K1 does not collect it.
+// trade_count is always written as NULL; K1 does not collect it. A missing
+// quote volume is written as NULL as well; K1 never invents a value.
 func UpsertCandle(ctx context.Context, conn *pgwire.Conn, candle Candle) (bool, error) {
 	statement := "INSERT INTO candle (exchange, inst_id, bar, open_time, state, revision, open, high, low, close, volume, quote_volume, trade_count) VALUES (" +
 		strings.Join([]string{
