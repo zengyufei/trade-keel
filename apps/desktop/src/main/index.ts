@@ -17,7 +17,10 @@ import { createDefaultHostServices } from '../services';
 import type { LaunchMode } from '../services/static-context';
 import { createExplicitQuit, resolveWindowCloseAction } from './explicit-quit';
 import type { ExplicitQuitController } from './explicit-quit';
-import { HOST_IPC_CHANNELS, registerHostIpc } from './host-ipc';
+import { toIpcSnapshot } from './ipc-boundary';
+import type { IpcSenderFrameLike } from './ipc-boundary';
+import { IPC_CHANNELS } from './ipc-manifest';
+import { registerHostIpc } from './host-ipc';
 import {
   decideInitialWindowVisibility,
   isLaunchAtLoginEnabled,
@@ -33,7 +36,21 @@ const logger = createRedactingLogger({
   },
 });
 
-function createMainWindow(): BrowserWindow {
+interface MainWindowBundle {
+  readonly window: BrowserWindow;
+  /**
+   * sender 校验策略：只接受主窗口顶层 frame，且 frame URL 必须是本应用 renderer 入口。
+   * dev server 形态的 origin 从**实际加载地址**取得（不写死端口）。
+   */
+  readonly senderPolicy: {
+    mainFrame: IpcSenderFrameLike | null;
+    rendererEntryPath: string | null;
+    devOrigin: string | null;
+  };
+}
+
+function createMainWindow(): MainWindowBundle {
+  const rendererEntryPath = path.join(__dirname, '..', 'renderer', 'index.html');
   const window = new BrowserWindow({
     width: 960,
     height: 720,
@@ -69,8 +86,32 @@ function createMainWindow(): BrowserWindow {
   window.on('hide', () => logger.log('info', '主窗口已隐藏（宿主继续运行）'));
   window.on('closed', () => logger.log('info', '主窗口已销毁'));
 
-  void window.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  return window;
+  // 主窗口顶层 frame 只取一次并固定：Electron 按 frame 缓存 WebFrameMain，对象相等即可判定「同一个 frame」。
+  const senderPolicy: MainWindowBundle['senderPolicy'] = {
+    mainFrame: window.webContents.mainFrame,
+    rendererEntryPath,
+    devOrigin: null,
+  };
+
+  window.webContents.on('did-finish-load', () => {
+    // 端口取自实际加载地址：dev server 形态才允许 http(s)，本地 file:// 形态保持 devOrigin=null。
+    senderPolicy.devOrigin = httpOriginOf(window.webContents.mainFrame.url);
+  });
+
+  void window.loadFile(rendererEntryPath);
+  return { window, senderPolicy };
+}
+
+function httpOriginOf(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+  } catch {
+    // 非法 URL 一律当作「非 dev server 形态」。
+  }
+  return null;
 }
 
 function buildMenu(actions: { showWindow: () => void; hideWindow: () => void; explicitQuit: () => void }): void {
@@ -194,7 +235,8 @@ function main(): void {
       hostVersion: app.getVersion(),
     });
 
-    mainWindow = createMainWindow();
+    const created = createMainWindow();
+    mainWindow = created.window;
     const window = mainWindow;
 
     quit = createExplicitQuit({
@@ -217,12 +259,13 @@ function main(): void {
 
     const sendSnapshot = (snapshot: HostSnapshot): void => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send(HOST_IPC_CHANNELS.state, snapshot);
+        mainWindow.webContents.send(IPC_CHANNELS.state, toIpcSnapshot(snapshot));
       }
     };
 
     registerHostIpc({
       ipcMain,
+      senderPolicy: created.senderPolicy,
       getSnapshot: () => host.snapshot(),
       requestExplicitQuit: () => {
         void quitController.requestExplicitQuit();
@@ -232,6 +275,9 @@ function main(): void {
       setLaunchAtLogin: (enabled: boolean) => {
         setLaunchAtLogin(app, enabled);
         return isLaunchAtLoginEnabled(app);
+      },
+      log: (level, message, fields) => {
+        logger.log(level, message, fields);
       },
     });
 

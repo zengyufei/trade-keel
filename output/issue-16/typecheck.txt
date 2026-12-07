@@ -1,0 +1,11 @@
+# 命令：npm run typecheck
+# 工作目录：apps/desktop
+# 时间：2026-12-07T00:11:20Z
+# 平台：darwin arm64  node=v24.11.1  npm=11.6.2
+
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+# 退出码：0

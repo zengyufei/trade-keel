@@ -3,7 +3,7 @@
  */
 
 import type { HostSnapshot, HostState, ServiceSnapshot, ServiceState } from '../host/types';
-import type { TradeKeelHostApi } from '../preload/preload';
+import type { TradeKeelHostApi } from '../preload/host-api';
 
 declare global {
   interface Window {
@@ -85,7 +85,7 @@ function renderService(service: ServiceSnapshot): HTMLLIElement {
   const deps = document.createElement('p');
   deps.className = 'service__deps';
   deps.textContent =
-    service.dependsOn.length > 0 ? `依赖：${service.dependsOn.join('、')}` : '依赖：无';
+    service.depends_on.length > 0 ? `依赖：${service.depends_on.join('、')}` : '依赖：无';
   item.append(deps);
 
   if (service.reason) {

@@ -8,7 +8,9 @@
     "clean": "rm -rf dist dist-app",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && node --test test/*.test.mjs && npm run scan:ipc",
+    "scan:ipc": "node scripts/scan-ipc-boundary.mjs",
+    "evidence:marker": "node scripts/marker-check.mjs",
     "start": "npm run build && electron .",
     "build:app": "npm run build && electron-builder --mac --arm64 --dir",
     "smoke:app": "node scripts/app-smoke.mjs"

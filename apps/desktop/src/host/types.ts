@@ -72,7 +72,8 @@ export interface ServiceSnapshot {
   readonly id: string;
   readonly title: string;
   readonly required: boolean;
-  readonly dependsOn: readonly string[];
+  /** 契约文档 §6：快照载荷一律 snake_case。 */
+  readonly depends_on: readonly string[];
   readonly service_state: ServiceState;
   readonly reason: string | null;
   readonly reason_code: ServiceReasonCode | null;
