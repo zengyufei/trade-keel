@@ -390,6 +390,24 @@ test('AC3 负费率不可核实：instrument_incomplete', () => {
   );
 });
 
+test('AC3 调用方参数形态错误：trade_invalid_argument', () => {
+  // 拼写与本子系统 errors.ts / rounding.ts 已有的 trade_invalid_argument 一致：
+  // 「调用方参数形态错误」在 src/trade/** 下只有一个领域码拼写。
+  assertFailure(planEntry(spotRequest({ side: 'both' })), 'trade_invalid_argument');
+  assertFailure(
+    planEntry(spotRequest({ plan_price: 'not-a-number' })),
+    'trade_invalid_argument',
+  );
+  assertFailure(
+    planEntry(spotRequest({ equity: '-1' })),
+    'trade_invalid_argument',
+  );
+  assertFailure(
+    planEntry(spotRequest({ user_limits: 'none' })),
+    'trade_invalid_argument',
+  );
+});
+
 // ---------------------------------------------------------------------------
 // AC4：资金费、滑点、可复算性与杠杆
 // ---------------------------------------------------------------------------

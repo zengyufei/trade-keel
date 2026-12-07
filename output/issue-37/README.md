@@ -12,7 +12,7 @@
 - 止损距离硬上限先于任何预算、费用、tick 取整和 lot/min 计算；`P_plan=100 / S=98.99` 返回 `risk_stop_too_wide`，返回值**没有 `quantity` 字段**，不是缩量到 0。
 - 数量取六个上限的最小值后向下取交易单位：单笔风险、总风险余量、子预算余量、用户名义额、用户数量、可用余额；成功结果用 `budget_breakdown.binding_constraint` 摊开实际生效者。
 - 永续的 `quantity` 是**张数**，`base_quantity = quantity × contract_value`；杠杆只改变 `margin_required`，不改变每单位亏损或风险预算上限。
-- 新增 `apps/desktop/test/trade-sizing.test.mjs` 共 **39** 条用例；全仓 `npm test` 为 **224 tests / 224 pass / 0 fail / 0 skipped**，三个静态扫描均 0 违规。
+- 新增 `apps/desktop/test/trade-sizing.test.mjs` 共 **40** 条用例；全仓 `npm test` 为 **225 tests / 225 pass / 0 fail / 0 skipped**，三个静态扫描均 0 违规。
 
 ## 2. 改动文件
 
@@ -20,7 +20,7 @@
 | :-- | :-- |
 | `apps/desktop/src/trade/sizing.ts` | 新增：`planEntry`、请求/结果/拒绝原因码/预算复算表 |
 | `apps/desktop/src/trade/index.ts` | 仅追加导出 sizing 模块 |
-| `apps/desktop/test/trade-sizing.test.mjs` | 新增 39 条单测 |
+| `apps/desktop/test/trade-sizing.test.mjs` | 新增 40 条单测 |
 | `output/issue-37/**` | 本 README、typecheck/build/test/scan 日志、固定样本复算日志 |
 
 未改数据库、迁移、transport、行情、IPC、渲染进程、共享契约、`AGENTS.md`、`GLOSSARY.md`。
@@ -72,13 +72,13 @@ interface EntrySizingRequest {
   contracts: string | null;    // 永续张数；现货 null
   stop_price: string;          // 有效 S（roundStopPrice 后）
   stop_distance_ratio: string; // abs(P-S)/P，8 位小数
-  price_distance: string;      // 每单位标的价差
+  price_distance: string;      // 每单位标的价差（永续为每 1 个标的，不是每张）
   price_loss: string;          // 本单价差总损失
   entry_fee: string;           // 本单入场费总额
   exit_fee: string;            // 本单退出费总额（按 S）
   stop_slippage: string;       // 本单滑点缓冲总额
   funding_buffer: string;      // 本单资金费缓冲总额；现货 0
-  per_unit_loss: string;       // 每订单单位计划亏损
+  per_unit_loss: string;       // 每订单单位计划亏损（现货=每基础币，永续=每张）
   planned_risk: string;        // 本单计划亏损
   notional: string;
   margin_required: string | null; // 永续逐仓保证金；现货 null
@@ -263,13 +263,18 @@ margin_required = notional / leverage        // 永续
 | `risk_below_min_qty` | 小于最小量 | 取整后为 0，或取整后 `< min_qty` |
 | `short_not_supported` | 现货不能做空 | `product='spot'` 且 `side='short'` |
 | `instrument_incomplete` | 费率/合约/资金费不可核实 | 缺 `contract_value`、`funding`、`interval_hours`、`max_holding_hours`、`taker_fee_rate`、`tick_size`、`lot_size`、`min_qty`，或费率负数 |
-| `invalid_request` | 调用方参数形态错误 | 未知枚举、非法十进制、负数金额/额度、`user_limits` 非对象 |
+| `trade_invalid_argument` | 调用方参数形态错误 | 未知枚举、非法十进制、负数金额/额度、`user_limits` 非对象 |
 
 `detail` 只使用数字计数：`limit_count`、`invalid_field_count`、`missing_field_count`、`unsupported_leverage_count`、`unsupported_side_count`、`direction_mismatch`、`binding_constraint_count`、`lot_units`、`below_min_qty`。没有价格、数量、费率原文，也没有账户或凭证。
 
+> `trade_invalid_argument` 的拼写与本子系统 `errors.ts` / `rounding.ts` 已有的
+> `trade_invalid_argument` 一致：同一个「调用方参数形态错误」在 `src/trade/**`
+> 下只有一个领域码拼写，避免与 IPC 层的 `ipc_bad_args` 混用，也避免同一子系统
+> 出现两个同义拼写。
+
 ## 7. 四条验收条件 → 测试名
 
-> 下表是 `apps/desktop/test/trade-sizing.test.mjs` 全部 **39** 条用例的完整清单，
+> 下表是 `apps/desktop/test/trade-sizing.test.mjs` 全部 **40** 条用例的完整清单，
 > 逐条可 `rg "^test\(" apps/desktop/test/trade-sizing.test.mjs` 对齐。
 
 ### AC1：止损距离硬上限
@@ -306,6 +311,7 @@ margin_required = notional / leverage        // 永续
 - `AC3 缺 max_holding_hours：永续无法确定资金费次数，instrument_incomplete`
 - `AC3 缺费率 / tick / lot / min_qty：instrument_incomplete`
 - `AC3 负费率不可核实：instrument_incomplete`
+- `AC3 调用方参数形态错误：trade_invalid_argument`
 
 ### AC4：资金费次数/费率、0.1%×S、可复算、杠杆不扩大风险
 
@@ -343,7 +349,7 @@ npm run scan:trade
 | :-- | :-- | :-- |
 | `npm run typecheck` | exit 0 | `output/issue-37/typecheck.txt` |
 | `npm run build` | exit 0（tsc + esbuild + 静态资源） | `output/issue-37/build.txt` |
-| `npm test` | exit 0；224 tests / 224 pass / 0 fail / 0 skipped；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `output/issue-37/npm-test.txt` |
+| `npm test` | exit 0；225 tests / 225 pass / 0 fail / 0 skipped；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `output/issue-37/npm-test.txt` |
 | `npm run scan:trade` | 42 个目标（21 源 + 21 产物），0 违规 | `output/issue-37/scan-trade.txt` |
 | 固定样本复算 | 见下方；`STOP_98_99` 为 `has_quantity=false` | `output/issue-37/sizing-recompute.txt` |
 

@@ -12,15 +12,17 @@
  *   看到变化，未取整的调用方会被按更不利方向吸附。
  * - 距离硬上限 `abs(P_plan - S) / P_plan <= 1%` 先于任何预算、费用、取整
  *   计算；超限直接返回失败，**没有 quantity 字段**，不缩量、不缩窄止损。
- * - 每单位标的计划亏损 =
+ * - 每**订单单位**的计划亏损（现货=每 1 个基础币；永续=每 1 张合约）=
  *   价差 + 入场吃单费（按 `P_plan`）+ 退出吃单费（按 `S`）+
  *   止损滑点缓冲（`0.1% x S`）+ 永续资金费缓冲。
+ *   永续的每张亏损 = 每单位标的亏损 × `contract_value`；标的数量是
+ *   `base_quantity`，不是 `quantity`。
  * - 数量取以下六个上限的最小值，再向下取交易单位：
  *   单笔风险、总风险余量、子预算余量、用户名义额上限、用户数量上限、
  *   可用余额允许的最大量。`binding_constraint` 指向原始上限中最小的那个。
  * - `quantity` 的单位是**订单单位**：现货为基础币数量，永续为张数。
  *   `base_quantity` 是标的数量；永续 `base_quantity = quantity x contract_value`。
- * - 杠杆只改变永续的 `margin_required`，不改变每单位亏损、单笔风险上限或
+ * - 杠杆只改变永续的 `margin_required`，不改变每订单单位亏损、单笔风险上限或
  *   总风险上限；逐仓保证金与费用计入子预算/可用余额检查。
  * - 费率、合约规格、资金费字段任何一项无法解析或缺失，都返回
  *   `instrument_incomplete`，不使用默认值猜测。
@@ -126,8 +128,10 @@ export type SizingBindingConstraint =
  * 稳定拒绝原因码。
  *
  * 与契约 §9.2 的领域码对齐；`instrument_incomplete` 对应
- * `trade_instrument_incomplete` 的尺寸入口，`invalid_request` 只用于调用方
- * 参数形态错误（不是市场/账户风险状态）。
+ * `trade_instrument_incomplete` 的尺寸入口；`trade_invalid_argument` 只用于
+ * 调用方参数形态错误（不是市场/账户风险状态），拼写与本子系统
+ * `errors.ts` / `rounding.ts` 已有的 `trade_invalid_argument` 保持一致，
+ * 避免同一个「参数形态错误」出现第二个领域码拼写。
  */
 export type EntrySizingReasonCode =
   | 'risk_stop_too_wide'
@@ -141,7 +145,7 @@ export type EntrySizingReasonCode =
   | 'risk_below_min_qty'
   | 'short_not_supported'
   | 'instrument_incomplete'
-  | 'invalid_request';
+  | 'trade_invalid_argument';
 
 /** 拒绝明细只放计数/长度，不回显价格、数量、费率或账户内容。 */
 export type EntrySizingDetail = Readonly<Record<string, number>>;
@@ -200,7 +204,12 @@ export interface EntrySizingSuccess {
   /** 实际用于计算的有效止损（`roundStopPrice` 后的 `S`）。 */
   readonly stop_price: string;
   readonly stop_distance_ratio: string;
-  /** 每单位标的的价差 `abs(P_plan - S)`。 */
+  /**
+   * 每**单位标的**的价差 `abs(P_plan - S)`。
+   *
+   * 永续时这是每 1 个标的的价差，不是每张；每张的价差 =
+   * `price_distance` × `contract_value`。标的数量看 `base_quantity`。
+   */
   readonly price_distance: string;
   /** 本单总价差损失 `base_quantity x price_distance`。 */
   readonly price_loss: string;
@@ -212,7 +221,12 @@ export interface EntrySizingSuccess {
   readonly stop_slippage: string;
   /** 本单永续资金费缓冲总额；现货为 0。 */
   readonly funding_buffer: string;
-  /** 每订单单位的计划亏损。 */
+  /**
+   * 每**订单单位**的计划亏损：现货=每 1 个基础币，永续=每 1 张合约。
+   *
+   * 永续的每张亏损 = 每单位标的亏损 × `contract_value`；标的数量看
+   * `base_quantity`，不是 `quantity`。`planned_risk = quantity × per_unit_loss`。
+   */
   readonly per_unit_loss: string;
   /** 本单计划亏损总额。 */
   readonly planned_risk: string;
@@ -290,20 +304,20 @@ function reasonForBinding(constraint: SizingBindingConstraint): EntrySizingReaso
  */
 export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
   if (request === null || typeof request !== 'object') {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
 
   const { side, product, leverage } = request;
   if (side !== 'long' && side !== 'short') {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
   if (product !== 'spot' && product !== 'perp') {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
   const planPrice = parseDecimalOrNull(request.plan_price);
   const rawStopPrice = parseDecimalOrNull(request.stop_price);
   if (!isPositive(planPrice) || !isPositive(rawStopPrice)) {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
 
   // 止损方向与距离先于**任何**取整、费用、预算、lot/min 计算。
@@ -452,7 +466,7 @@ export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
     !isNonNegative(subBudgetRemaining) ||
     !isNonNegative(availableBalance)
   ) {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
 
   const configuredRiskRate =
@@ -460,7 +474,7 @@ export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
       ? Decimal.parse(DEFAULT_SINGLE_TRADE_RISK_RATE)
       : parseDecimalOrNull(request.single_trade_risk_rate);
   if (!isNonNegative(configuredRiskRate)) {
-    return reject('invalid_request', { invalid_field_count: 1 });
+    return reject('trade_invalid_argument', { invalid_field_count: 1 });
   }
   if (configuredRiskRate.compare(Decimal.parse(MAX_SINGLE_TRADE_RISK_RATE)) > 0) {
     return reject('risk_trade_limit', { limit_count: 1 });
@@ -470,18 +484,18 @@ export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
   let userMaxQuantity: Decimal | null = null;
   if (request.user_limits !== undefined) {
     if (request.user_limits === null || typeof request.user_limits !== 'object') {
-      return reject('invalid_request', { invalid_field_count: 1 });
+      return reject('trade_invalid_argument', { invalid_field_count: 1 });
     }
     if (request.user_limits.max_notional !== undefined) {
       userMaxNotional = parseDecimalOrNull(request.user_limits.max_notional);
       if (!isNonNegative(userMaxNotional)) {
-        return reject('invalid_request', { invalid_field_count: 1 });
+        return reject('trade_invalid_argument', { invalid_field_count: 1 });
       }
     }
     if (request.user_limits.max_quantity !== undefined) {
       userMaxQuantity = parseDecimalOrNull(request.user_limits.max_quantity);
       if (!isNonNegative(userMaxQuantity)) {
-        return reject('invalid_request', { invalid_field_count: 1 });
+        return reject('trade_invalid_argument', { invalid_field_count: 1 });
       }
     }
   }
