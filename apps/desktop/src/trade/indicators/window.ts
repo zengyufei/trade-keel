@@ -89,6 +89,9 @@ function normalizeCandle(candle: CandleInput, index: number): NormalizedCandle {
  * 4. 相邻 K 线间隔必须恰好一个周期：大于 → 缺口，小于 → 周期重叠。
  *
  * 任何一条不满足都返回 `observable_only`，**绝不**用更短的窗口少算。
+ *
+ * 时间安全：目标之后的行**只**读取 `open_time` 用于定位（排序与截断），
+ * 其 OHLC、收盘时间与状态既不解析也不参与计算，因此未来数据无法影响结果。
  */
 export function selectWarmupWindow(request: IndicatorRequest): WindowSelection {
   const durationMs = BAR_DURATION_MS[request.bar];
@@ -99,24 +102,18 @@ export function selectWarmupWindow(request: IndicatorRequest): WindowSelection {
     });
   }
 
-  const normalized = request.candles
-    .map((candle, index) => normalizeCandle(candle, index))
+  const targetMs = parseTimestamp(request.target_open_time, 'target_open_time');
+
+  const upToTarget = request.candles
+    .map((candle, index) => ({
+      candle,
+      index,
+      openMs: parseTimestamp(candle.open_time, `candles[${index}].open_time`),
+    }))
+    .filter((entry) => entry.openMs <= targetMs)
     .sort((left, right) => left.openMs - right.openMs);
 
-  for (let index = 1; index < normalized.length; index += 1) {
-    const previous = normalized[index - 1] as NormalizedCandle;
-    const current = normalized[index] as NormalizedCandle;
-    if (current.openMs === previous.openMs) {
-      throw new IndicatorInputError('invalid_candle_shape', '同一 open_time 出现多根 K 线', {
-        open_time: current.openTime,
-      });
-    }
-  }
-
-  const targetMs = parseTimestamp(request.target_open_time, 'target_open_time');
-  const upToTarget = normalized.filter((candle) => candle.openMs <= targetMs);
-
-  if (!upToTarget.some((candle) => candle.openMs === targetMs)) {
+  if (!upToTarget.some((entry) => entry.openMs === targetMs)) {
     return {
       ok: false,
       reason: 'target_missing',
@@ -132,7 +129,19 @@ export function selectWarmupWindow(request: IndicatorRequest): WindowSelection {
     };
   }
 
-  const window = upToTarget.slice(upToTarget.length - WARMUP_BARS);
+  const selected = upToTarget.slice(upToTarget.length - WARMUP_BARS);
+
+  for (let index = 1; index < selected.length; index += 1) {
+    const previous = selected[index - 1] as { openMs: number; candle: CandleInput };
+    const current = selected[index] as { openMs: number; candle: CandleInput };
+    if (current.openMs === previous.openMs) {
+      throw new IndicatorInputError('invalid_candle_shape', '同一 open_time 出现多根 K 线', {
+        open_time: current.candle.open_time,
+      });
+    }
+  }
+
+  const window = selected.map((entry) => normalizeCandle(entry.candle, entry.index));
 
   const unclosed = window.find((candle) => !candle.closed);
   if (unclosed !== undefined) {

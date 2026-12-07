@@ -12,8 +12,9 @@
 - warm-up 窗口 = 目标 K 线 + 之前 199 根，共 200 根，要求 `state=closed`、连续、
   按 UTC 周期对齐；任何一条不满足都返回 `observable_only` + 稳定原因码，
   `series`/`point`/`window` 一律为 `null`——**不静默少算、不产出可交易结论**。
-- 计算只读 `open_time <= target_open_time` 的行。调用方必须显式给出 `target_open_time`，
-  模块不会自动取最后一根；目标之后的数据对结果**逐位无影响**（有断言）。
+- 目标之后的行**只读取 `open_time`** 用于定位，其 OHLC/收盘时间/状态既不解析也不参与计算；
+  调用方必须显式给出 `target_open_time`，模块不会自动取最后一根。
+  目标之后的数据（极端价格、坏数据）对结果**逐位无影响**（有断言）。
 - 固定样本的逐根预期值由**独立实现**（Python `decimal`，60 位精度，
   `output/issue-28/tools/expected_values.py`）生成，与 TypeScript 实现不共享任何代码；
   测试按相对容差 `1e-9` 逐根逐项对照。
@@ -36,7 +37,7 @@
 | `apps/desktop/src/trade/indicators/series.ts` | 逐根装配成 `IndicatorPoint[]` |
 | `apps/desktop/src/trade/indicators/index.ts` | 公开入口：`computeSeries` / `computeAtTarget` |
 | `apps/desktop/src/trade/indicators/README.md` | 模块口径文档 |
-| `apps/desktop/test/trade-indicators.test.mjs` | 23 条测试（`node --test test/*.test.mjs` 收集） |
+| `apps/desktop/test/trade-indicators.test.mjs` | 24 条测试（`node --test test/*.test.mjs` 收集） |
 | `output/issue-28/tools/expected_values.py` | 独立预期值生成器（Python `decimal`） |
 | `output/issue-28/fixtures/*.json` | 固定样本与逐根预期值 |
 
@@ -208,6 +209,7 @@ python3 output/issue-28/tools/expected_values.py
 | 9 | DI 分母 = 0（同上） | `DX = 0`，不产生 NaN/Infinity | 零分母 |
 | 10 | 同一输入反复回放 | 结果逐位一致 | 重复回放 |
 | 11 | 目标之后追加 60 根 / 5 根极端价格 | 结果与截断后缀**逐位一致** | 时间安全（2 条） |
+| 11b | 目标之后追加一根 `close = "not-a-number"` | 不报错、结果逐位一致 | 时间安全（坏数据） |
 | 12 | 换一个更晚的目标，截断到该目标 | 结果逐位一致 | 时间安全（更晚目标） |
 | 13 | 非法十进制 / 非 UTC 时间戳 / 重复 K 线 / 非法周期 / OHLC 矛盾 | 抛 `IndicatorInputError`（稳定 code） | 输入契约 |
 | 14 | 目标之后的 provisional K 线 | 不影响结果 | 窗口只含已收盘 K 线 |
@@ -233,7 +235,7 @@ npm test
 
 ## 7. 测试摘要
 
-`apps/desktop/test/trade-indicators.test.mjs` 共 **23** 条用例，全部通过，覆盖：
+`apps/desktop/test/trade-indicators.test.mjs` 共 **24** 条用例，全部通过，覆盖：
 
 - 固定样本逐根对照（200 根 × 15 字段，相对容差 ≤ 1e-9）；
 - `computeAtTarget` 与序列末项一致；

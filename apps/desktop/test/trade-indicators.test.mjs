@@ -380,6 +380,24 @@ test('时间安全：目标之后追加极端价格也不影响结果', () => {
   assert.deepEqual(polluted.series, baseline.series);
 });
 
+test('时间安全：目标之后的坏数据（非法十进制）既不报错也不影响结果', () => {
+  const candles = seeded.candles.slice(0, WARMUP_BARS);
+  const brokenTail = [
+    {
+      open_time: isoAt(Date.parse(candles[199].open_time) + HOUR_MS),
+      close_time: isoAt(Date.parse(candles[199].open_time) + 2 * HOUR_MS),
+      open: 'not-a-number',
+      high: 'not-a-number',
+      low: 'not-a-number',
+      close: 'not-a-number',
+      state: 'closed',
+    },
+  ];
+  const baseline = computeSeries(request(candles, seeded.target_open_time));
+  const polluted = computeSeries(request([...candles, ...brokenTail], seeded.target_open_time));
+  assert.deepEqual(polluted.series, baseline.series);
+});
+
 test('时间安全：换一个更晚的目标，截断到该目标后的结果一致', () => {
   const targetIndex = 209;
   const targetOpenTime = seeded.candles[targetIndex].open_time;
