@@ -59,6 +59,7 @@
 - 亏损统计含已实现 + 浮动净损益、手续费、资金费；外部入/出金单独记账，不算盈亏。
 - 停机动作：撤销未成交入场单，保留保护单，继续管理已有持仓；平仓、减仓、撤单可用。
 - 无法归属或无法核对风险的仓位 → `risk_unknown_position`，暂停新增风险。
+- **恢复对账完成后开仓权限默认关闭**：重启恢复（或任何一次对账闭环）完成并不等于开仓权限恢复；此时新增风险一律被拒，原因码 `risk_trading_disarmed`，直到用户显式 arm。arm 是显式动作，**不自动恢复**；arm 之前只允许平仓、减仓、撤单与保护维护。见 §9.2.2。
 
 ## 6. 订单意图（intent）状态机
 
@@ -147,7 +148,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 | 组 | 码 |
 | :--- | :--- |
-| 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
+| 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_trading_disarmed`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
 | 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
 | 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap`、`instrument_incomplete` |
 | 执行 | `duplicate_intent`、`intent_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
@@ -159,6 +160,17 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 领域码：`risk_stop_direction_invalid`（止损落在错误一侧）、`risk_leverage_unsupported`（杠杆不是 1x/2x/3x，或现货请求加杠杆）、`risk_user_limit`（用户名义额或数量上限生效）、`instrument_incomplete`（交易单位、最小量、合约面值、费率或资金费字段不可核实 → 不发单）。`short_not_supported` 沿用既有权限/范围组。
 - **调用方参数形态错误**（缺字段、类型错误）走参数层码 `trade_invalid_argument`，与 `ipc_bad_args` 同层，**不进 §9.2 领域码表**；不得再出现 `invalid_request` 这类同义新拼写。
 - 尺寸入口的拒绝结果不带 `quantity` 字段；拒绝明细只放计数/长度，不回显价格、数量、费率或账户内容。
+
+### 9.2.2 恢复后的 arm 闸门（REQ-T2-15，#40）
+
+- 恢复对账闭环完成后，系统处于**已完成对账但未武装**的默认状态：`armed=false`，新增风险（开仓、加仓、放大敞口）一律拒绝，原因码 `risk_trading_disarmed`。
+- 该码与既有码的分工必须明确，不得互相顶替：
+  - `protection_unconfirmed` = 保护覆盖不足（`uncovered_quantity > 0`），属覆盖事实问题；
+  - `unknown_state_reconcile_required` = 存在被破坏的不变量，状态未知，需人工核对；
+  - `risk_trading_disarmed` = 状态清楚、覆盖完整，但**尚未显式 arm**，是权限闸门而非事实问题。
+- 只有用户显式 arm 才解除该闸门；arm 不由对账结果自动触发，不随跨日或时间推进自动解除。
+- arm 之前允许的动作：平仓、减仓、撤单、保护维护与对账复核；禁止任何新增风险。
+- 调用方参数形态错误仍按 §9.2.1 走参数层码 `trade_invalid_argument`；本闸门不得用参数层码表达。
 
 ## 10. 策略 A 常量（按 `交易策略与产品方案.md` 冻结）
 
