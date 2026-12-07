@@ -105,6 +105,41 @@ compared byte-for-byte across two fresh isolated databases. When a sample
 produces rows in a table, the dump includes `orders`, `fills`, `positions`,
 `protections`, `ledger_entries`, and `risk_state` as applicable.
 
+## NOT VERIFIED / NOT RUN list
+
+`NOT RUN` is a third conclusion state, independent of `PASS` and `FAIL`. No
+scenario inside the fixed-sample table ends in `NOT RUN`, so this ticket can
+be judged `PASS`.
+
+| Sample | State | Missing fact |
+| --- | --- | --- |
+| `missing-all-quotes` | `NOT RUN` | No tradable-direction quote exists at the submit timepoint, so there is no entry reference price. No close-price fallback is used. |
+| `observable-only` | `NOT RUN` | The indicator window is insufficient or unobservable, so the setup is never observable. |
+
+Items outside this ticket's scope are recorded as `NOT VERIFIED`:
+
+- Real exchange connectivity, live orders, and OKX sandbox runs are not
+  exercised; the replay runs entirely against `sandbox_sim` fixtures.
+- The real time-window gate from #38 is not wired in. This ticket only
+  consumes injected block facts and obeys them.
+- The `#38` regression that must reproduce these samples byte-for-byte
+  against the real gate port is not run here.
+- The general exit executor and residual-quantity reconciliation
+  (REQ-T2-17) are not implemented; `exit_plans` is read-only in this ticket.
+- Cross-setup, cross-product, and manual-position mutual exclusion is not
+  implemented here; only the one-trigger / one-entry-opportunity rule of
+  §4.1 C is verified.
+
+## Cross-ticket list
+
+| Item | Owner | Note |
+| --- | --- | --- |
+| §3.1.4 rows 3 and 4 (v0.2 breakout, same-coin priority) | #43 | Not verified here. |
+| §3.1.4 row 7 (manual or external position changes) | #45 | Not verified here. |
+| Time-window rule and the real gate port shape | #38 | Rule ownership is #38; only compliance is exercised here. |
+| Mutual exclusion and priority (`:100`) | Contract §11, verified by #43 / #45 | Only §4.1 C ("one trigger gives one entry opportunity") is verified in this ticket. |
+| General exit execution and residual reconciliation | REQ-T2-17 | `exit_plans` is read-only in this ticket. |
+
 ## Gate results
 
 All gates were run from `apps/desktop/` with
