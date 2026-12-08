@@ -1,0 +1,339 @@
+{
+  "AC1_perp_position_blocks_spot_and_perp": {
+    "scope": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_44_demo"
+    },
+    "base_ccy": "BTC",
+    "occupant": {
+      "kind": "position",
+      "id": "pos-btc-perp",
+      "attribution": "strategy_a",
+      "setup": "v0.1",
+      "inst_id": "BTC-USDT-SWAP",
+      "product": "perp",
+      "direction": "long",
+      "state": "open"
+    },
+    "slot_holder": null,
+    "manage_setup": "v0.1",
+    "entry_allowed": false,
+    "reason": "occupied_by_position",
+    "setup_priority": {
+      "winner": "v0.1",
+      "v02_action": "display_only",
+      "invalidate_v01_pending": false,
+      "v01_requires_new_1h_pullback": false,
+      "reason": "v01_already_filled"
+    },
+    "outcomes": [
+      {
+        "setup": "v0.1",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "occupied_by_position",
+        "detail": "该基础币已有策略 A 持仓占用，同币只允许一笔 A 入场意图或一笔 A 持仓",
+        "domain_code": "duplicate_intent",
+        "role": "rejected"
+      },
+      {
+        "setup": "v0.1",
+        "product": "perp",
+        "inst_id": "BTC-USDT-SWAP",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "occupied_by_position",
+        "detail": "该基础币已有策略 A 持仓占用，同币只允许一笔 A 入场意图或一笔 A 持仓",
+        "domain_code": "duplicate_intent",
+        "role": "rejected"
+      }
+    ],
+    "v01_pending_invalidated": false,
+    "v01_requires_new_1h_pullback": false,
+    "snapshot": {
+      "scope": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_44_demo"
+      },
+      "base_ccy": "BTC",
+      "voided_v01_setup_id": null,
+      "voided_v01_setup_ids": []
+    },
+    "rule_trace": [
+      "same_coin:sandbox/acct#18:BTC",
+      "occupied:strategy_position"
+    ]
+  },
+  "AC4_other_account_isolated": {
+    "scope": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_44_demo_b"
+    },
+    "base_ccy": "BTC",
+    "occupant": null,
+    "slot_holder": {
+      "setup": "v0.1",
+      "product": "spot",
+      "inst_id": "BTC-USDT",
+      "base_ccy": "BTC",
+      "direction": "long",
+      "setup_enabled": true,
+      "product_authorized": true,
+      "setup_id": "v01-t0-1",
+      "state": "triggered"
+    },
+    "manage_setup": null,
+    "entry_allowed": true,
+    "reason": "v01_pending_holds_slot",
+    "setup_priority": {
+      "winner": "v0.1",
+      "v02_action": "inactive",
+      "invalidate_v01_pending": false,
+      "v01_requires_new_1h_pullback": false,
+      "reason": "v01_pending_holds_slot"
+    },
+    "outcomes": [
+      {
+        "setup": "v0.1",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": true,
+        "reason": "v01_pending_holds_slot",
+        "detail": "已触发且该基础币无占用，可以提交这一笔 A 入场意图",
+        "domain_code": null,
+        "role": "entry_allowed"
+      }
+    ],
+    "v01_pending_invalidated": false,
+    "v01_requires_new_1h_pullback": false,
+    "snapshot": {
+      "scope": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_44_demo_b"
+      },
+      "base_ccy": "BTC",
+      "voided_v01_setup_id": null,
+      "voided_v01_setup_ids": []
+    },
+    "rule_trace": [
+      "same_coin:sandbox/acct#20:BTC"
+    ]
+  },
+  "AC2_v02_waiting_preempts_v01_pending": {
+    "scope": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_44_demo"
+    },
+    "base_ccy": "BTC",
+    "occupant": null,
+    "slot_holder": {
+      "setup": "v0.2",
+      "product": "spot",
+      "inst_id": "BTC-USDT",
+      "base_ccy": "BTC",
+      "direction": "long",
+      "setup_enabled": true,
+      "product_authorized": true,
+      "setup_id": "v02-anchor-1",
+      "state": "waiting_pullback"
+    },
+    "manage_setup": null,
+    "entry_allowed": false,
+    "reason": "v02_confirmed_breakout_priority",
+    "setup_priority": {
+      "winner": "v0.2",
+      "v02_action": "take_slot",
+      "invalidate_v01_pending": true,
+      "v01_requires_new_1h_pullback": false,
+      "reason": "v02_confirmed_breakout_priority"
+    },
+    "outcomes": [
+      {
+        "setup": "v0.1",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "v01_requires_new_1h_pullback",
+        "detail": "该 v0.1 待触发状态已被 v0.2 作废，必须等新的 1h 回撤，不补旧信号",
+        "domain_code": null,
+        "role": "rejected"
+      },
+      {
+        "setup": "v0.2",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "v02_confirmed_breakout_priority",
+        "detail": "v0.2 已确认突破并等待回踩 / 1h 确认，持有自动位但尚未触发",
+        "domain_code": null,
+        "role": "slot_holder"
+      }
+    ],
+    "v01_pending_invalidated": true,
+    "v01_requires_new_1h_pullback": true,
+    "snapshot": {
+      "scope": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_44_demo"
+      },
+      "base_ccy": "BTC",
+      "voided_v01_setup_id": "v01-t0-1",
+      "voided_v01_setup_ids": [
+        "v01-t0-1"
+      ]
+    },
+    "rule_trace": [
+      "same_coin:sandbox/acct#18:BTC",
+      "priority:v01_pending_invalidated:v01-t0-1"
+    ]
+  },
+  "AC3_same_tier_spot_preferred": {
+    "scope": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_44_demo"
+    },
+    "base_ccy": "BTC",
+    "occupant": null,
+    "slot_holder": {
+      "setup": "v0.1",
+      "product": "spot",
+      "inst_id": "BTC-USDT",
+      "base_ccy": "BTC",
+      "direction": "long",
+      "setup_enabled": true,
+      "product_authorized": true,
+      "setup_id": "v01-t0-1",
+      "state": "triggered"
+    },
+    "manage_setup": null,
+    "entry_allowed": true,
+    "reason": "v01_pending_holds_slot",
+    "setup_priority": {
+      "winner": "v0.1",
+      "v02_action": "inactive",
+      "invalidate_v01_pending": false,
+      "v01_requires_new_1h_pullback": false,
+      "reason": "v01_pending_holds_slot"
+    },
+    "outcomes": [
+      {
+        "setup": "v0.1",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": true,
+        "reason": "v01_pending_holds_slot",
+        "detail": "已触发且该基础币无占用，可以提交这一笔 A 入场意图",
+        "domain_code": null,
+        "role": "entry_allowed"
+      },
+      {
+        "setup": "v0.1",
+        "product": "perp",
+        "inst_id": "BTC-USDT-SWAP",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "spot_preferred_same_tier",
+        "detail": "同级做多优先已授权现货，败选只展示，不换产品重试",
+        "domain_code": null,
+        "role": "rejected"
+      }
+    ],
+    "v01_pending_invalidated": false,
+    "v01_requires_new_1h_pullback": false,
+    "snapshot": {
+      "scope": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_44_demo"
+      },
+      "base_ccy": "BTC",
+      "voided_v01_setup_id": null,
+      "voided_v01_setup_ids": []
+    },
+    "rule_trace": [
+      "same_coin:sandbox/acct#18:BTC"
+    ]
+  },
+  "AC2_old_trigger_rejected_after_v02_ends": {
+    "scope": {
+      "mode": "sandbox",
+      "account_id": "acct_issue_44_demo"
+    },
+    "base_ccy": "BTC",
+    "occupant": null,
+    "slot_holder": null,
+    "manage_setup": null,
+    "entry_allowed": false,
+    "reason": "no_active_setup",
+    "setup_priority": {
+      "winner": "v0.2",
+      "v02_action": "inactive",
+      "invalidate_v01_pending": true,
+      "v01_requires_new_1h_pullback": true,
+      "reason": "v02_ended_v01_must_restart"
+    },
+    "outcomes": [
+      {
+        "setup": "v0.1",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "v01_requires_new_1h_pullback",
+        "detail": "该 v0.1 待触发状态已被 v0.2 作废，必须等新的 1h 回撤，不补旧信号",
+        "domain_code": null,
+        "role": "rejected"
+      },
+      {
+        "setup": "v0.2",
+        "product": "spot",
+        "inst_id": "BTC-USDT",
+        "base_ccy": "BTC",
+        "direction": "long",
+        "retry_other_product_allowed": false,
+        "may_open_entry": false,
+        "reason": "setup_ended",
+        "detail": "该 setup 已结束（到期 / 失效 / 取消），不补旧信号",
+        "domain_code": null,
+        "role": "rejected"
+      }
+    ],
+    "v01_pending_invalidated": true,
+    "v01_requires_new_1h_pullback": true,
+    "snapshot": {
+      "scope": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_44_demo"
+      },
+      "base_ccy": "BTC",
+      "voided_v01_setup_id": "v01-t0-1",
+      "voided_v01_setup_ids": [
+        "v01-t0-1"
+      ]
+    },
+    "rule_trace": [
+      "same_coin:sandbox/acct#18:BTC"
+    ]
+  }
+}
