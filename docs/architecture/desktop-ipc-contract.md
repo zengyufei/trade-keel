@@ -164,7 +164,7 @@ TradeSnapshot
 
 positions[]
   position_id            string
-  instId                 string
+  inst_id                string
   direction              long | short
   state                  opening | open | closing | closed | external
   quantity               TEXT 十进制字符串（非负，方向由 direction 表达）
@@ -184,7 +184,7 @@ positions[]
 orders[]
   client_order_id   string
   client_intent_id  string
-  instId            string
+  inst_id           string
   side              buy | sell
   order_type        limit | market
   state             new | open | partially_filled | filled | canceled | rejected
@@ -221,7 +221,7 @@ budget
 TradeIntentRequest
   mode              string（只做与当前会话一致性校验）
   account_id        string（只做与当前会话一致性校验）
-  instId            string
+  inst_id           string
   side              buy | sell
   order_type        limit | market
   limit_price?      TEXT 十进制字符串（limit 必填，market 禁填）
@@ -237,8 +237,8 @@ TradePositionCloseRequest
 ```
 
 - 字段白名单是**精确集合**：未知字段一律 `ipc_bad_args`；数量、价格与比例只接受非负十进制字符串，不接受科学计数法、符号、千分位。
-- `client_intent_id` **不由渲染进程传入**，由主进程按 `intent_<mode>_<account_id>_<序号/ulid>` 生成并随结果返回；客户端幂等键语义归 REQ-T2-08（#32），#32 落地后在同一通道上扩展，不得新增平行通道或让渲染进程自造标识。
-- `instId` / `position_id` / `client_intent_id` 只接受短逻辑标识；出现路径形态、凭证形态或超长串一律 `ipc_bad_args`。
+- `client_intent_id` 是**主进程内部生成字段**：不由渲染进程传入，由主进程用 #32 冻结的 `makeClientIntentId` 生成并随结果返回；请求载荷出现该字段一律按未知字段拒绝。客户端幂等键语义归 REQ-T2-08（#32），不得新增平行通道或让渲染进程自造标识。
+- `inst_id`（领域/数据库侧仍为 `instId`）/ `position_id` / `client_intent_id` 只接受短逻辑标识；出现路径形态、凭证形态或超长串一律 `ipc_bad_args`。
 - 模式/账户与会话不一致时回 `trade_scope_violation`，不回退到当前会话的账户替渲染进程下单。
 - `fraction` 经过交易单位向下取整后低于最小量回 `trade_below_min_qty`；零头不伪装为已卖出。
 
