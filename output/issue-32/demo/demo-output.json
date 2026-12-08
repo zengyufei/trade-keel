@@ -1,0 +1,120 @@
+{
+  "generated_by": "output/issue-32/demo/run-demo.mjs",
+  "execution_mode": "sandbox_sim（仅本机本地模拟，无交易所写请求）",
+  "correlation": {
+    "client_intent_id": "intent_sandbox_acct_alpha_01HQZX9K7F3M2N8P4Q6R1S0T5V",
+    "request_id": "req-alpha-0001",
+    "report_id": "rpt-0001"
+  },
+  "scenarios": {
+    "A_idempotent": {
+      "first_submit": {
+        "outcome": "created",
+        "state": "filled",
+        "submitted": true
+      },
+      "second_submit": {
+        "outcome": "duplicate",
+        "reason_code": "duplicate_intent",
+        "state": "filled",
+        "submitted": false
+      },
+      "submit_port_calls": 1,
+      "order_rows": 1,
+      "fill_rows": 1,
+      "ledger_rows": 1,
+      "intent_rows": 1
+    },
+    "B_timeout_reconcile": {
+      "after_timeout": {
+        "state": "unknown",
+        "reason_code": "unknown_state_reconcile_required",
+        "occupied_risk": "1.00000000",
+        "occupancy_retained": true
+      },
+      "reconcile": {
+        "kind": "reconciled",
+        "state": "reconciled_filled",
+        "order_state": "filled",
+        "recorded_quantity": "3.00000000",
+        "resubmitted": false
+      },
+      "submit_port_calls": 1,
+      "rows_before": {
+        "orders": 1,
+        "fills": 1,
+        "ledger": 1
+      },
+      "rows_after": {
+        "orders": 1,
+        "fills": 1,
+        "ledger": 1
+      }
+    },
+    "C_delayed_and_duplicate_reports": {
+      "delayed_report": {
+        "kind": "applied",
+        "changed": true,
+        "state": "reconciled_filled"
+      },
+      "duplicate_report": {
+        "kind": "duplicate_report",
+        "changed": false,
+        "state": "reconciled_filled"
+      },
+      "late_old_report": {
+        "kind": "applied",
+        "changed": false,
+        "state": "reconciled_filled"
+      },
+      "applied_report_count": 2,
+      "fill_rows": 1,
+      "ledger_rows": 1,
+      "submit_port_calls": 1
+    },
+    "D_restart_recognition": {
+      "resumed": {
+        "state": "filled",
+        "confirmed": true,
+        "needs_reconcile": false,
+        "order_state": "filled",
+        "recorded_quantity": "3.00000000"
+      },
+      "submit_after_restart": {
+        "outcome": "duplicate",
+        "reason_code": "duplicate_intent",
+        "submitted": false
+      },
+      "submit_port_calls_after_restart": 0,
+      "order_rows": 1,
+      "fill_rows": 1,
+      "ledger_rows": 1
+    },
+    "E_unknown_retains_occupancy": {
+      "after_timeout": {
+        "state": "unknown",
+        "reason_code": "unknown_state_reconcile_required",
+        "occupied_risk": "1.00000000"
+      },
+      "reconcile": {
+        "kind": "unresolved",
+        "state": "unknown",
+        "occupied_risk": "1.00000000",
+        "occupancy_retained": true,
+        "resubmitted": false
+      },
+      "submit_again": {
+        "outcome": "duplicate",
+        "reason_code": "duplicate_intent",
+        "submitted": false
+      },
+      "occupancy_summary": {
+        "occupied_risk": "1.00000000",
+        "unknown_intent_count": 1,
+        "occupied_by_unknown_risk": "1.00000000"
+      },
+      "submit_port_calls": 1,
+      "order_rows": 0
+    }
+  }
+}
