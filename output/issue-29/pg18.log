@@ -1,0 +1,146 @@
+=== RUN   TestIntegration
+    integration_test.go:266: server=18.7 (Debian 18.7-1.pgdg13+5)
+    integration_test.go:267: database=tk_test_issue29_1796734546_95328
+=== RUN   TestIntegration/empty_database_up
+    integration_test.go:276: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: absent\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+    integration_test.go:282: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/existing_database_up_is_noop
+    integration_test.go:306: $ kline migrate up --config <test config>
+        exit=0 stdout="already up to date" stderr=""
+=== RUN   TestIntegration/schema_shape
+=== RUN   TestIntegration/candle_noop_keeps_updated_at
+=== RUN   TestIntegration/task_key_is_idempotent
+=== RUN   TestIntegration/cursor_resumes_and_never_rewinds
+=== RUN   TestIntegration/down_with_data_requires_force
+    integration_test.go:550: $ kline migrate down --config <test config>
+        exit=1 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=1)\n  drop table collect_task (rows=3)\n  drop table candle (rows=1)" stderr="refusing to drop non-empty objects without --force: backfill_cursor, collect_task, candle"
+=== RUN   TestIntegration/down_force_then_status_reports_base
+    integration_test.go:566: $ kline migrate down --force --config <test config>
+        exit=0 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=1)\n  drop table collect_task (rows=3)\n  drop table candle (rows=1)\nreverted version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:577: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+    integration_test.go:582: $ kline migrate down --to 1 --config <test config>
+        exit=2 stdout="" stderr="--to 1 is above the applied version 0"
+    integration_test.go:588: $ kline migrate down --config <test config>
+        exit=0 stdout="already at base" stderr=""
+=== RUN   TestIntegration/up_down_up_cycle
+    integration_test.go:594: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:597: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+    integration_test.go:600: $ kline migrate down --config <test config>
+        exit=0 stdout="down plan: version 1 (k1_schema_v1)\n  drop table backfill_cursor (rows=0)\n  drop table collect_task (rows=0)\n  drop table candle (rows=0)\nreverted version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:603: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/down_to_target_bounds
+    integration_test.go:608: $ kline migrate down --to 1 --config <test config>
+        exit=0 stdout="already at version 1" stderr=""
+    integration_test.go:611: $ kline migrate down --to 9 --config <test config>
+        exit=2 stdout="" stderr="--to 9 is not a known migration version"
+=== RUN   TestIntegration/checksum_drift_is_hard_failure
+    integration_test.go:621: $ kline migrate status --config <test config>
+        exit=1 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:625: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:628: $ kline migrate down --force --config <test config>
+        exit=1 stdout="" stderr="checksum drift: version 1 (k1_schema_v1) checksum_up recorded=0000000000000000000000000000000000000000000000000000000000000000 embedded=6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af"
+    integration_test.go:635: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+=== RUN   TestIntegration/advisory_lock_timeout
+    integration_test.go:647: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="timed out after 30s waiting for the migration advisory lock"
+    integration_test.go:650: lock wait took 30s
+=== RUN   TestIntegration/failure_injection_rolls_back
+    integration_test.go:662: $ kline migrate up --config <test config>
+        exit=1 stdout="" stderr="apply version 1 (k1_schema_v1): postgres: ERROR: relation \"backfill_cursor\" already exists (SQLSTATE 42P07)"
+    integration_test.go:681: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: absent\ncurrent_version: 0\napplied: none\npending: 1 (k1_schema_v1)" stderr=""
+=== RUN   TestIntegration/concurrent_up_is_serialized
+    integration_test.go:728: concurrent run 0: exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:728: concurrent run 1: exit=0 stdout="already up to date" stderr=""
+=== RUN   TestIntegration/tls_require_with_scram
+    integration_test.go:757: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+    integration_test.go:760: $ kline migrate status --config <test config>
+        exit=0 stdout="schema_migration: present\ncurrent_version: 1\napplied: 1 (k1_schema_v1)\npending: none" stderr=""
+    integration_test.go:771: tls session: ssl=t version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384
+    integration_test.go:787: client is non-loopback; catch-all host auth_method=scram-sha-256; catch-all trust rules=0
+    integration_test.go:806: wrong secret over TLS rejected: 28P01
+--- PASS: TestIntegration (31.57s)
+    --- PASS: TestIntegration/empty_database_up (0.18s)
+    --- PASS: TestIntegration/existing_database_up_is_noop (0.02s)
+    --- PASS: TestIntegration/schema_shape (0.01s)
+    --- PASS: TestIntegration/candle_noop_keeps_updated_at (0.10s)
+    --- PASS: TestIntegration/task_key_is_idempotent (0.00s)
+    --- PASS: TestIntegration/cursor_resumes_and_never_rewinds (0.01s)
+    --- PASS: TestIntegration/down_with_data_requires_force (0.01s)
+    --- PASS: TestIntegration/down_force_then_status_reports_base (0.05s)
+    --- PASS: TestIntegration/up_down_up_cycle (0.06s)
+    --- PASS: TestIntegration/down_to_target_bounds (0.02s)
+    --- PASS: TestIntegration/checksum_drift_is_hard_failure (0.05s)
+    --- PASS: TestIntegration/advisory_lock_timeout (30.02s)
+    --- PASS: TestIntegration/failure_injection_rolls_back (0.39s)
+    --- PASS: TestIntegration/concurrent_up_is_serialized (0.15s)
+    --- PASS: TestIntegration/tls_require_with_scram (0.08s)
+=== RUN   TestRestHistoryQueryIntegration
+    rest_test.go:32: server=18.7 (Debian 18.7-1.pgdg13+5)
+    rest_test.go:33: database=tk_test_issue29_1796734546_95328_rest
+    rest_test.go:37: $ kline migrate up --config <test config>
+        exit=0 stdout="applied version 1 (k1_schema_v1)" stderr=""
+    rest_test.go:109: server: listening addr=127.0.0.1:53095
+=== RUN   TestRestHistoryQueryIntegration/the_answer_matches_the_stored_data
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/0
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/0
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/1
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/1
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/2
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/2
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/3
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/3
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/4
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/4
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/5
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/5
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/6
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/6
+=== RUN   TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/7
+=== PAUSE TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/7
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/0
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/4
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/6
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/3
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/7
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/5
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/2
+=== CONT  TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/1
+=== RUN   TestRestHistoryQueryIntegration/the_answer_reports_the_missing_interval
+=== RUN   TestRestHistoryQueryIntegration/an_empty_range_is_answered_with_the_whole_interval_missing
+=== RUN   TestRestHistoryQueryIntegration/an_over_sized_range_is_refused_instead_of_truncated
+=== RUN   TestRestHistoryQueryIntegration/a_query_that_reads_every_state_sees_the_provisional_candle
+=== RUN   TestRestHistoryQueryIntegration/an_unknown_instrument_is_refused
+=== RUN   TestRestHistoryQueryIntegration/an_incompatible_contract_version_is_refused
+=== RUN   TestRestHistoryQueryIntegration/the_contract_consumer_accepts_the_answer_and_refuses_an_incompatible_one
+    rest_test.go:302: consumer decision: usable_for_new_risk=false reason=data_health
+--- PASS: TestRestHistoryQueryIntegration (1.02s)
+    --- PASS: TestRestHistoryQueryIntegration/the_answer_matches_the_stored_data (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/6 (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/4 (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/3 (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/7 (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/5 (0.00s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/0 (0.01s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/2 (0.01s)
+        --- PASS: TestRestHistoryQueryIntegration/concurrent_requests_use_one_database_session_safely/1 (0.01s)
+    --- PASS: TestRestHistoryQueryIntegration/the_answer_reports_the_missing_interval (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/an_empty_range_is_answered_with_the_whole_interval_missing (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/an_over_sized_range_is_refused_instead_of_truncated (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/a_query_that_reads_every_state_sees_the_provisional_candle (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/an_unknown_instrument_is_refused (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/an_incompatible_contract_version_is_refused (0.00s)
+    --- PASS: TestRestHistoryQueryIntegration/the_contract_consumer_accepts_the_answer_and_refuses_an_incompatible_one (0.00s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	32.824s

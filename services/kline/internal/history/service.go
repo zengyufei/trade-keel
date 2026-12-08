@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/zengyufei/trade-keel/services/kline/internal/contract"
@@ -32,6 +33,7 @@ type Store interface {
 
 // PostgresStore is the PostgreSQL adapter of the read boundary.
 type PostgresStore struct {
+	mu   sync.Mutex
 	conn *pgwire.Conn
 }
 
@@ -40,18 +42,30 @@ func NewPostgresStore(conn *pgwire.Conn) *PostgresStore {
 	return &PostgresStore{conn: conn}
 }
 
+func (p *PostgresStore) Close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.conn.Close()
+}
+
 // QueryCandles reads the candles of the requested window.
 func (p *PostgresStore) QueryCandles(ctx context.Context, filter store.CandleFilter) ([]store.CandleRow, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return store.QueryCandles(ctx, p.conn, filter)
 }
 
 // LatestClosedOpenTime reads the newest closed open_time of the channel.
 func (p *PostgresStore) LatestClosedOpenTime(ctx context.Context, exchange, instID, bar string) (string, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return store.LatestClosedOpenTime(ctx, p.conn, exchange, instID, bar)
 }
 
 // LatestTask reads the newest collect task of the channel.
 func (p *PostgresStore) LatestTask(ctx context.Context, exchange, instID, bar string) (store.TaskSummary, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	return store.LatestTask(ctx, p.conn, exchange, instID, bar)
 }
 

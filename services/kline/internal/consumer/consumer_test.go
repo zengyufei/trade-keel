@@ -107,6 +107,13 @@ func TestFrozenVersionSamplesAreRefusedWithTheVersionReason(t *testing.T) {
 	}
 }
 
+func TestIncompatibleVersionIsRejectedBeforeDecodingCandles(t *testing.T) {
+	decision := Evaluate([]byte(`{"contract_version":"kline.contract/v2","candles":{"unknown_shape":true}}`))
+	if decision.UsableForNewRisk || decision.Reason != ReasonVersionUnsupported || decision.CandleCount != 0 {
+		t.Fatalf("unexpected decision: %+v", decision)
+	}
+}
+
 func TestConsumerRefusesTheBrokenPayloads(t *testing.T) {
 	compatible := string(readSample(t, "services", "kline", "internal", "contract", "testdata", "samples", "compatible", "rest-1h.json"))
 	cases := []struct {

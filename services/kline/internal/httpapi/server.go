@@ -60,7 +60,8 @@ func (s *Server) handleKlines(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, requestID, contract.NewError(contract.StatusMethodNotAllowed, contract.CodeInvalidRequest))
 		return
 	}
-	if !contract.Compatible(r.Header.Get(contract.VersionHeader)) {
+	versions := r.Header.Values(contract.VersionHeader)
+	if len(versions) > 1 || !contract.Compatible(r.Header.Get(contract.VersionHeader)) {
 		s.writeError(w, requestID, contract.Conflict(contract.CodeContractVersionUnsupported))
 		return
 	}
@@ -81,7 +82,7 @@ func (s *Server) handleKlines(w http.ResponseWriter, r *http.Request) {
 			s.writeError(w, requestID, contractErr)
 			return
 		}
-		s.logf("history request failed: %v", err)
+		s.logf("history request %s failed", requestID)
 		s.writeError(w, requestID, contract.NewError(contract.StatusInternalServerError, contract.CodeInvalidRequest))
 		return
 	}

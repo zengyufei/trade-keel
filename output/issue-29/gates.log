@@ -1,0 +1,30 @@
+$ go version
+go version go1.27.4 darwin/arm64
+[exit 0]
+$ go build ./...
+[exit 0]
+$ go test ./...
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline	[no test files]
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline-drill	[no test files]
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/collect	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/consumer	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/contract	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/drill	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/history	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/httpapi	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/instrument	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/okx	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/realtime	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/store	(cached)
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/wsconn	(cached)
+?   	github.com/zengyufei/trade-keel/services/kline/internal/wstest	[no test files]
+[exit 0]
+$ gofmt -l .
+[exit 0]
+$ go vet ./...
+[exit 0]

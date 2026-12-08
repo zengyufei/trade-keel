@@ -86,14 +86,24 @@ func TestRestHistoryQueryIntegration(t *testing.T) {
 			OpenTime: start.Format(time.RFC3339), State: contract.StateClosed,
 			Open: "100.0", High: "101.0", Low: "99.0", Close: "100.5", Volume: "1.5",
 		},
+		{
+			Exchange: "okx", InstID: "BTC-USDT", Bar: "1h",
+			OpenTime: start.Format(time.RFC3339), State: contract.StateClosed,
+			Open: "100.0", High: "101.0", Low: "99.0", Close: "100.6", Volume: "1.5",
+		},
+		{
+			Exchange: "okx", InstID: "BTC-USDT-SWAP", Bar: "1h",
+			OpenTime: end.Format(time.RFC3339), State: contract.StateProvisional,
+			Open: "100.0", High: "101.0", Low: "99.0", Close: "100.7", Volume: "1.5",
+		},
 	} {
 		if _, err := store.WriteCandle(context.Background(), conn, candle); err != nil {
 			t.Fatalf("write candle: %v", err)
 		}
 	}
 	stored := scalar(t, conn, "SELECT count(*) FROM candle")
-	if stored != "5" {
-		t.Fatalf("the database holds %s candles, want 5", stored)
+	if stored != "7" {
+		t.Fatalf("the database holds %s candles, want 7", stored)
 	}
 
 	baseURL := startServer(t, binary, configPath)
@@ -108,6 +118,9 @@ func TestRestHistoryQueryIntegration(t *testing.T) {
 		var response contract.Response
 		if err := json.Unmarshal(payload, &response); err != nil {
 			t.Fatal(err)
+		}
+		if response.Query != (contract.Query{Exchange: "okx", Category: "SWAP", InstID: "BTC-USDT-SWAP", Bar: "1h", Start: start.Format(time.RFC3339), End: end.Format(time.RFC3339), OnlyClosed: true}) {
+			t.Fatalf("unexpected query echo: %+v", response.Query)
 		}
 		if len(response.Candles) != 2 {
 			t.Fatalf("the answer carries %d candles", len(response.Candles))
@@ -150,8 +163,23 @@ func TestRestHistoryQueryIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("concurrent requests use one database session safely", func(t *testing.T) {
+		for index := 0; index < 8; index++ {
+			t.Run(fmt.Sprint(index), func(t *testing.T) {
+				t.Parallel()
+				status, payload := request(t, baseURL, window, nil)
+				var response contract.Response
+				if status != http.StatusOK || json.Unmarshal(payload, &response) != nil || len(response.Candles) != 2 {
+					t.Fatalf("unexpected history response: %d %s", status, payload)
+				}
+			})
+		}
+	})
+
 	t.Run("the answer reports the missing interval", func(t *testing.T) {
+		before := time.Now()
 		status, payload := request(t, baseURL, window, nil)
+		after := time.Now()
 		if status != http.StatusOK {
 			t.Fatalf("the status is %d: %s", status, payload)
 		}
@@ -166,14 +194,15 @@ func TestRestHistoryQueryIntegration(t *testing.T) {
 		if gap.From != start.Add(time.Hour).Format(time.RFC3339) || gap.To != aligned.Add(-time.Hour).Format(time.RFC3339) {
 			t.Fatalf("the gap is %+v", gap)
 		}
-		if response.Coverage.CoveredRatio <= 0 || response.Coverage.CoveredRatio >= 1 {
+		if response.Coverage.CoveredRatio != 2.0/3.0 {
 			t.Fatalf("the covered ratio is %v", response.Coverage.CoveredRatio)
 		}
 		if response.Freshness.LastClosedOpenTime == nil ||
 			*response.Freshness.LastClosedOpenTime != aligned.Add(-time.Hour).Format(time.RFC3339) {
 			t.Fatalf("the newest closed candle is %v", response.Freshness.LastClosedOpenTime)
 		}
-		if response.Freshness.DataAgeMS == nil || *response.Freshness.DataAgeMS < 0 {
+		if response.Freshness.DataAgeMS == nil || *response.Freshness.DataAgeMS < before.Sub(aligned).Milliseconds() ||
+			*response.Freshness.DataAgeMS > after.Sub(aligned).Milliseconds() {
 			t.Fatalf("the data age is %v", response.Freshness.DataAgeMS)
 		}
 		switch response.Freshness.Health {
@@ -197,11 +226,14 @@ func TestRestHistoryQueryIntegration(t *testing.T) {
 		if len(response.Candles) != 0 {
 			t.Fatalf("the answer carries %d candles", len(response.Candles))
 		}
-		if response.Coverage.CoveredRatio != 0 {
+		if response.Candles == nil || response.Coverage.CoveredRatio != 0 {
 			t.Fatalf("the covered ratio is %v", response.Coverage.CoveredRatio)
 		}
 		if len(response.Coverage.Gaps) != 1 {
 			t.Fatalf("the answer carries %d gaps", len(response.Coverage.Gaps))
+		}
+		if response.Coverage.Gaps[0] != (contract.Gap{From: start.Add(-10 * time.Hour).Format(time.RFC3339), To: start.Add(-9 * time.Hour).Format(time.RFC3339)}) {
+			t.Fatalf("unexpected empty-range gap: %+v", response.Coverage.Gaps)
 		}
 	})
 

@@ -146,6 +146,10 @@ func Evaluate(payload []byte) Decision {
 	if err := json.Unmarshal(payload, &fields); err != nil {
 		return Decision{Reason: ReasonInvalidPayload}
 	}
+	var version string
+	if json.Unmarshal(fields["contract_version"], &version) != nil || !contract.CompatibleVersion(version) {
+		return Decision{Reason: ReasonVersionUnsupported, ContractVersion: version}
+	}
 	for _, name := range requiredFields() {
 		if _, ok := fields[name]; !ok {
 			return Decision{Reason: ReasonMissingField}
@@ -183,10 +187,6 @@ func Evaluate(payload []byte) Decision {
 		Health:          response.Freshness.Health,
 		GapCount:        len(response.Coverage.Gaps),
 	}
-	if !contract.CompatibleVersion(response.ContractVersion) {
-		decision.Reason = ReasonVersionUnsupported
-		return decision
-	}
 	closed := 0
 	for _, candle := range response.Candles {
 		if candle.State == contract.StateClosed {
@@ -206,7 +206,7 @@ func Evaluate(payload []byte) Decision {
 		decision.Reason = ReasonProvisionalCandles
 		return decision
 	}
-	if response.Freshness.Health != contract.HealthHealthy {
+	if response.Freshness.Health != contract.HealthHealthy || len(response.Coverage.Gaps) > 0 || len(response.Candles) == 0 {
 		decision.Reason = ReasonHealth
 		return decision
 	}

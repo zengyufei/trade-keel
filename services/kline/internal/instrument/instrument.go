@@ -21,16 +21,18 @@ type Instrument struct {
 // catalog is the first version instrument set. The ids are the ones the
 // collector stores, and the category follows the frozen rule that a -SWAP
 // suffix means SWAP and everything else means SPOT.
-var catalog = []Instrument{
-	{ID: "BTC-USDT", Category: CategorySpot},
-	{ID: "ETH-USDT", Category: CategorySpot},
-	{ID: "BTC-USDT-SWAP", Category: CategorySwap},
-	{ID: "ETH-USDT-SWAP", Category: CategorySwap},
+func catalog() [4]Instrument {
+	return [4]Instrument{
+		{ID: "BTC-USDT", Category: CategorySpot},
+		{ID: "ETH-USDT", Category: CategorySpot},
+		{ID: "BTC-USDT-SWAP", Category: CategorySwap},
+		{ID: "ETH-USDT-SWAP", Category: CategorySwap},
+	}
 }
 
 // Lookup returns the catalog entry of one instrument id.
 func Lookup(id string) (Instrument, bool) {
-	for _, entry := range catalog {
+	for _, entry := range catalog() {
 		if entry.ID == id {
 			return entry, true
 		}
@@ -40,8 +42,9 @@ func Lookup(id string) (Instrument, bool) {
 
 // IDs returns the catalog instrument ids in catalog order.
 func IDs() []string {
-	ids := make([]string, 0, len(catalog))
-	for _, entry := range catalog {
+	entries := catalog()
+	ids := make([]string, 0, len(entries))
+	for _, entry := range entries {
 		ids = append(ids, entry.ID)
 	}
 	return ids

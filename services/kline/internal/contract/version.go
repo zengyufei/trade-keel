@@ -143,8 +143,13 @@ func Parse(value string) (Parsed, bool) {
 	if dot := strings.Index(digits, "."); dot >= 0 {
 		minor = digits[dot:]
 		digits = digits[:dot]
+		for _, part := range strings.Split(minor[1:], ".") {
+			if !decimalDigits(part) {
+				return Parsed{}, false
+			}
+		}
 	}
-	if digits == "" {
+	if !decimalDigits(digits) || digits[0] == '0' {
 		return Parsed{}, false
 	}
 	major, err := strconv.Atoi(digits)
@@ -152,6 +157,12 @@ func Parse(value string) (Parsed, bool) {
 		return Parsed{}, false
 	}
 	return Parsed{Name: name, Major: major, Minor: minor}, true
+}
+
+func decimalDigits(value string) bool {
+	return value != "" && strings.IndexFunc(value, func(char rune) bool {
+		return char < '0' || char > '9'
+	}) < 0
 }
 
 // Compatible reports whether a requested version may be served by this

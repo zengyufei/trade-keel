@@ -83,7 +83,8 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
-	defer conn.Close()
+	read := history.NewPostgresStore(conn)
+	defer read.Close()
 	// The query server is read only: it verifies that the schema is at
 	// head and never migrates. An operator runs `kline migrate up` first.
 	if err := collect.VerifySchemaAtHead(dialCtx, conn); err != nil {
@@ -98,7 +99,7 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 	defer listener.Close()
 
 	now := func() time.Time { return time.Now() }
-	service := history.NewService(history.NewPostgresStore(conn), now)
+	service := history.NewService(read, now)
 	server := httpapi.NewServer(service, now, log.New(stderr, "http ", log.LstdFlags))
 	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: readHeaderTimeout}
 

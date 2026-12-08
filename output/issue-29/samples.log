@@ -1,0 +1,6 @@
+$ python3 scripts/check-kline-contract.py --sample services/kline/internal/contract/testdata/samples/compatible/rest-1h.json
+OK services/kline/internal/contract/testdata/samples/compatible/rest-1h.json
+[exit 0]
+$ python3 scripts/check-kline-contract.py --sample services/kline/internal/contract/testdata/samples/incompatible/rest-v2.json
+FAIL services/kline/internal/contract/testdata/samples/incompatible/rest-v2.json contract_version_unsupported contract_version value=kline.contract/v2
+[exit 1]
