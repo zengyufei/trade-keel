@@ -219,7 +219,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_trading_disarmed`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
 | 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
 | 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap`、`instrument_incomplete` |
-| 执行 | `duplicate_intent`、`intent_expired`、`setup_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
+| 执行 | `duplicate_intent`、`intent_expired`、`setup_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected`、`trade_state_conflict`、`trade_position_conflict` |
 
 原因码是领域码，与 IPC 的 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal` 不同层，不得混用。
 
@@ -242,6 +242,11 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 只有用户显式 arm 才解除该闸门；arm 不由对账结果自动触发，不随跨日或时间推进自动解除。
 - arm 之前允许的动作：平仓、减仓、撤单、保护维护与对账复核；禁止任何新增风险。
 - 调用方参数形态错误仍按 §9.2.1 走参数层码 `trade_invalid_argument`；本闸门不得用参数层码表达。
+
+### 9.2.3 手动交易台的两个状态类码（#30）
+
+- `trade_state_conflict`：目标实体存在，但**当前状态不允许该动作**——撤销已成交/已撤/已拒委托、对已平仓持仓再平仓、对不可减仓状态发起减仓等。与 `trade_entity_not_found`（实体不存在）和 `trade_invalid_argument`（入参形态错误）三者分工明确，不得互相顶替。
+- `trade_position_conflict`：同一作用域同一品种/基础币存在**归属不同**的持仓或未对清的增风险订单，本次操作会与之叠加或对冲——手动单撞策略 A 持仓、策略 A 入场撞手动/外部持仓等。拒绝理由必须能指出冲突来源（手动 / 外部 / 策略），不能只报「已占用」。
 
 ### 9.3 过程追踪 `rule_trace`（非领域码）
 
@@ -330,6 +335,14 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - 渲染进程不得传 `mode`/`account_id` 以外的凭证；模式与账户由主进程当前上下文决定，参数里的 mode/account 只用于一致性校验。
 - 所有新通道同样做 sender/参数校验、错误只回稳定码、快照字段白名单。
+
+### 12.1 字段白名单的展开与展示口径（#30）
+
+- `docs/architecture/desktop-ipc-contract.md` §10 是上述四通道的字段展开（请求、返回与快照白名单）与展示冻结口径，属本契约的配套规范；实现检查以该节字段表为准。
+- 持仓展示来源枚举固定为 `manual_sandbox` / `strategy` / `external` / `unknown`；保护状态枚举固定为 `confirmed` / `local_only` / `unknown`。`unknown` 必须明确标注，不得显示为已确认安全。
+- 沙盘手动单属于**本地模拟账本**，不是外部仓位，也不是策略 A 成交；展示层的 `manual_sandbox` 必须由本地台账登记推导，不能只靠库内 `ownership` 二值猜测。若持久化层需要区分手动模拟仓与策略仓，须另开票先改 §8 表结构与迁移口径，不得在 #30 里私自加列或扩 CHECK 约束。
+- 只有 `sandbox` 有本地模拟执行入口；`demo` / `live` 的四通道只能读快照，写通道返回 `trade_mode_not_executable`，不得静默回退。
+- 手动委托不并进策略 A 持仓：同一账户同一基础币的自动交易占用判定（§11）不得把沙盘手动单当成策略 A 持仓，也不得让手动单绕过同币互斥。
 
 ## 13. 非目标
 
