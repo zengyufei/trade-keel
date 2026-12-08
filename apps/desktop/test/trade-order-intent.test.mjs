@@ -805,3 +805,39 @@ test('#30 复用入口：createOrderIntentManager 一个对象完成生成标识
   assert.equal(port.calls.length, 1);
   driver.close();
 });
+
+test('时间入参非法时拒绝，不让 30 秒提交窗口被无声跳过', () => {
+  const driver = openDb(tempDbPath());
+  const calls = [];
+  const manager = new OrderIntentManager(new OrderIntentStore(driver, SCOPE), {
+    submit: {
+      submit(request) {
+        calls.push(request);
+        return { status: 'timeout', detail: '模拟' };
+      },
+    },
+  });
+
+  assert.throws(
+    () => manager.submit(makeSubmitInput({ now: '不是时间' })),
+    error => {
+      assert.equal(error.code, 'trade_invalid_argument');
+      return true;
+    },
+  );
+  assert.equal(calls.length, 0, '非法时间不得进入提交');
+  assert.equal(countRows(driver, 'order_intents'), 0);
+
+  // 触发收盘时间非法时同样拒绝。
+  assert.throws(
+    () =>
+      manager.submit(
+        makeSubmitInput({ plan: makePlan({ trigger_close_at: 'not-a-timestamp' }) }),
+      ),
+    error => {
+      assert.equal(error.code, 'trade_invalid_argument');
+      return true;
+    },
+  );
+  driver.close();
+});

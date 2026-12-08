@@ -738,15 +738,26 @@ function appendHistory(
 /** 契约 §6 的 30 秒提交窗口。 */
 export const INTENT_SUBMIT_WINDOW_SECONDS = 30;
 
-/** 触发收盘 + 30 秒 = 提交截止时刻。 */
-export function intentDeadline(triggerCloseAt: string): string {
-  const parsed = Date.parse(triggerCloseAt);
-  if (Number.isNaN(parsed)) {
-    throw new TradeError('trade_invalid_argument', '触发收盘时间必须是 RFC3339 UTC 时间', {
-      trigger_close_at_length:
-        typeof triggerCloseAt === 'string' ? triggerCloseAt.length : 0,
+/**
+ * 校验时间入参是 RFC3339 UTC 时间。
+ *
+ * 时间由调用方显式传入（本模块不读时钟）。若放任非法时间进入，
+ * `Date.parse` 会得到 `NaN`，`now >= deadline` 恒为 false —— 那样
+ * **契约 §6 的 30 秒提交窗口会被无声跳过**，所以这里直接拒绝。
+ */
+export function assertTimestamp(value: string, field: string): void {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+    throw new TradeError('trade_invalid_argument', `${field} 必须是 RFC3339 UTC 时间`, {
+      field,
+      value_length: typeof value === 'string' ? value.length : 0,
     });
   }
+}
+
+/** 触发收盘 + 30 秒 = 提交截止时刻。 */
+export function intentDeadline(triggerCloseAt: string): string {
+  assertTimestamp(triggerCloseAt, 'trigger_close_at');
+  const parsed = Date.parse(triggerCloseAt);
   return new Date(parsed + INTENT_SUBMIT_WINDOW_SECONDS * 1000)
     .toISOString()
     .replace(/\.\d{3}Z$/, 'Z');
@@ -926,6 +937,7 @@ export class OrderIntentManager {
     const scope = input.scope;
     this.store.assertScope(scope);
     assertClientIntentId(scope, input.client_intent_id);
+    assertTimestamp(input.now, 'now');
     if (this.submitPort === null) {
       throw new TradeError('trade_invalid_argument', '未配置提交端口，不能新建意图', {});
     }
@@ -1127,6 +1139,7 @@ export class OrderIntentManager {
    * 本方法**不调用提交端口**：超时订单一律不补发（契约 §6、产品方案 §5）。
    */
   reconcile(clientIntentId: string, now: string): OrderIntentReconcileOutcome {
+    assertTimestamp(now, 'now');
     const row = this.store.find(clientIntentId);
     if (row === undefined) {
       throw new TradeError('trade_entity_not_found', '意图不存在', {
@@ -1230,6 +1243,7 @@ export class OrderIntentManager {
    *   因此重复回报在结构上就不可能二次记账。
    */
   applyReport(input: OrderIntentReportInput): OrderIntentReportOutcome {
+    assertTimestamp(input.occurred_at, 'occurred_at');
     const row = this.store.find(input.client_intent_id);
     if (row === undefined) {
       throw new TradeError('trade_entity_not_found', '意图不存在', {

@@ -55,6 +55,8 @@
   不存在的 `partially_filled`。**其余迁移边与 §6 逐条一致**。
 - `unknown` **不可** `expired`：§6 给 `unknown` 的后继只有三个 `reconciled_*`，
   且「状态不明时保持占用」要求占用不能因超时被无声释放。
+- 时间入参一律 `assertTimestamp` 校验：非法时间直接拒绝，避免 `Date.parse` 得到 `NaN` 后
+  把 §6 的 30 秒提交窗口**无声跳过**。
 - 领域码只取契约 §9.2 已有码：`duplicate_intent`、`intent_expired`、
   `unknown_state_reconcile_required`、`exchange_rejected`。**未自造同义拼写。**
 
@@ -213,7 +215,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 | 约束 | 落实 |
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际运行命令、迁移与配置说明、演示步骤、测试摘要、已知问题、本版不做清单、NOT VERIFIED |
-| 真实自动化断言 | 18 条用例全部有实质断言，无 `.skip`、无空断言；`npm test` 344/344 通过、0 skipped |
+| 真实自动化断言 | 19 条用例全部有实质断言，无 `.skip`、无空断言；`npm test` 345/345 通过、0 skipped |
 | 数据库变更附 Up/Down | **本票无数据库变更**（复用 #20 的 `order_intents`，不新增列、不新增表）；既有迁移的 Up/Down 验证由 #27 票的 `trade-migration.test.mjs` 覆盖，本票未改动 |
 | 端口支持环境变量 | 本模块与本票测试**不监听任何端口**；临时库路径由 `os.tmpdir()` 给出 |
 | 不读 / 输出真实凭证 | 全部使用合成数据；字段白名单断言 + spy 通道 0 调用；`marker-check.mjs` 脱敏链路仍成立 |
@@ -225,7 +227,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 全量测试 | `cd apps/desktop && npm test` | 344/344 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规（原始日志 `npm-test.txt`） |
+| 全量测试 | `cd apps/desktop && npm test` | 345/345 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规（原始日志 `npm-test.txt`） |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0（`typecheck.txt`） |
 | 构建 | `cd apps/desktop && npm run build` | exit 0（`build.txt`） |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规（`scan-ipc.txt`） |
