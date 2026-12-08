@@ -215,6 +215,53 @@ test('用例 1：3 张成交只覆盖 2 张 → uncovered_quantity 必须是 1�
   assert.equal(report.unknowns.length, 0);
 });
 
+test('全平收尾时 pending 保护按 canceled 收尾，不伪造 active → triggered', () => {
+  const { driver, repository } = openScope();
+  seedEntry(repository, {
+    clientOrderId: 'ord-retire-pending',
+    quantity: '0.100',
+    matchedAt: '2026-12-07T00:00:00Z',
+  });
+  const position = positionOf(repository);
+  const protectionId = computeProtectionId({
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    position_id: position.position_id,
+    kind: 'stop_loss',
+    epoch: 1,
+  });
+  repository.upsertProtection(SCOPE, {
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    protection_id: protectionId,
+    position_id: position.position_id,
+    kind: 'stop_loss',
+    state: 'pending',
+    quantity: '0.10000000',
+    trigger_price: '99.00000000',
+    confirmation_source: PROTECTION_CONFIRMATION_SOURCE,
+    exchange_order_id: null,
+    reason_code: null,
+    created_at: '2026-12-07T00:00:00Z',
+    updated_at: '2026-12-07T00:00:00Z',
+  });
+
+  const manager = new ProtectionManager(repository, createSqlProtectionEvidence(driver));
+  const outcome = manager.retire({
+    scope: SCOPE,
+    position_id: position.position_id,
+    kind: 'stop_loss',
+    to: 'triggered',
+    now: '2026-12-07T00:01:00Z',
+  });
+  assert.equal(outcome.applied, true);
+  assert.equal(outcome.previous_state, 'pending');
+  assert.equal(outcome.state, 'canceled');
+  const row = repository.getProtection(SCOPE, protectionId);
+  assert.equal(row?.state, 'canceled');
+  assert.equal(row?.quantity, '0.00000000');
+});
+
 test('未对清的成交不计入覆盖数量', () => {
   const { driver, repository } = openScope();
   seedEntry(repository, {

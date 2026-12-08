@@ -16,6 +16,7 @@ import { TradeError } from './errors';
 import { buildFeeEntry, buildRealizedPnlEntry } from './ledger';
 import type { TradeScope } from './modes';
 import { applyFillToPosition, type PositionSnapshot } from './position-book';
+import { floorToGrid } from './rounding';
 import type { FillRow, LedgerEntryRow, OrderRow, PositionRow, TradeRepository } from './repository';
 import {
   matchSandboxOrder,
@@ -138,6 +139,7 @@ export class SandboxExecutor {
       });
     }
 
+    this.assertReduceOnly(scope, input);
     const match = matchSandboxOrder(input.request, input.instrument);
     const now = input.request.matched_at;
     const clientOrderId = input.request.client_order_id;
@@ -250,5 +252,48 @@ export class SandboxExecutor {
       liquidity: fill.liquidity,
       filled_at: fill.filled_at,
     };
+  }
+
+  /**
+   * reduce-only / 现货仅卖归属可卖数量的模拟语义。
+   *
+   * 退出单一律带 `reduce_only`：只能朝减少既有策略仓的方向成交，数量不得超过
+   * 当前确认持仓。现货卖出因此天然被限制在本策略可卖数量内；永续不会反手。
+   * 该检查在执行前完成，违规时不写任何订单/成交/持仓。
+   */
+  private assertReduceOnly(scope: TradeScope, input: SandboxExecutionInput): void {
+    if (input.request.reduce_only !== true) {
+      return;
+    }
+    const position = this.repository.findPositionByInstrument(
+      scope,
+      input.request.instId,
+      'strategy',
+    );
+    if (
+      position === undefined ||
+      position.state === 'closed' ||
+      !Decimal.parse(position.quantity).isPositive()
+    ) {
+      throw new TradeError('trade_reduce_only_violation', 'reduce-only 委托没有可减仓的持仓', {
+        instId: input.request.instId,
+      });
+    }
+    const reduceSide = position.direction === 'short' ? 'buy' : 'sell';
+    if (input.request.side !== reduceSide) {
+      throw new TradeError('trade_reduce_only_violation', 'reduce-only 委托方向会增加敞口', {
+        instId: input.request.instId,
+      });
+    }
+    const lot = Decimal.parse(input.instrument.lot_size);
+    const requested = floorToGrid(Decimal.parse(input.request.quantity), lot);
+    if (
+      !requested.isPositive() ||
+      requested.compare(Decimal.parse(position.quantity)) > 0
+    ) {
+      throw new TradeError('trade_reduce_only_violation', 'reduce-only 委托超过可卖归属数量', {
+        instId: input.request.instId,
+      });
+    }
   }
 }

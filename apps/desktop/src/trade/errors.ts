@@ -26,6 +26,8 @@ export type TradeErrorCode =
   | 'trade_below_min_qty'
   /** 部分成交计划与订单数量不一致。 */
   | 'trade_fill_plan_mismatch'
+  /** reduce-only / 现货仅卖归属可卖数量的执行保护被触发。 */
+  | 'trade_reduce_only_violation'
   /** 实体不存在。 */
   | 'trade_entity_not_found'
   /** 标识重复（本作用域内）。 */

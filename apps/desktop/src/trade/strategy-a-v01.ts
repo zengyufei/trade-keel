@@ -6,10 +6,11 @@
  */
 import { computeAtTarget, computeSeries, type CandleInput, type IndicatorPoint } from './indicators';
 import { Decimal } from './decimal';
-import { buildBuyLimitPrice, buildSellLimitPrice, floorToGrid, roundStopPrice } from './rounding';
+import { buildBuyLimitPrice, buildSellLimitPrice, roundStopPrice } from './rounding';
 import {
   ProtectionManager,
   createSqlProtectionEvidence,
+  replayFills,
   type ProtectionKind,
 } from './protection';
 import {
@@ -43,6 +44,13 @@ import {
   quoteForTargetNet,
   type RTradeInput,
 } from './r-trade';
+import {
+  ExitPlanBook,
+  splitLotDust,
+  trimFillPlanToQuantity,
+  type DustEntry,
+  type ExitPlanRecord,
+} from './exit-plan';
 
 export type ReplayDirection = 'long' | 'short';
 export type ReplayConclusion = 'PASS' | 'FAIL' | 'NOT RUN';
@@ -134,6 +142,18 @@ export interface ReplayExit {
   readonly result: 'executed' | 'not_executed';
   readonly order: SandboxMatchResult | null;
   readonly detail: string;
+  /** 本次补量所属的退出计划。 */
+  readonly plan_id: string;
+  /** 本次计划应补的确认缺量。 */
+  readonly planned_quantity: string;
+  /** 是否 reduce-only / 现货仅卖归属可卖数量。 */
+  readonly reduce_only: boolean;
+  /** 是否整仓收尾（允许低于最小量的 close-only 语义）。 */
+  readonly close_position: boolean;
+  /** 本次委托低于交易所最小量。 */
+  readonly below_min_qty: boolean;
+  /** 本次确认成交后仍无法进入订单的零头。 */
+  readonly dust_quantity: string;
 }
 
 /**
@@ -160,6 +180,35 @@ export interface ReplayRiskMetrics {
   readonly fee_breakeven_price: string;
 }
 
+export interface ReplayExitPlanSummary {
+  readonly exit_plan_id: string;
+  readonly state: string;
+  readonly target_price: string;
+  readonly planned_fraction: string;
+  readonly time_limit_at: string;
+  readonly q0: string;
+  readonly half_target_quantity: string;
+  readonly half_confirmed_quantity: string;
+  readonly half_state: string | null;
+  readonly full_exit_kind: string | null;
+  readonly full_target_quantity: string;
+  readonly full_confirmed_quantity: string;
+  readonly full_state: string | null;
+}
+
+export interface ReplayDustReport {
+  readonly q0: string;
+  /** 已确认卖出（成交表口径），不把未成交零头算进来。 */
+  readonly sold_quantity: string;
+  readonly remaining_quantity: string;
+  /** 无法进入订单的零头（低于交易单位，或被最小量挡住）。 */
+  readonly dust_quantity: string;
+  /** 仍可交易但退出计划尚未完成的余量。 */
+  readonly unfilled_exit_quantity: string;
+  readonly reconciled: boolean;
+  readonly entries: readonly DustEntry[];
+}
+
 export interface ReplayOutput {
   readonly sample_id: string;
   readonly conclusion: ReplayConclusion;
@@ -170,6 +219,8 @@ export interface ReplayOutput {
   readonly exits: readonly ReplayExit[];
   readonly same_bar_stop_first: boolean;
   readonly risk_metrics: ReplayRiskMetrics | null;
+  readonly exit_plan: ReplayExitPlanSummary | null;
+  readonly dust: ReplayDustReport;
   readonly not_run_reasons: readonly string[];
   readonly rule_trace: readonly string[];
   readonly database_dump: readonly ReplayDumpRow[];
@@ -589,7 +640,15 @@ function findCandidate(fixture: ReplayFixture): {
 }
 
 function dumpDatabase(database: TradeSqlPort, scope: TradeScope): ReplayDumpRow[] {
-  const tables = ['orders', 'fills', 'positions', 'protections', 'ledger_entries', 'risk_state'];
+  const tables = [
+    'orders',
+    'fills',
+    'positions',
+    'protections',
+    'exit_plans',
+    'ledger_entries',
+    'risk_state',
+  ];
   const rows: ReplayDumpRow[] = [];
   for (const table of tables) {
     const tableRows = database.all<Readonly<Record<string, unknown>>>(`SELECT * FROM ${table} WHERE mode = ? AND account_id = ? ORDER BY rowid ASC`, [scope.mode, scope.account_id]);
@@ -762,41 +821,210 @@ function computeTrailingSwingStopCandidate(
   return null;
 }
 
-function executeExit(
-  fixture: ReplayFixture,
-  repository: TradeRepository,
-  position: PositionRow,
-  quote: ReplayQuote,
-  directionQuote: string,
-  quantity: string,
+interface EvaluatedExitQuote {
+  readonly quote: ReplayQuote;
+  readonly directionQuote: string;
+  readonly price: Decimal;
+}
+
+function bestDirectionQuote(
+  quotes: readonly EvaluatedExitQuote[],
+  direction: ReplayDirection,
+): EvaluatedExitQuote | null {
+  let best: EvaluatedExitQuote | null = null;
+  for (const candidate of quotes) {
+    if (
+      best === null ||
+      (direction === 'long'
+        ? candidate.price.compare(best.price) > 0
+        : candidate.price.compare(best.price) < 0)
+    ) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+function emptyDustReport(): ReplayDustReport {
+  return {
+    q0: Decimal.ZERO.toString(),
+    sold_quantity: Decimal.ZERO.toString(),
+    remaining_quantity: Decimal.ZERO.toString(),
+    dust_quantity: Decimal.ZERO.toString(),
+    unfilled_exit_quantity: Decimal.ZERO.toString(),
+    reconciled: true,
+    entries: [],
+  };
+}
+
+function blockedExitPlan(
+  plan: ExitPlanRecord,
   eventTime: string,
-  kind: ReplayExit['kind'],
-  index: number,
+  detail: string,
 ): ReplayExit {
+  return {
+    event_time: eventTime,
+    kind: plan.kind,
+    result: 'not_executed',
+    order: null,
+    detail,
+    plan_id: plan.plan_id,
+    planned_quantity: Decimal.ZERO.toString(),
+    reduce_only: true,
+    close_position: false,
+    below_min_qty: true,
+    dust_quantity: plan.blocked_quantity,
+  };
+}
+
+function buildDustReport(input: {
+  readonly q0: Decimal;
+  readonly remaining: Decimal;
+  readonly book: ExitPlanBook;
+  readonly lot: Decimal;
+}): ReplayDustReport {
+  const q0 = input.q0;
+  const remaining = input.remaining.isPositive() ? input.remaining : Decimal.ZERO;
+  const sold = Decimal.max(Decimal.ZERO, q0.subtract(remaining));
+  if (!remaining.isPositive()) {
+    return {
+      q0: q0.toString(),
+      sold_quantity: sold.toString(),
+      remaining_quantity: Decimal.ZERO.toString(),
+      dust_quantity: Decimal.ZERO.toString(),
+      unfilled_exit_quantity: Decimal.ZERO.toString(),
+      reconciled: sold.equals(q0),
+      entries: [],
+    };
+  }
+
+  const split = splitLotDust(remaining, input.lot);
+  const entries: DustEntry[] = [];
+  let accountable = remaining;
+  if (split.dust.isPositive()) {
+    entries.push({
+      reason: 'sub_lot_remainder',
+      quantity: split.dust.toString(),
+      plan_id: null,
+    });
+    accountable = accountable.subtract(split.dust);
+  }
+  let blockedTotal = Decimal.ZERO;
+  for (const entry of input.book.dustEntryList) {
+    if (!accountable.isPositive()) {
+      break;
+    }
+    const take = Decimal.min(Decimal.parse(entry.quantity), accountable);
+    if (!take.isPositive()) {
+      continue;
+    }
+    entries.push({ ...entry, quantity: take.toString() });
+    blockedTotal = blockedTotal.add(take);
+    accountable = accountable.subtract(take);
+  }
+  const unfilled = accountable.isPositive() ? accountable : Decimal.ZERO;
+  if (unfilled.isPositive()) {
+    entries.push({
+      reason: 'unfilled_exit',
+      quantity: unfilled.toString(),
+      plan_id: null,
+    });
+  }
+  const dustTotal = split.dust.add(blockedTotal);
+  return {
+    q0: q0.toString(),
+    sold_quantity: sold.toString(),
+    remaining_quantity: remaining.toString(),
+    dust_quantity: dustTotal.toString(),
+    unfilled_exit_quantity: unfilled.toString(),
+    reconciled:
+      sold.add(remaining).equals(q0) && dustTotal.add(unfilled).equals(remaining),
+    entries,
+  };
+}
+
+function executeExitPlan(input: {
+  readonly fixture: ReplayFixture;
+  readonly repository: TradeRepository;
+  readonly position: PositionRow;
+  readonly plan: ExitPlanRecord;
+  readonly selected: EvaluatedExitQuote;
+  readonly missing: Decimal;
+  readonly closePosition: boolean;
+  readonly belowMin: boolean;
+  readonly eventTime: string;
+  readonly index: number;
+  readonly recordOrder: (clientOrderId: string) => void;
+}): ReplayExit {
+  const {
+    fixture,
+    repository,
+    position,
+    plan,
+    selected,
+    missing,
+    closePosition,
+    belowMin,
+    eventTime,
+    index,
+    recordOrder,
+  } = input;
+  const clientOrderId = `${fixture.sample_id}-exit-${plan.kind}-${String(index).padStart(3, '0')}`;
   const request: SandboxMatchRequest = {
-    client_order_id: `${fixture.sample_id}-exit-${index}`,
+    client_order_id: clientOrderId,
     instId: fixture.instrument.instId,
     side: position.direction === 'long' ? 'sell' : 'buy',
     order_type: 'market',
-    quantity,
-    reference_price: directionQuote,
-    slippage_rate: quote.slippage_rate,
+    quantity: missing.toString(),
+    reference_price: selected.directionQuote,
+    slippage_rate: selected.quote.slippage_rate,
     matched_at: eventTime,
-    fill_plan: quote.fill_plan,
+    fill_plan: trimFillPlanToQuantity(
+      selected.quote.fill_plan,
+      missing,
+      Decimal.parse(fixture.instrument.lot_size),
+    ),
     liquidity: 'taker',
+    reduce_only: true,
+    close_position: closePosition,
   };
   const match = matchOrder(request, fixture.instrument);
   if (match.filled_quantity === '0.00000000') {
-    return { event_time: eventTime, kind, result: 'not_executed', order: match, detail: '退出报价未成交' };
+    return {
+      event_time: eventTime,
+      kind: plan.kind,
+      result: 'not_executed',
+      order: match,
+      detail: '退出报价未成交',
+      plan_id: plan.plan_id,
+      planned_quantity: missing.toString(),
+      reduce_only: true,
+      close_position: closePosition,
+      below_min_qty: belowMin,
+      dust_quantity: Decimal.ZERO.toString(),
+    };
   }
+  recordOrder(clientOrderId);
   const result = new SandboxExecutor(repository).execute({
     scope: fixture.scope,
-    intent_id: `${fixture.sample_id}-exit-intent-${index}`,
+    intent_id: `${fixture.sample_id}-exit-intent-${plan.kind}-${String(index).padStart(3, '0')}`,
     client_order_id: request.client_order_id,
     instrument: fixture.instrument,
     request,
   });
-  return { event_time: eventTime, kind, result: 'executed', order: result.match, detail: '退出已落库' };
+  return {
+    event_time: eventTime,
+    kind: plan.kind,
+    result: 'executed',
+    order: result.match,
+    detail: '退出已落库',
+    plan_id: plan.plan_id,
+    planned_quantity: missing.toString(),
+    reduce_only: true,
+    close_position: closePosition,
+    below_min_qty: belowMin,
+    dust_quantity: Decimal.ZERO.toString(),
+  };
 }
 
 /**
@@ -853,6 +1081,8 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
       exits: [],
       same_bar_stop_first: false,
       risk_metrics: null,
+      exit_plan: null,
+      dust: emptyDustReport(),
       not_run_reasons: candidate.reason === 'observable_only' ? ['指标窗口不足或不可观察'] : [],
       rule_trace: trace,
       database_dump: dumpDatabase(fixture.database, fixture.scope),
@@ -1019,9 +1249,11 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
 
   const exits: ReplayExit[] = [];
   let sameBarStopFirst = false;
-  let firstTargetDone = false;
   let managedPosition = false;
   let riskMetrics: ReplayRiskMetrics | null = null;
+  let exitPlanSummary: ReplayExitPlanSummary | null = null;
+  let dustReport: ReplayDustReport = emptyDustReport();
+  let lastEventTime = signal.submit_time;
   let currentPosition = repository.findPositionByInstrument(
     fixture.scope,
     fixture.instrument.instId,
@@ -1054,12 +1286,16 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
       currentPosition.direction === 'short' ? 'short' : 'long';
     const evidence = createSqlProtectionEvidence(fixture.database);
     const manager = new ProtectionManager(repository, evidence);
+    const stopAssessment = manager.assess(
+      fixture.scope,
+      currentPosition,
+      'stop_loss' satisfies ProtectionKind,
+    );
     const activeStopRow = evidence
       .listProtections(fixture.scope)
       .find(
         row =>
-          row.position_id === currentPosition!.position_id &&
-          row.kind === 'stop_loss' &&
+          row.protection_id === stopAssessment.protection_id &&
           row.state === 'active',
       );
     let currentStop = Decimal.parse(activeStopRow?.trigger_price ?? signal.stop_price);
@@ -1089,6 +1325,8 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     const rTradeOneTarget = rTrade.r_trade;
     const rTradeThreeTarget = rTrade.r_trade.multiply(Decimal.parse('3')).roundToScale(8, 'half_up');
     const tickSize = Decimal.parse(fixture.instrument.tick_size);
+    const lotSize = Decimal.parse(fixture.instrument.lot_size);
+    const minQty = Decimal.parse(fixture.instrument.min_qty);
     riskMetrics = {
       actual_average_price: actualAveragePrice.toString(),
       initial_stop_price: initialStopForRTrade.toString(),
@@ -1123,6 +1361,181 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     };
     const openedAtMs = toEpochMs(currentPosition.opened_at);
     const expiryMs = openedAtMs + 24 * 60 * 60 * 1000;
+    const expiryAt = new Date(expiryMs).toISOString();
+    const instFills = evidence
+      .listFills(fixture.scope)
+      .filter(fill => fill.instId === fixture.instrument.instId);
+    const fillReplay = replayFills(instFills);
+    const q0FromFills = Decimal.parse(fillReplay.entry_quantity);
+    const q0 =
+      newEntryExecuted && entryQuantity !== null
+        ? Decimal.parse(entryQuantity)
+        : q0FromFills.isPositive()
+          ? q0FromFills
+          : Decimal.parse(currentPosition.quantity);
+    const priorClosed = newEntryExecuted
+      ? Decimal.ZERO
+      : Decimal.parse(fillReplay.closed_quantity);
+    const exitBook = new ExitPlanBook({
+      q0,
+      lot_size: fixture.instrument.lot_size,
+      min_qty: fixture.instrument.min_qty,
+      sample_id: fixture.sample_id,
+    });
+    if (!newEntryExecuted && priorClosed.isPositive()) {
+      const adopted = exitBook.adoptPriorHalfExit(priorClosed);
+      if (adopted !== null) {
+        traceWithSignal.push(
+          `exit_adopt_half:${adopted.confirmed_filled_quantity}:${adopted.state}`,
+        );
+      }
+    }
+    const positionIdForExit = currentPosition.position_id;
+    const exitPlanId = `${positionIdForExit}-v01-exit`;
+    const finalTargetPrice = quoteForTargetNet(
+      positionDirection,
+      actualAveragePrice,
+      rTrade,
+      rTradeThreeTarget,
+    ).toString();
+    let exitPlanRowState = 'draft';
+    const writeExitPlanRow = (state: string, now: string): void => {
+      repository.upsertExitPlan(fixture.scope, {
+        mode: fixture.scope.mode,
+        account_id: fixture.scope.account_id,
+        exit_plan_id: exitPlanId,
+        position_id: positionIdForExit,
+        state,
+        target_price: finalTargetPrice,
+        planned_fraction: '0.5',
+        time_limit_at: expiryAt,
+        created_at: signal.submit_time,
+        updated_at: now,
+      });
+      exitPlanRowState = state;
+    };
+    writeExitPlanRow('draft', signal.submit_time);
+    let lastFillPrice =
+      fillReplay.last_fill_price !== null
+        ? Decimal.parse(fillReplay.last_fill_price)
+        : actualAveragePrice;
+
+    const reconcileExitBook = (): void => {
+      exitBook.reconcile(
+        evidence.listFills(fixture.scope),
+        evidence.listOrders(fixture.scope),
+      );
+    };
+
+    const settleAfterExit = (
+      exit: ReplayExit,
+      riskExit: boolean,
+      now: string,
+    ): boolean => {
+      if (exit.result !== 'executed') {
+        return false;
+      }
+      if (exit.order !== null && exit.order.average_price !== null) {
+        lastFillPrice = Decimal.parse(exit.order.average_price);
+      }
+      const reloaded = repository.findPositionByInstrument(
+        fixture.scope,
+        fixture.instrument.instId,
+        'strategy',
+      );
+      if (
+        reloaded === undefined ||
+        reloaded.state === 'closed' ||
+        !Decimal.parse(reloaded.quantity).isPositive()
+      ) {
+        manager.retire({
+          scope: fixture.scope,
+          position_id: positionIdForExit,
+          kind: 'stop_loss' satisfies ProtectionKind,
+          to: riskExit ? 'triggered' : 'canceled',
+          now,
+        });
+        currentPosition = reloaded;
+        reconcileExitBook();
+        return true;
+      }
+      currentPosition = reloaded;
+      const ensured = manager.ensure({
+        scope: fixture.scope,
+        position: reloaded,
+        kind: 'stop_loss' satisfies ProtectionKind,
+        trigger_price: currentStop.toString(),
+        now,
+      });
+      currentStop = Decimal.parse(ensured.trigger_price);
+      reconcileExitBook();
+      return false;
+    };
+
+    const tightenAfterFirstTarget = (eventTime: string): void => {
+      const half = exitBook.half;
+      if (half === null || half.state !== 'completed') {
+        return;
+      }
+      const candidates: Decimal[] = [];
+      const breakeven = feeBreakevenPrice(
+        positionDirection,
+        actualAveragePrice,
+        rTrade,
+        tickSize,
+      );
+      if (breakeven.isPositive()) {
+        candidates.push(breakeven);
+      }
+      const swing = computeTrailingSwingStopCandidate(
+        fixture,
+        positionDirection,
+        openedAtMs,
+        toEpochMs(eventTime),
+      );
+      if (swing !== null) {
+        candidates.push(swing);
+      }
+      const valid = candidates.filter(candidate => {
+        const tighter =
+          positionDirection === 'long'
+            ? candidate.compare(currentStop) > 0
+            : candidate.compare(currentStop) < 0;
+        const correctSide =
+          positionDirection === 'long'
+            ? candidate.compare(lastFillPrice) < 0
+            : candidate.compare(lastFillPrice) > 0;
+        return tighter && correctSide;
+      });
+      if (valid.length === 0) {
+        return;
+      }
+      let best = valid[0] as Decimal;
+      for (const candidate of valid.slice(1)) {
+        if (
+          positionDirection === 'long'
+            ? candidate.compare(best) > 0
+            : candidate.compare(best) < 0
+        ) {
+          best = candidate;
+        }
+      }
+      const outcome = manager.tighten({
+        scope: fixture.scope,
+        position_id: positionIdForExit,
+        kind: 'stop_loss',
+        direction: positionDirection,
+        candidate_trigger_price: best.toString(),
+        now: eventTime,
+      });
+      if (outcome.trigger_price !== null) {
+        currentStop = Decimal.parse(outcome.trigger_price);
+      }
+      traceWithSignal.push(
+        `tighten:${positionDirection}:${outcome.decision}:${eventTime}`,
+      );
+    };
+
     const postOpenQuotes = sorted(
       fixture.quotes.map(item => ({ ...item, open_time: item.event_time })),
     ).filter(item =>
@@ -1142,6 +1555,7 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
 
     for (const group of quoteGroups) {
       const groupEventTime = group.eventTime;
+      lastEventTime = groupEventTime;
       const quoteBlock = activeBlockAt(fixture, groupEventTime);
       if (quoteBlock !== undefined) {
         traceWithSignal.push(`block_allows_exit:${quoteBlock.reason}:${groupEventTime}`);
@@ -1172,26 +1586,39 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         break;
       }
 
-      if (firstTargetDone) {
-        const swingCandidate = computeTrailingSwingStopCandidate(
-          fixture,
-          positionDirection,
-          openedAtMs,
-          toEpochMs(groupEventTime),
+      if (exitPlanRowState === 'draft') {
+        writeExitPlanRow('active', groupEventTime);
+      }
+      reconcileExitBook();
+      currentPosition = repository.findPositionByInstrument(
+        fixture.scope,
+        fixture.instrument.instId,
+        'strategy',
+      );
+      if (
+        currentPosition === undefined ||
+        currentPosition.state === 'closed' ||
+        !Decimal.parse(currentPosition.quantity).isPositive()
+      ) {
+        break;
+      }
+      const remaining = Decimal.parse(currentPosition.quantity);
+      const unreconciledPlan =
+        exitBook.full !== null &&
+        Decimal.parse(exitBook.full.unreconciled_quantity).isPositive()
+          ? exitBook.full
+          : exitBook.half !== null &&
+              Decimal.parse(exitBook.half.unreconciled_quantity).isPositive()
+            ? exitBook.half
+            : null;
+      if (unreconciledPlan !== null) {
+        notRunReasons.push(
+          `退出成交回报未对清:${unreconciledPlan.kind}:${groupEventTime}`,
         );
-        if (swingCandidate !== null) {
-          const tightenedSwing = manager.tighten({
-            scope: fixture.scope,
-            position_id: currentPosition.position_id,
-            kind: 'stop_loss',
-            direction: positionDirection,
-            candidate_trigger_price: swingCandidate.toString(),
-            now: groupEventTime,
-          });
-          if (tightenedSwing.trigger_price !== null) {
-            currentStop = Decimal.parse(tightenedSwing.trigger_price);
-          }
-        }
+        traceWithSignal.push(
+          `exit_unreconciled:${unreconciledPlan.kind}:${groupEventTime}`,
+        );
+        break;
       }
 
       // 契约 §7.3：`+nR` 按逐报价评估判定，不反解价位。对每个候选报价 `X`
@@ -1225,164 +1652,321 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
       const oneHit = oneCandidate !== undefined;
       const timeExpired = toEpochMs(groupEventTime) >= expiryMs;
 
+      // 已有全平意图：先补完同一退出计划的确认缺量，不再发分批或重新触发。
+      const activeFull = exitBook.full;
+      if (activeFull !== null) {
+        if (activeFull.state !== 'active') {
+          // 全平意图一旦存在就不再新建分批，也不对只剩零头的仓位重复发起全平。
+          break;
+        }
+        const selected = bestDirectionQuote(evaluatedQuotes, positionDirection);
+        if (selected === null) {
+          notRunReasons.push(`缺少可成交方向报价:${groupEventTime}`);
+          break;
+        }
+        const info = exitBook.missingQuantity(activeFull.plan_id, remaining);
+        if (info.blocked) {
+          const blocked = exitBook.full;
+          if (blocked !== null) {
+            exits.push(
+              blockedExitPlan(blocked, groupEventTime, '全平余量低于最小量或交易单位'),
+            );
+          }
+          notRunReasons.push(`退出计划被最小量挡住:${activeFull.kind}:${groupEventTime}`);
+          break;
+        }
+        if (!info.missing.isPositive()) {
+          break;
+        }
+        const exit = executeExitPlan({
+          fixture,
+          repository,
+          position: currentPosition,
+          plan: activeFull,
+          selected,
+          missing: info.missing,
+          closePosition: info.close_position,
+          belowMin: info.missing.compare(minQty) < 0,
+          eventTime: groupEventTime,
+          index: exits.length,
+          recordOrder: clientOrderId =>
+            exitBook.recordOrderAttempt(activeFull.plan_id, clientOrderId),
+        });
+        exits.push(exit);
+        if (exit.result === 'not_executed') {
+          notRunReasons.push(`退出报价未成交:${activeFull.kind}:${groupEventTime}`);
+          continue;
+        }
+        if (settleAfterExit(exit, activeFull.kind === 'stop_loss', groupEventTime)) {
+          break;
+        }
+        continue;
+      }
+
       if (stopHit && stopCandidate !== undefined) {
         sameBarStopFirst = threeHit || oneHit;
-        const exitOutcome = executeExit(
-          fixture,
-          repository,
-          currentPosition,
-          stopCandidate.quote,
-          stopCandidate.directionQuote,
-          currentPosition.quantity,
-          groupEventTime,
-          'stop_loss',
-          exits.length,
-        );
-        exits.push(exitOutcome);
-        if (exitOutcome.result === 'not_executed') {
-          notRunReasons.push(`退出报价未成交:stop_loss:${groupEventTime}`);
+        const plan = exitBook.beginFullExit('stop_loss', remaining);
+        if (plan.state === 'canceled') {
+          exits.push(blockedExitPlan(plan, groupEventTime, '可平余量低于最小量或交易单位'));
+          notRunReasons.push(`风险退出被最小量挡住:${groupEventTime}`);
+          break;
         }
-        break;
-      }
-      if (timeExpired) {
-        const timeQuote = evaluatedQuotes[0];
-        if (timeQuote !== undefined) {
-          const exitOutcome = executeExit(
+        const info = exitBook.missingQuantity(plan.plan_id, remaining);
+        if (info.blocked) {
+          const blocked = exitBook.full;
+          if (blocked !== null) {
+            exits.push(blockedExitPlan(blocked, groupEventTime, '风险退出余量低于最小量'));
+          }
+          notRunReasons.push(`风险退出被最小量挡住:${groupEventTime}`);
+          break;
+        }
+        if (info.missing.isPositive()) {
+          const exit = executeExitPlan({
             fixture,
             repository,
-            currentPosition,
-            timeQuote.quote,
-            timeQuote.directionQuote,
-            currentPosition.quantity,
-            groupEventTime,
-            'time_limit',
-            exits.length,
-          );
-          exits.push(exitOutcome);
-          if (exitOutcome.result === 'not_executed') {
-            notRunReasons.push(`退出报价未成交:time_limit:${groupEventTime}`);
+            position: currentPosition,
+            plan,
+            selected: stopCandidate,
+            missing: info.missing,
+            closePosition: info.close_position,
+            belowMin: info.missing.compare(minQty) < 0,
+            eventTime: groupEventTime,
+            index: exits.length,
+            recordOrder: clientOrderId =>
+              exitBook.recordOrderAttempt(plan.plan_id, clientOrderId),
+          });
+          exits.push(exit);
+          if (exit.result === 'not_executed') {
+            notRunReasons.push(`退出报价未成交:stop_loss:${groupEventTime}`);
+          } else if (settleAfterExit(exit, true, groupEventTime)) {
+            break;
           }
         }
-        break;
+        continue;
+      }
+      if (timeExpired) {
+        const selected = bestDirectionQuote(evaluatedQuotes, positionDirection);
+        if (selected !== null) {
+          const plan = exitBook.beginFullExit('time_limit', remaining);
+          if (plan.state === 'canceled') {
+            exits.push(blockedExitPlan(plan, groupEventTime, '到期余量低于最小量或交易单位'));
+            notRunReasons.push(`到期退出被最小量挡住:${groupEventTime}`);
+            break;
+          }
+          const info = exitBook.missingQuantity(plan.plan_id, remaining);
+          if (info.blocked) {
+            const blocked = exitBook.full;
+            if (blocked !== null) {
+              exits.push(blockedExitPlan(blocked, groupEventTime, '到期退出余量低于最小量'));
+            }
+            notRunReasons.push(`到期退出被最小量挡住:${groupEventTime}`);
+            break;
+          }
+          if (info.missing.isPositive()) {
+            const exit = executeExitPlan({
+              fixture,
+              repository,
+              position: currentPosition,
+              plan,
+              selected,
+              missing: info.missing,
+              closePosition: info.close_position,
+              belowMin: info.missing.compare(minQty) < 0,
+              eventTime: groupEventTime,
+              index: exits.length,
+              recordOrder: clientOrderId =>
+                exitBook.recordOrderAttempt(plan.plan_id, clientOrderId),
+            });
+            exits.push(exit);
+            if (exit.result === 'not_executed') {
+              notRunReasons.push(`退出报价未成交:time_limit:${groupEventTime}`);
+            } else if (settleAfterExit(exit, false, groupEventTime)) {
+              break;
+            }
+          }
+        }
+        continue;
       }
       if (threeHit && threeCandidate !== undefined) {
-        const exitOutcome = executeExit(
-          fixture,
-          repository,
-          currentPosition,
-          threeCandidate.quote,
-          threeCandidate.directionQuote,
-          currentPosition.quantity,
-          groupEventTime,
-          'plus_3R',
-          exits.length,
-        );
-        exits.push(exitOutcome);
-        if (exitOutcome.result === 'not_executed') {
-          notRunReasons.push(`退出报价未成交:plus_3R:${groupEventTime}`);
+        const plan = exitBook.beginFullExit('plus_3R', remaining);
+        if (plan.state === 'canceled') {
+          exits.push(blockedExitPlan(plan, groupEventTime, '最终目标余量低于最小量或交易单位'));
+          notRunReasons.push(`最终目标退出被最小量挡住:${groupEventTime}`);
+          break;
         }
-        break;
+        const info = exitBook.missingQuantity(plan.plan_id, remaining);
+        if (info.blocked) {
+          const blocked = exitBook.full;
+          if (blocked !== null) {
+            exits.push(blockedExitPlan(blocked, groupEventTime, '最终目标余量低于最小量'));
+          }
+          notRunReasons.push(`最终目标退出被最小量挡住:${groupEventTime}`);
+          break;
+        }
+        if (info.missing.isPositive()) {
+          const exit = executeExitPlan({
+            fixture,
+            repository,
+            position: currentPosition,
+            plan,
+            selected: threeCandidate,
+            missing: info.missing,
+            closePosition: info.close_position,
+            belowMin: info.missing.compare(minQty) < 0,
+            eventTime: groupEventTime,
+            index: exits.length,
+            recordOrder: clientOrderId =>
+              exitBook.recordOrderAttempt(plan.plan_id, clientOrderId),
+          });
+          exits.push(exit);
+          if (exit.result === 'not_executed') {
+            notRunReasons.push(`退出报价未成交:plus_3R:${groupEventTime}`);
+          } else if (settleAfterExit(exit, false, groupEventTime)) {
+            break;
+          }
+        }
+        continue;
       }
-      if (oneHit && oneCandidate !== undefined && !firstTargetDone) {
-        firstTargetDone = true;
-        const half = Decimal.parse(currentPosition.quantity).divide(Decimal.parse('2'), 'floor');
-        const flooredHalf = floorToGrid(half, Decimal.parse(fixture.instrument.lot_size));
-        const quantity =
-          flooredHalf.compare(Decimal.parse(fixture.instrument.min_qty)) < 0
-            ? currentPosition.quantity
-            : flooredHalf.toString();
-        const exitOutcome = executeExit(
-          fixture,
-          repository,
-          currentPosition,
-          oneCandidate.quote,
-          oneCandidate.directionQuote,
-          quantity,
-          groupEventTime,
-          'plus_1R',
-          exits.length,
-        );
-        exits.push(exitOutcome);
-        if (exitOutcome.result === 'not_executed') {
-          notRunReasons.push(`退出报价未成交:plus_1R:${groupEventTime}`);
-          break;
-        }
-        currentPosition = repository.findPositionByInstrument(
-          fixture.scope,
-          fixture.instrument.instId,
-          'strategy',
-        );
-        if (
-          currentPosition === undefined ||
-          currentPosition.state === 'closed' ||
-          !Decimal.parse(currentPosition.quantity).isPositive()
-        ) {
-          break;
-        }
-        const ensured = manager.ensure({
-          scope: fixture.scope,
-          position: currentPosition,
-          kind: 'stop_loss' satisfies ProtectionKind,
-          trigger_price: currentStop.toString(),
-          now: groupEventTime,
-        });
-        currentStop = Decimal.parse(ensured.trigger_price);
 
-        // 契约 §7.3：扣费保本价是同一净收益公式在 n = 0 的解，按 tick 取整、只收紧不放宽。
-        const breakevenCandidate = feeBreakevenPrice(
-          positionDirection,
-          actualAveragePrice,
-          rTrade,
-          tickSize,
-        );
-        if (breakevenCandidate.isPositive()) {
-          const tightened = manager.tighten({
-            scope: fixture.scope,
-            position_id: currentPosition.position_id,
-            kind: 'stop_loss',
-            direction: positionDirection,
-            candidate_trigger_price: breakevenCandidate.toString(),
-            now: groupEventTime,
-          });
-          if (tightened.trigger_price !== null) {
-            currentStop = Decimal.parse(tightened.trigger_price);
+      const halfPlan = exitBook.full === null ? exitBook.half : null;
+      const halfActive = halfPlan !== null && halfPlan.state === 'active';
+      if (oneHit || halfActive) {
+        const plan = oneHit ? exitBook.beginFirstTarget() : halfPlan;
+        if (plan !== null && plan.state === 'active') {
+          const selected =
+            oneHit && oneCandidate !== undefined
+              ? oneCandidate
+              : bestDirectionQuote(evaluatedQuotes, positionDirection);
+          if (selected !== null) {
+            const info = exitBook.missingQuantity(plan.plan_id, remaining);
+            if (info.blocked) {
+              const blocked = exitBook.half;
+              if (blocked !== null) {
+                exits.push(
+                  blockedExitPlan(blocked, groupEventTime, '首次分批余量低于最小量'),
+                );
+              }
+              notRunReasons.push(`首次分批被最小量挡住:${groupEventTime}`);
+            } else if (info.missing.isPositive()) {
+              const exit = executeExitPlan({
+                fixture,
+                repository,
+                position: currentPosition,
+                plan,
+                selected,
+                missing: info.missing,
+                closePosition: info.close_position,
+                belowMin: info.missing.compare(minQty) < 0,
+                eventTime: groupEventTime,
+                index: exits.length,
+                recordOrder: clientOrderId =>
+                  exitBook.recordOrderAttempt(plan.plan_id, clientOrderId),
+              });
+              exits.push(exit);
+              if (exit.result === 'not_executed') {
+                notRunReasons.push(`退出报价未成交:plus_1R:${groupEventTime}`);
+              } else if (settleAfterExit(exit, false, groupEventTime)) {
+                break;
+              }
+            }
           }
-        }
-        const swingCandidate = computeTrailingSwingStopCandidate(
-          fixture,
-          positionDirection,
-          openedAtMs,
-          toEpochMs(groupEventTime),
-        );
-        if (swingCandidate !== null) {
-          const tightenedSwing = manager.tighten({
-            scope: fixture.scope,
-            position_id: currentPosition.position_id,
-            kind: 'stop_loss',
-            direction: positionDirection,
-            candidate_trigger_price: swingCandidate.toString(),
-            now: groupEventTime,
-          });
-          if (tightenedSwing.trigger_price !== null) {
-            currentStop = Decimal.parse(tightenedSwing.trigger_price);
-          }
+        } else if (
+          plan !== null &&
+          plan.state === 'canceled' &&
+          !exits.some(exit => exit.plan_id === plan.plan_id)
+        ) {
+          exits.push(
+            blockedExitPlan(plan, groupEventTime, '可交易余量低于最小量或交易单位'),
+          );
+          notRunReasons.push(`首次分批被最小量挡住:${groupEventTime}`);
         }
       }
+      tightenAfterFirstTarget(groupEventTime);
     }
+
+    const finalPosition = repository.findPositionByInstrument(
+      fixture.scope,
+      fixture.instrument.instId,
+      'strategy',
+    );
+    const stillOpen =
+      finalPosition !== undefined &&
+      finalPosition.state !== 'closed' &&
+      Decimal.parse(finalPosition.quantity).isPositive();
+    const finalRemaining = stillOpen
+      ? Decimal.parse(finalPosition.quantity)
+      : Decimal.ZERO;
+    if (!stillOpen) {
+      manager.retire({
+        scope: fixture.scope,
+        position_id: positionIdForExit,
+        kind: 'stop_loss' satisfies ProtectionKind,
+        to: 'canceled',
+        now: lastEventTime,
+      });
+    }
+    const finalRowState = stillOpen
+      ? exitPlanRowState === 'draft'
+        ? 'draft'
+        : 'active'
+      : 'completed';
+    writeExitPlanRow(finalRowState, lastEventTime);
+    const planRow = repository.getExitPlan(fixture.scope, exitPlanId);
+    const halfRecord = exitBook.half;
+    const fullRecord = exitBook.full;
+    exitPlanSummary =
+      planRow === undefined
+        ? null
+        : {
+            exit_plan_id: planRow.exit_plan_id,
+            state: planRow.state,
+            target_price: planRow.target_price,
+            planned_fraction: planRow.planned_fraction,
+            time_limit_at: planRow.time_limit_at ?? expiryAt,
+            q0: q0.toString(),
+            half_target_quantity:
+              halfRecord?.target_quantity ?? Decimal.ZERO.toString(),
+            half_confirmed_quantity:
+              halfRecord?.confirmed_filled_quantity ?? Decimal.ZERO.toString(),
+            half_state: halfRecord?.state ?? null,
+            full_exit_kind: fullRecord?.kind ?? null,
+            full_target_quantity:
+              fullRecord?.target_quantity ?? Decimal.ZERO.toString(),
+            full_confirmed_quantity:
+              fullRecord?.confirmed_filled_quantity ?? Decimal.ZERO.toString(),
+            full_state: fullRecord?.state ?? null,
+          };
+    dustReport = buildDustReport({
+      q0,
+      remaining: finalRemaining,
+      book: exitBook,
+      lot: lotSize,
+    });
   }
 
   const conclusion: ReplayConclusion =
     notRunReasons.length > 0 || exits.some(exit => exit.result === 'not_executed')
       ? 'NOT RUN'
       : 'PASS';
+  const finalPosition = repository.findPositionByInstrument(
+    fixture.scope,
+    fixture.instrument.instId,
+    'strategy',
+  );
+  const finalPositionOpen =
+    finalPosition !== undefined &&
+    finalPosition.state !== 'closed' &&
+    Decimal.parse(finalPosition.quantity).isPositive();
   const finalState: ReplaySetupState =
-    exits.length > 0
-      ? 'completed'
-      : entryNotRunState !== null && !managedPosition
-        ? entryNotRunState
-        : newEntryExecuted || managedPosition
-          ? 'managing_position'
-          : 'ended';
+    finalPositionOpen && (newEntryExecuted || managedPosition)
+      ? 'managing_position'
+      : exits.some(exit => exit.result === 'executed') && !finalPositionOpen
+        ? 'completed'
+        : entryNotRunState !== null && !managedPosition
+          ? entryNotRunState
+          : newEntryExecuted || managedPosition
+            ? 'managing_position'
+            : 'ended';
 
   return {
     sample_id: fixture.sample_id,
@@ -1401,6 +1985,8 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     exits,
     same_bar_stop_first: sameBarStopFirst,
     risk_metrics: riskMetrics,
+    exit_plan: exitPlanSummary,
+    dust: dustReport,
     not_run_reasons: notRunReasons,
     rule_trace: traceWithSignal,
     database_dump: dumpDatabase(fixture.database, fixture.scope),
