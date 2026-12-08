@@ -217,6 +217,25 @@ export {
   type ReplayDumpRow,
 } from './strategy-a-v01';
 export {
+  STRATEGY_A_V02_PARAMS,
+  STRATEGY_A_V02_RULE_VERSION,
+  replayStrategyAV02,
+  resolveSameCoinPriority,
+  type V02AdmissionOutcome,
+  type V02ExitKind,
+  type V02PriorityResolution,
+  type V02ProtectionMove,
+  type V02ProtectionMoveKind,
+  type V02ReplayExit,
+  type V02ReplayFixture,
+  type V02ReplayOutput,
+  type V02SetupOutcome,
+  type V02SetupSummary,
+  type V02Signal,
+  type V02TargetAdmission,
+  type V02V01State,
+} from './strategy-a-v02';
+export {
   computeRTrade,
   feeBreakevenPrice,
   netGainPerUnit,
