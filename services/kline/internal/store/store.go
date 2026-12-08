@@ -211,6 +211,117 @@ func LatestClosedOpenTime(ctx context.Context, conn *pgwire.Conn, exchange, inst
 	return value, true, nil
 }
 
+// CandleFilter is the query key of one range read. Start is inclusive and
+// End is exclusive, both on the open_time axis.
+type CandleFilter struct {
+	Exchange string
+	InstID   string
+	Bar      string
+	Start    string
+	End      string
+	// OnlyClosed keeps the closed candles only. A provisional row never
+	// fills a hole in the closed history.
+	OnlyClosed bool
+}
+
+// QueryCandles reads the candles of one instrument and bar whose open_time
+// falls into the window [Start, End). The rows come back ordered by
+// open_time, so the caller never sorts them and never sees a duplicate
+// candle_key: the primary key keeps one row per key. The open_time and the
+// updated_at values are rendered in the contract format, RFC3339 UTC with
+// second precision.
+func QueryCandles(ctx context.Context, conn *pgwire.Conn, filter CandleFilter) ([]CandleRow, error) {
+	statement := "SELECT exchange, inst_id, bar," +
+		" to_char(open_time AT TIME ZONE 'UTC', 'YYYY-MM-DD') || 'T' || to_char(open_time AT TIME ZONE 'UTC', 'HH24:MI:SS') || 'Z'," +
+		" state, revision, open, high, low, close, volume, quote_volume, trade_count," +
+		" to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') || 'T' || to_char(updated_at AT TIME ZONE 'UTC', 'HH24:MI:SS') || 'Z'" +
+		" FROM candle WHERE exchange = " + quote(filter.Exchange) +
+		" AND inst_id = " + quote(filter.InstID) +
+		" AND bar = " + quote(filter.Bar) +
+		" AND open_time >= " + quote(filter.Start) +
+		" AND open_time < " + quote(filter.End)
+	if filter.OnlyClosed {
+		statement += " AND state = 'closed'"
+	}
+	statement += " ORDER BY open_time ASC"
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return nil, fmt.Errorf("query candles: %w", err)
+	}
+	rows := make([]CandleRow, 0, len(result.Rows))
+	for index := range result.Rows {
+		row, err := candleRowFrom(result, index)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+// candleRowFrom reads one candle row of a query result.
+func candleRowFrom(result *pgwire.Result, index int) (CandleRow, error) {
+	row := CandleRow{}
+	row.Exchange, _ = result.Value(index, 0)
+	row.InstID, _ = result.Value(index, 1)
+	row.Bar, _ = result.Value(index, 2)
+	row.OpenTime, _ = result.Value(index, 3)
+	row.State, _ = result.Value(index, 4)
+	revision, _ := result.Value(index, 5)
+	parsed, err := strconv.ParseInt(revision, 10, 64)
+	if err != nil {
+		return CandleRow{}, fmt.Errorf("query candles: revision %q is not an integer", revision)
+	}
+	row.Revision = parsed
+	row.Open, _ = result.Value(index, 6)
+	row.High, _ = result.Value(index, 7)
+	row.Low, _ = result.Value(index, 8)
+	row.Close, _ = result.Value(index, 9)
+	row.Volume, _ = result.Value(index, 10)
+	if value, ok := result.Value(index, 11); ok {
+		row.QuoteVolume = &value
+	}
+	if value, ok := result.Value(index, 12); ok {
+		count, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return CandleRow{}, fmt.Errorf("query candles: trade_count %q is not an integer", value)
+		}
+		row.TradeCount = &count
+	}
+	row.UpdatedAt, _ = result.Value(index, 13)
+	return row, nil
+}
+
+// TaskSummary identifies one collect task and its state.
+type TaskSummary struct {
+	ID    int64
+	State string
+}
+
+// LatestTask returns the newest collect task of one instrument and bar.
+// The tasks of one channel are ordered by their identity, so the newest one
+// is the task that describes the current backfill state.
+func LatestTask(ctx context.Context, conn *pgwire.Conn, exchange, instID, bar string) (TaskSummary, bool, error) {
+	statement := "SELECT id, state FROM collect_task WHERE exchange = " + quote(exchange) +
+		" AND inst_id = " + quote(instID) +
+		" AND bar = " + quote(bar) +
+		" ORDER BY id DESC LIMIT 1"
+	result, err := conn.SimpleQuery(ctx, statement)
+	if err != nil {
+		return TaskSummary{}, false, fmt.Errorf("read latest task: %w", err)
+	}
+	if len(result.Rows) == 0 {
+		return TaskSummary{}, false, nil
+	}
+	id, _ := result.Value(0, 0)
+	parsed, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return TaskSummary{}, false, fmt.Errorf("read latest task: id %q is not an integer", id)
+	}
+	state, _ := result.Value(0, 1)
+	return TaskSummary{ID: parsed, State: state}, true, nil
+}
+
 // Task is the idempotency key of a collect_task row plus its retry budget.
 type Task struct {
 	Exchange    string
