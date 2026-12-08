@@ -109,7 +109,7 @@ services[]
 - 所有可能进入渲染进程或日志的文本（错误、快照中的 `reason`、诊断串）必须先过 `apps/desktop/src/host/redact.ts`。
 - 断言脱敏链路：注入合成标记（如 `TK_TEST_SECRET_MARKER`）到进程环境，快照、IPC 错误、日志与 DOM 文本均不得包含该值；文本中不得出现 `/Users/`、真实 home 路径或环境变量值。
 - 堆栈不得穿过 IPC 边界；主进程内部记录完整错误，对外只给稳定码。
-- 交易通道不得回传数据库路径、连接串、凭证、`instId` 之外的自由文本；持仓来源与保护状态的展示文案只能是 §10.2 冻结的枚举值/标签。
+- 交易通道禁止回传数据库路径、连接串与凭证。展示字段遵循 §10.2，并经过脱敏。
 
 ## 8. 非目标
 
@@ -142,15 +142,15 @@ services[]
 ```text
 TradeSnapshot
   mode                 sandbox | demo | live
-  mode_label           string（冻结展示文案）
-  mode_description     string（冻结展示文案，说明是否已接入交易所）
+  mode_label           string
+  mode_description     string（说明是否已接入交易所）
   account_id           acct_<字母数字下划线连字符> 逻辑标识
-  account_display_name string（冻结展示文案）
-  venue                string（冻结展示文案）
+  account_display_name string
+  venue                string
   connection_state     string（离线样本/不可交易连接状态枚举）
-  connection_label     string（冻结展示文案）
+  connection_label     string
   executable           boolean（只有 sandbox 为真）
-  execution_label      string（冻结展示文案）
+  execution_label      string
   namespace            string（由 mode/account_id 派生的展示标识）
   updated_at           ISO-8601 UTC 字符串
   positions[]          见下
@@ -171,15 +171,15 @@ positions[]
   average_entry_price    TEXT 十进制字符串
   margin                 TEXT 十进制字符串
   source                 manual_sandbox | strategy | external | unknown
-  source_label           string（冻结展示文案）
+  source_label           string
   strategy_known         boolean
   strategy_id            string | null（未登记为 null）
   strategy_label         string（未登记固定为「归属未知（未标注策略）」，不许空值）
   auto_managed           boolean
-  auto_managed_label     string（冻结展示文案）
+  auto_managed_label     string
   protection_status      confirmed | local_only | unknown
-  protection_label       string（冻结展示文案）
-  protection_detail      string（冻结展示文案）
+  protection_label       string
+  protection_detail      string
 
 orders[]
   client_order_id   string
@@ -207,7 +207,7 @@ budget
   realized_pnl    TEXT 十进制字符串
 ```
 
-字段语义与冻结口径：
+展示文案由 #30 UI 实现票确定。本契约固定字段、枚举与下列业务语义，另固定未知策略归属的文案。
 
 - **持仓来源**：`manual_sandbox` 是沙盘手动模拟单，`strategy` 是策略 A 成交，`external` 是外部登记仓位，`unknown` 是无法归属。归属未知时 `strategy_known=false` 且 `strategy_label` 必须是固定文案，不用空值或推测值。
 - **保护状态三态**：`confirmed` = 交易所已确认保护；`local_only` = 仅本机在线有效（沙盘 `sandbox_sim` 属此态）；`unknown` = 未知或未受保护。`unknown` 的 label/detail 不得含「已确认」「安全」「受保护」等会误导的文字。
