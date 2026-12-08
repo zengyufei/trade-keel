@@ -188,14 +188,14 @@ export interface BudgetAllocation {
   readonly capital_base: Decimal;
   /** 底牌比例 `r`。 */
   readonly reserve_ratio: Decimal;
-  /** 底牌金额 `r × T`（**不进入自动交易**）。 */
+  /** 底牌金额 `r × max(0, T)`（**不进入自动交易**）。 */
   readonly reserve_amount: Decimal;
-  /** 日内预算基数 `(1 − r) × T × 35.7 / 67.1`。 */
+  /** 日内预算基数 `(1 − r) × max(0, T) × 35.7 / 67.1`。 */
   readonly day_budget: Decimal;
-  /** 波段预算基数 `(1 − r) × T × 31.4 / 67.1`。 */
+  /** 波段预算基数 `(1 − r) × max(0, T) × 31.4 / 67.1`。 */
   readonly swing_budget: Decimal;
   /**
-   * 取整残差：`T − (day + swing + reserve)`。
+   * 取整残差：`max(0, T) − (day + swing + reserve)`。
    *
    * 日内与波段在 8 位精度向下取整，避免把底牌分给自动交易；残差不分配。
    */
@@ -223,7 +223,7 @@ export function assertReserveRatio(ratio: Decimal): Decimal {
 }
 
 /**
- * 按比例分配预算（契约 §4）。
+ * 按契约 §4 分配正资金，`T ≤ 0` 时可分配资金为零，快照仍保留实际 `T`。
  *
  * ```text
  * day_budget   = (1 − r) × T × 35.7 / 67.1
@@ -235,22 +235,23 @@ export function assertReserveRatio(ratio: Decimal): Decimal {
  * 底牌释放出来的比例只能按 `35.7 : 31.4` 整体重新分配。
  */
 export function allocateBudget(input: BudgetAllocationInput): BudgetAllocation {
-  const capitalBase = requireNonNegative(toDecimal(input.capital_base), 'capital_base');
+  const capitalBase = toDecimal(input.capital_base);
+  const allocatable = Decimal.max(Decimal.ZERO, capitalBase);
   const reserveRatio = assertReserveRatio(toDecimal(input.reserve_ratio));
   const weights = BUDGET_BASE_WEIGHTS;
 
   const tradableRatio = Decimal.ONE.subtract(reserveRatio);
   // 中间量标度：8 + 8 + 8 = 24，正好在定点上限内；除法一次回到 8 位小数。
   const dayBudget = tradableRatio
-    .multiply(capitalBase)
+    .multiply(allocatable)
     .multiply(Decimal.parse(weights.day))
     .divide(Decimal.parse(weights.total), 'floor');
   const swingBudget = tradableRatio
-    .multiply(capitalBase)
+    .multiply(allocatable)
     .multiply(Decimal.parse(weights.swing))
     .divide(Decimal.parse(weights.total), 'floor');
-  const reserveAmount = reserveRatio.multiply(capitalBase).roundToScale(8, 'half_up');
-  const residual = capitalBase
+  const reserveAmount = reserveRatio.multiply(allocatable).roundToScale(8, 'half_up');
+  const residual = allocatable
     .subtract(dayBudget)
     .subtract(swingBudget)
     .subtract(reserveAmount);
@@ -621,21 +622,15 @@ export class CapitalBudgetBook {
     });
   }
 
-  /**
-   * 试算候选资金基数。
-   *
-   * 写操作**先试算再落账**：候选值为负（出金 / 亏损超过资金基数）时直接拒绝，
-   * 不允许把账本改成算不出预算的状态。
-   */
+  /** 配置及模拟出入金先校验候选资金基数。已发生的盈亏与费用直接记账。 */
   private candidateCapitalBase(overrides: {
     readonly initial_capital?: Decimal;
-    readonly realized_pnl?: Decimal;
     readonly net_deposit?: Decimal;
     readonly net_withdrawal?: Decimal;
   }): CapitalBase {
     const candidate = computeCapitalBase({
       initial_capital: (overrides.initial_capital ?? this.initialCapital).toString(),
-      realized_pnl: (overrides.realized_pnl ?? this.realizedPnl).toString(),
+      realized_pnl: this.realizedPnl.toString(),
       net_deposit: (overrides.net_deposit ?? this.netDeposit).toString(),
       net_withdrawal: (overrides.net_withdrawal ?? this.netWithdrawal).toString(),
     });
@@ -666,12 +661,13 @@ export class CapitalBudgetBook {
   private currentSummary(allocation: BudgetAllocation): BudgetOccupancySummary {
     const dayOccupied = this.occupancyLedger.occupied('day');
     const swingOccupied = this.occupancyLedger.occupied('swing');
+    const hasCapital = allocation.capital_base.isPositive();
     return {
       day_occupied: dayOccupied,
       swing_occupied: swingOccupied,
       total_occupied: this.occupancyLedger.totalOccupied(),
-      day_remaining: allocation.day_budget.subtract(dayOccupied),
-      swing_remaining: allocation.swing_budget.subtract(swingOccupied),
+      day_remaining: hasCapital ? allocation.day_budget.subtract(dayOccupied) : Decimal.ZERO,
+      swing_remaining: hasCapital ? allocation.swing_budget.subtract(swingOccupied) : Decimal.ZERO,
     };
   }
 
@@ -781,12 +777,11 @@ export class CapitalBudgetBook {
     );
   }
 
-  /** 已实现模拟盈亏：**改变 T**。 */
+  /** 已实现模拟盈亏直接改变 `T`，包括将其降到零以下的已实现亏损。 */
   applyRealizedPnl(scope: TradeScope, input: CashFlowOperationInput): BudgetSnapshot {
     this.assertScope(scope);
     const before = this.currentDigest();
     const amount = toDecimal(input.amount);
-    this.candidateCapitalBase({ realized_pnl: this.realizedPnl.add(amount) });
     this.realizedPnl = this.realizedPnl.add(amount);
     const detail = `已实现盈亏 ${amount.toString()}`;
     return this.recompute(
@@ -954,7 +949,17 @@ export function checkBudgetAvailability(
   const remaining =
     bucket === 'day' ? snapshot.occupancy.day_remaining : snapshot.occupancy.swing_remaining;
   const available = snapshot.available_balance;
+  const capitalExhausted = !snapshot.capital_base.total.isPositive();
 
+  if (capitalExhausted || !available.isPositive()) {
+    return {
+      allowed: false,
+      reason_code: 'risk_insufficient_balance',
+      bucket_remaining: remaining.toString(),
+      available_balance: available.toString(),
+      detail: capitalExhausted ? '资金基数已耗尽' : '账户可用余额已耗尽',
+    };
+  }
   if (amount.compare(remaining) > 0) {
     return {
       allowed: false,

@@ -34,8 +34,8 @@ Electron / Node API，无时钟、无随机、无 I/O）：
 - `allocateBudget`：按冻结权重分配日内 / 波段 / 底牌；返回 `rounding_residual`
   （三者合计与 `T` 的差）。可交易额度向下取 8 位，余数不分配，避免多分底牌。
 - `BudgetOccupancyLedger`：以 `commitment_id` 去重，**订单转持仓不重复计算**。
-- `CapitalBudgetBook`：按 `(mode, account_id)` 绑定的预算账本；所有写操作先断言作用域，
-  再**先试算后落账**（出金 / 亏损超过 `T` 时失败关闭，不留下算不出预算的状态）。
+- `CapitalBudgetBook` 按 `(mode, account_id)` 绑定。主动出金导致 `T` 为负时拒绝，
+  已记账损益和费用则保留真实 `T` 和重算记录。
 - `checkBudgetAvailability`：只查指定桶的余量 + 账户可用余额；原因码复用
   §9.2 已有的 `risk_budget_exhausted` / `risk_insufficient_balance`。
 - `BudgetRecomputeRecord`：每次重算记录原因、说明、前后状态与逐字段差异；
@@ -106,7 +106,7 @@ Up/Down 迁移；`trade-capital-budget-store.test.mjs` 在隔离临时库上验�
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际命令 `commands.txt`、演示 `demo.mjs` + `demo-output.txt`、测试摘要、已知问题、本版不做清单、`NOT-VERIFIED.md` |
 | 配置迁移 | **不适用**：无 schema 变更，复用 #27 版本 3 的 `risk_state`；已用隔离库验证往返与 Down |
-| 真实自动化断言 | 新增 24 条测试全部有断言，无 `.skip`、无空断言 |
+| 真实自动化断言 | 新增 29 条测试全部有断言，无 `.skip`、无空断言 |
 | 动态端口 | 不适用：本模块无监听端口、无网络 I/O |
 | 不读真实凭证 | 全部合成数值；日志只输出十进制与计数 |
 | 共享契约 / 术语 / 架构文件 | 未改动 `docs/architecture/**`、`GLOSSARY.md`、`contracts/**`、`docs/requirements/**`、`交易策略与产品方案.md`、`AGENTS.md` |
@@ -115,10 +115,16 @@ Up/Down 迁移；`trade-capital-budget-store.test.mjs` 在隔离临时库上验�
 
 ## 5. 门禁结果（实际执行）
 
+PR #160 的 P1 回归以 `16254a1b` 为基线。修复前定向测试 1 通过、5 失败，修复后 6 项全绿。
+已实现亏损、手续费及资金费可将 `T` 降至零或负数，每条账本记录只消费一次。
+`T ≤ 0` 时可分配额度和两桶余量归零，已有占用继续保留。`T ≤ 0` 或可用余额耗尽时，
+两桶准入均返回 `risk_insufficient_balance`。隔离 SQLite 测试验证 `total_equity = -0.01000000`
+原样写入和读回。详见 [修复前](p1-before.txt) 和 [修复后](p1-after.txt) 的输出。
+
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 依赖 | `cd apps/desktop && npm ci` | 286 包，exit 0 |
-| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **350/350 pass，0 fail，0 skipped**；构建成功；三项扫描均 0 违规 |
+| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **355/355 pass，0 fail，0 skipped**，构建成功，三项扫描均 0 违规 |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0 |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规 |
 | 存储边界 | `npm run scan:storage` | 0 违规 |
@@ -162,9 +168,9 @@ node output/issue-31/demo.mjs
 
 | 测试文件 | 条数 | 覆盖 |
 | :--- | ---: | :--- |
-| `test/trade-capital-budget.test.mjs` | 18 | AC1–AC4 的纯领域断言：T、端点 / 中间值、冻结权重、底牌隔离、不互借、占用去重、隔离、审计留痕、固定样本、失败关闭、`risk_state` 装配 |
-| `test/trade-capital-budget-store.test.mjs` | 6 | 隔离临时库：账本重放、`risk_state` 重开读回、配置审计、命名空间隔离、Down 拒绝 |
-| 全量 | 350 | 既有 326 条 + 本票 24 条，0 fail / 0 skipped |
+| `test/trade-capital-budget.test.mjs` | 22 | 资金基数、固定权重、预算隔离、审计与出金保护，含 P1 亏损和费用耗尽本金、余额为零的准入回归 |
+| `test/trade-capital-budget-store.test.mjs` | 7 | 隔离库的账本重放、负 `T` 持久化、重开读回、配置审计、命名空间隔离及 Down 保护 |
+| 全量 | 355 | 既有 326 条 + 本票 29 条，0 fail / 0 skipped |
 
 ## 8. 已知问题
 

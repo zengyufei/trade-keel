@@ -172,6 +172,26 @@ test('固定账本样本：写入 ledger_entries 后读回的资金基数与公�
   driver.close();
 });
 
+test('P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读回', () => {
+  const { driver } = openDatabase();
+  try {
+    const repository = new TradeRepository(driver, SANDBOX);
+    const entry = ledgerRow(SANDBOX, 'led-p1', 'realized_pnl', '-1.01');
+    repository.appendLedgerEntry(SANDBOX, entry);
+    const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+    const snapshot = book.applyLedgerEntry(SANDBOX, repository.getLedgerEntry(SANDBOX, entry.entry_id), CTX);
+    repository.upsertRiskState(SANDBOX, toRiskStateRow(SANDBOX, snapshot, {
+      day_anchor: '0', week_anchor: '0', high_water: '1', halt_flags: '0', updated_at: CTX.occurred_at,
+    }));
+    const stored = repository.getRiskState(SANDBOX);
+    assert.equal(stored.total_equity, '-0.01000000');
+    assert.equal(stored.realized_pnl, '-1.01000000');
+    assert.equal(snapshot.last_record?.ledger_reference, entry.entry_id);
+  } finally {
+    driver.close();
+  }
+});
+
 test('预算快照 → risk_state 行 → 读回，逐字段一致', () => {
   const { driver, filePath } = openDatabase();
   const repository = new TradeRepository(driver, SANDBOX);

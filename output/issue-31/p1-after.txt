@@ -1,0 +1,18 @@
+(node:91461) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读回 (5.553208ms)
+✔ 出金超过资金基数时失败关闭，不产生负预算 (1.621791ms)
+✔ P1：已记账 realized_pnl 耗尽本金后仍消费一次并关闭两桶准入 (0.588334ms)
+✔ P1：已记账 fee 耗尽本金后仍消费一次并关闭两桶准入 (0.218625ms)
+✔ P1：已记账 funding_fee 耗尽本金后仍消费一次并关闭两桶准入 (0.19875ms)
+✔ P1：可用余额为零时两桶均返回余额不足，即使 T 为正 (0.164833ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 55.650833
+
+exit 0

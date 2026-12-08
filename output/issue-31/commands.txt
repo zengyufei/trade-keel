@@ -18,6 +18,10 @@ npm test
 # 4. 单独跑本票新增测试
 node --test test/trade-capital-budget*.test.mjs
 
+# P1 补丁前后分别构建并执行同一套定向回归
+npm run build
+node --test --test-name-pattern='P1|出金超过资金基数' test/trade-capital-budget*.test.mjs
+
 # 5. 三项扫描单独留证
 npm run scan:ipc
 npm run scan:storage

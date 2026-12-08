@@ -284,13 +284,6 @@ test('AC2：r 越界被拒绝', () => {
       return true;
     },
   );
-  assert.throws(
-    () => allocateBudget({ capital_base: '-1', reserve_ratio: '0' }),
-    (error) => {
-      assert.equal(error.code, 'trade_invalid_argument');
-      return true;
-    },
-  );
 });
 
 // ---------------------------------------------------------------------------
@@ -710,6 +703,7 @@ test('AC4：固定账本样本与公式结果一致', () => {
 
 test('出金超过资金基数时失败关闭，不产生负预算', () => {
   const book = new CapitalBudgetBook(SANDBOX);
+  const before = book.snapshot(SANDBOX);
   assert.throws(
     () => book.applyWithdrawal(SANDBOX, { ...CTX, amount: '1200' }),
     (error) => {
@@ -717,9 +711,61 @@ test('出金超过资金基数时失败关闭，不产生负预算', () => {
       return true;
     },
   );
-  // 失败的出金不改变 T。
-  assert.equal(book.snapshot(SANDBOX).capital_base.total.toString(), '1000.00000000');
-  assert.equal(book.snapshot(SANDBOX).allocation.day_budget.toString(), '357.00000000');
+  assert.deepEqual(book.snapshot(SANDBOX), before);
+  assert.throws(() => book.configure(SANDBOX, { ...CTX, initial_capital: '-1' }), {
+    code: 'trade_invalid_argument',
+  });
+  assert.deepEqual(book.snapshot(SANDBOX), before);
+});
+
+for (const [entryType, amount, expectedTotal] of [
+  ['realized_pnl', '-1.01', '-0.01000000'],
+  ['fee', '-1.02', '-0.02000000'],
+  ['funding_fee', '-1', '0.00000000'],
+]) {
+  test(`P1：已记账 ${entryType} 耗尽本金后仍消费一次并关闭两桶准入`, () => {
+    const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+    book.commitOccupancy(SANDBOX, {
+      ...CTX, commitment_id: 'cm-p1', bucket: 'day', source: 'position', reference_id: 'pos-p1', amount: '0.1',
+    });
+    const entry = {
+      ...SANDBOX, entry_id: 'led-p1', entry_type: entryType, amount, currency: 'USDT',
+      occurred_at: CTX.occurred_at, instId: null, reference_id: null,
+    };
+    const snapshot = book.applyLedgerEntry(SANDBOX, entry, CTX);
+    assert.equal(snapshot.capital_base.total.toString(), expectedTotal);
+    assert.equal(snapshot.allocation.capital_base.toString(), expectedTotal);
+    assert.equal(snapshot.available_balance.toString(), '0.00000000');
+    assert.equal(snapshot.allocation.day_budget.toString(), '0.00000000');
+    assert.equal(snapshot.allocation.swing_budget.toString(), '0.00000000');
+    assert.equal(snapshot.allocation.reserve_amount.toString(), '0.00000000');
+    assert.equal(snapshot.allocation.rounding_residual.toString(), '0.00000000');
+    assert.equal(snapshot.occupancy.day_occupied.toString(), '0.10000000');
+    assert.equal(snapshot.recompute_reason, 'realized_pnl');
+    assert.equal(snapshot.last_record?.ledger_reference, entry.entry_id);
+    assert.equal(snapshot.last_record?.before_state.capital_base, '1.00000000');
+    assert.equal(snapshot.last_record?.after_state.capital_base, expectedTotal);
+    assert.deepEqual(book.applyLedgerEntry(SANDBOX, entry, CTX), snapshot);
+    assert.equal(book.history().length, 2);
+    for (const bucket of ['day', 'swing']) {
+      const decision = checkBudgetAvailability(snapshot, { bucket, amount: '0.1' });
+      assert.equal(decision.allowed, false);
+      assert.equal(decision.reason_code, 'risk_insufficient_balance');
+      assert.equal(decision.bucket_remaining, '0.00000000');
+      assert.match(decision.detail, /资金基数.*耗尽/);
+    }
+  });
+}
+
+test('P1：可用余额为零时两桶均返回余额不足，即使 T 为正', () => {
+  const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1', available_balance_source: 'external' });
+  const snapshot = book.setAvailableBalance(SANDBOX, { ...CTX, amount: '0' });
+  for (const bucket of ['day', 'swing']) {
+    const decision = checkBudgetAvailability(snapshot, { bucket, amount: '0.4' });
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.reason_code, 'risk_insufficient_balance');
+    assert.match(decision.detail, /可用余额.*耗尽/);
+  }
 });
 
 // ---------------------------------------------------------------------------
