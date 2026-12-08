@@ -163,13 +163,7 @@ export type OrderIntentState = (typeof ORDER_INTENT_STATES)[number];
 /**
  * 合法迁移图。
  *
- * 与契约 §6 逐条一致，另加两条**实现口径**：
- * `submitted → filled` 与 `acknowledged → filled`。
- *
- * §6 的链 `acknowledged → partially_filled → filled` 是**典型路径**；
- * 一笔从未出现部分成交的直接全成，历史上不该凭空记一个 `partially_filled`
- * （那会把不存在的成交形态写进状态历史）。这两条边只表达「跳过未发生的中间态」，
- * 不放宽任何终态、不允许状态倒退。除这两条外，迁移边与 §6 完全一致。
+ * 契约 §6 允许一次全成从 `submitted` 或 `acknowledged` 进入 `filled`。
  *
  * `unknown` **不可** `expired`：§6 给 `unknown` 的后继只有三个 `reconciled_*`，
  * 且「状态不明时保持占用」要求占用不能因为超时被悄悄释放。
@@ -183,7 +177,6 @@ export const ORDER_INTENT_TRANSITIONS: Readonly<
   submitted: [
     'acknowledged',
     'filled',
-    'partially_filled',
     'unknown',
     'cancel_pending',
     'expired',
@@ -294,6 +287,13 @@ export interface OrderIntentPayload {
   readonly applied_reports: readonly string[];
   /** 状态历史：哪一步、什么时间、什么原因码。 */
   readonly history: readonly OrderIntentHistoryEntry[];
+  readonly reconciled_order?: ReconciledOrder;
+}
+
+interface ReconciledOrder {
+  readonly quantity: string;
+  readonly filled_quantity: string;
+  readonly terminal: boolean;
 }
 
 export interface OrderIntentHistoryEntry {
@@ -371,15 +371,29 @@ const HANDOVER_STATES: readonly OrderIntentState[] = [
  *
  * - **状态不明（`unknown`）→ 占用保留**：这是本票的核心约束之一
  *   （契约 §6「回报未知先查单/查成交，风险继续占用」）。
- * - 已成交（`filled` / `reconciled_filled` / `reconciled_partial`）→ 敞口移交持仓，
- *   意图层面不再占用；未成交余量按「余量不补」释放。
+ * - 已对清的成交移交持仓，剩余订单风险持续占用，直至终结且对清。
  * - 其余终态（拒单 / 到期 / 已撤销）→ 释放。
  */
 export function intentOccupancy(
   state: OrderIntentState,
   reservedRisk: string,
+  evidence?: ReconciledOrder,
 ): IntentOccupancy {
   const amount = Decimal.parse(reservedRisk);
+  if (evidence !== undefined) {
+    const quantity = Decimal.parse(evidence.quantity);
+    const filled = Decimal.parse(evidence.filled_quantity);
+    const remaining = quantity.subtract(filled);
+    const retained = !evidence.terminal && remaining.isPositive();
+    return {
+      occupied_risk: retained ? amount.multiply(remaining).divide(quantity, 'ceil').toString() : Decimal.ZERO.toString(),
+      retained,
+      handover: filled.isPositive(),
+    };
+  }
+  if (state === 'partially_filled' || state === 'reconciled_partial') {
+    return { occupied_risk: amount.toString(), retained: true, handover: false };
+  }
   if (HANDOVER_STATES.includes(state)) {
     return { occupied_risk: '0.00000000', retained: false, handover: true };
   }
@@ -405,14 +419,14 @@ export function summarizeIntentOccupancy(
   let liveCount = 0;
   let unknownCount = 0;
   for (const intent of intents) {
-    const occupancy = intentOccupancy(intent.state, intent.reserved_risk);
-    occupied = occupied.add(Decimal.parse(occupancy.occupied_risk));
-    if (occupancy.retained) {
+    const amount = Decimal.parse(intent.occupied_risk);
+    occupied = occupied.add(amount);
+    if (intent.occupancy_retained) {
       liveCount += 1;
     }
     if (intent.state === 'unknown') {
       unknownCount += 1;
-      occupiedByUnknown = occupiedByUnknown.add(Decimal.parse(occupancy.occupied_risk));
+      occupiedByUnknown = occupiedByUnknown.add(amount);
     }
   }
   return {
@@ -639,8 +653,8 @@ export interface OrderIntentSubmitOutcome {
   readonly reason_code: OrderIntentReasonCode | null;
   /** 重复请求且计划与既有意图不一致（仍然不新建订单）。 */
   readonly plan_conflict: boolean;
-  /** 是否真的调用了提交端口（重复请求恒为 false）。 */
-  readonly submitted: boolean;
+  /** 本次是否调用提交端口。拒绝、超时或抛错也记为已调用。 */
+  readonly port_called: boolean;
 }
 
 // ================================================== 对账 / 回报
@@ -661,6 +675,7 @@ export interface OrderIntentReportInput {
 
 export type IntentReportKind =
   | 'applied'
+  | 'awaiting_evidence'
   | 'duplicate_report'
   | 'ignored_state_regression'
   | 'ignored_unknown_order_state';
@@ -721,6 +736,7 @@ function parsePayload(raw: string): OrderIntentPayload {
     deadline_at: parsed.deadline_at ?? null,
     applied_reports: parsed.applied_reports ?? [],
     history: parsed.history ?? [],
+    reconciled_order: parsed.reconciled_order,
   };
 }
 
@@ -906,19 +922,20 @@ export class OrderIntentManager {
       });
     }
     const intent = this.toReport(row);
-    const order = this.store.findOrderByIntent(clientIntentId);
+    const candidate = this.store.findOrderByClientOrderId(intent.client_order_id);
+    const order = candidate?.intent_id === clientIntentId ? candidate : undefined;
     const recorded = order === undefined ? Decimal.ZERO : this.recordedQuantity(order);
-    const confirmed =
-      intent.state === 'filled' ||
-      intent.state === 'reconciled_filled' ||
-      intent.state === 'reconciled_partial' ||
-      intent.state === 'position_managed';
+    const evidence = parsePayload(row.payload).reconciled_order;
+    const confirmed = evidence?.terminal === true && order !== undefined &&
+      this.reconciledOrder(order).terminal && this.orderEvidenceMatches(order, recorded) &&
+      Decimal.parse(evidence.quantity).equals(Decimal.parse(order.quantity)) &&
+      Decimal.parse(evidence.filled_quantity).equals(recorded);
     return {
       intent,
       order_state: order?.state ?? null,
       recorded_quantity: recorded.toString(),
       confirmed,
-      needs_reconcile: intent.state === 'unknown',
+      needs_reconcile: !confirmed && (!isResolvedState(intent.state) || evidence !== undefined),
     };
   }
 
@@ -952,7 +969,7 @@ export class OrderIntentManager {
         /** 同一标识但计划不同：仍然返回既有意图，只把冲突如实报出来。 */
         plan_conflict: !samePlan(intent, input.plan),
         /** 重复请求**没有**调用提交端口。 */
-        submitted: false,
+        port_called: false,
       };
     }
 
@@ -1003,7 +1020,7 @@ export class OrderIntentManager {
         intent,
         reason_code: 'duplicate_intent',
         plan_conflict: !samePlan(intent, input.plan),
-        submitted: false,
+        port_called: false,
       };
     }
 
@@ -1024,10 +1041,11 @@ export class OrderIntentManager {
         intent: this.requireReport(input.client_intent_id),
         reason_code: 'intent_expired',
         plan_conflict: false,
-        submitted: false,
+        port_called: false,
       };
     }
 
+    this.advance(input.client_intent_id, 'submitted', now, null, '已记录提交尝试，等待受理回报');
     let ack: IntentSubmitAck;
     try {
       ack = this.submitPort.submit({
@@ -1056,7 +1074,7 @@ export class OrderIntentManager {
         intent: this.requireReport(input.client_intent_id),
         reason_code: 'unknown_state_reconcile_required',
         plan_conflict: false,
-        submitted: false,
+        port_called: true,
       };
     }
 
@@ -1066,15 +1084,14 @@ export class OrderIntentManager {
         'unknown',
         now,
         'unknown_state_reconcile_required',
-        `提交超时（回报丢失）：${ack.detail}`,
+        '提交回报超时，等待查单查成交对账',
       );
       return {
         outcome: 'created',
         intent: this.requireReport(input.client_intent_id),
         reason_code: 'unknown_state_reconcile_required',
         plan_conflict: false,
-        /** 超时不是受理：状态不明，等待查单 / 查成交。 */
-        submitted: false,
+        port_called: true,
       };
     }
 
@@ -1084,7 +1101,7 @@ export class OrderIntentManager {
         'cancel_pending',
         now,
         'exchange_rejected',
-        ack.reason_code ?? '提交被拒',
+        '提交被拒',
       );
       this.advance(
         input.client_intent_id,
@@ -1098,21 +1115,38 @@ export class OrderIntentManager {
         intent: this.requireReport(input.client_intent_id),
         reason_code: 'exchange_rejected',
         plan_conflict: false,
-        submitted: true,
+        port_called: true,
       };
     }
 
-    const target = mapOrderStateToIntent('awaiting_submit', ack.order_state);
-    this.advance(input.client_intent_id, 'submitted', now, null, '订单已提交，等待受理回报');
+    const order = this.store.findOrderByClientOrderId(clientOrderId);
+    if (order?.intent_id !== input.client_intent_id || order.state !== ack.order_state ||
+        !this.orderEvidenceMatches(order, this.recordedQuantity(order)) ||
+        !Decimal.parse(order.filled_quantity).equals(Decimal.parse(ack.filled_quantity))) {
+      this.advance(input.client_intent_id, 'unknown', now, 'unknown_state_reconcile_required', '受理回报缺少一致的订单与成交证据');
+      return {
+        outcome: 'created',
+        intent: this.requireReport(input.client_intent_id),
+        reason_code: 'unknown_state_reconcile_required',
+        plan_conflict: false,
+        port_called: true,
+      };
+    }
+    const target = mapOrderStateToIntent('submitted', order.state);
+    if (target === 'partially_filled') {
+      this.advance(input.client_intent_id, 'acknowledged', now, null, '落库订单及成交确认已受理');
+    }
     if (target !== 'submitted') {
-      this.advance(input.client_intent_id, target, now, null, `受理回报：${ack.order_state}`);
+      this.advance(input.client_intent_id, target, now, null, `受理回报：${ack.order_state}`, {
+        reconciled_order: this.reconciledOrder(order),
+      });
     }
     return {
       outcome: 'created',
       intent: this.requireReport(input.client_intent_id),
       reason_code: null,
       plan_conflict: false,
-      submitted: true,
+      port_called: true,
     };
   }
 
@@ -1146,8 +1180,9 @@ export class OrderIntentManager {
         client_intent_id_length: clientIntentId.length,
       });
     }
-    const intent = this.toReport(row);
-    if (isResolvedState(intent.state)) {
+    let intent = this.toReport(row);
+    const previous = parsePayload(row.payload).reconciled_order;
+    if (isResolvedState(intent.state) || previous?.terminal) {
       const order = this.store.findOrderByIntent(clientIntentId);
       return {
         kind: 'already_resolved',
@@ -1160,7 +1195,12 @@ export class OrderIntentManager {
     }
 
     // 查单。
-    const order = this.store.findOrderByIntent(clientIntentId);
+    const candidate = this.store.findOrderByClientOrderId(intent.client_order_id);
+    const order = candidate?.intent_id === clientIntentId ? candidate : undefined;
+    if (intent.state === 'submitted' || (intent.state === 'awaiting_submit' && order !== undefined)) {
+      this.advance(clientIntentId, 'unknown', now, 'unknown_state_reconcile_required', '提交回报尚未确认');
+      intent = this.requireReport(clientIntentId);
+    }
     if (order === undefined) {
       // 查单查成交都没有 → 状态不明。**不重发**，占用保留。
       this.note(clientIntentId, now, '查单与查成交都没有结果，状态仍不明，保留占用');
@@ -1177,19 +1217,12 @@ export class OrderIntentManager {
     // 查成交。
     const recorded = this.recordedQuantity(order);
     const orderFilled = Decimal.parse(order.filled_quantity);
-    const orderQuantity = Decimal.parse(order.quantity);
-
     let target: OrderIntentState | null = null;
-    if (order.state === 'filled') {
-      target = 'filled';
-    } else if (order.state === 'partially_filled') {
-      target = 'partially_filled';
-    } else if (order.state === 'canceled' || order.state === 'rejected') {
-      target = 'canceled';
-    } else if (order.state === 'new' || order.state === 'open') {
-      // 订单已被接受但还没终结：只有「记录成交已达订单数量」才算已成交。
-      if (recorded.isPositive() && recorded.compare(orderQuantity) >= 0) {
-        target = 'filled';
+    if (this.orderEvidenceMatches(order, recorded)) {
+      if (order.state === 'filled' || order.state === 'partially_filled') {
+        target = order.state;
+      } else if (order.state === 'canceled' || order.state === 'rejected') {
+        target = recorded.isPositive() ? 'partially_filled' : 'canceled';
       }
     }
 
@@ -1197,7 +1230,7 @@ export class OrderIntentManager {
       this.note(
         clientIntentId,
         now,
-        `查单结果订单状态=${order.state}，尚未终结，状态仍不明，保留占用`,
+        '订单仍在途或成交证据不一致，保留尚未移交的占用',
       );
       return {
         kind: 'unresolved',
@@ -1209,21 +1242,34 @@ export class OrderIntentManager {
       };
     }
 
-    const mapped = mapOrderStateToIntent(intent.state, target);
-    if (mapped !== intent.state) {
-      const reasonCode: OrderIntentReasonCode =
-        mapped === 'canceled' ? 'exchange_rejected' : 'unknown_state_reconcile_required';
+    const evidence = this.reconciledOrder(order);
+    if (previous && (!Decimal.parse(previous.quantity).equals(Decimal.parse(evidence.quantity)) ||
+        Decimal.parse(previous.filled_quantity).compare(recorded) > 0)) {
+      return {
+        kind: 'unresolved', intent, order_state: order.state,
+        order_filled_quantity: orderFilled.toString(), recorded_quantity: recorded.toString(), resubmitted: false,
+      };
+    }
+    const mapped = intent.state === 'unknown' && !evidence.terminal
+      ? 'unknown'
+      : mapOrderStateToIntent(intent.state, target);
+    const reasonCode = order.state === 'rejected' ? 'exchange_rejected' : null;
+    const details = { reconciled_order: evidence };
+    if (mapped === intent.state || findIntentTransitionPath(intent.state, mapped) === null) {
+      this.note(clientIntentId, now, '已对清订单与成交，更新剩余占用', details);
+    } else {
       this.advance(
         clientIntentId,
         mapped,
         now,
         reasonCode,
         `查单查成交对账完成：订单状态=${order.state}`,
+        details,
       );
     }
     const intentAfter = this.requireReport(clientIntentId);
     return {
-      kind: isResolvedState(intentAfter.state) ? 'reconciled' : 'unresolved',
+      kind: evidence.terminal ? 'reconciled' : 'unresolved',
       intent: intentAfter,
       order_state: order.state,
       order_filled_quantity: orderFilled.toString(),
@@ -1300,7 +1346,43 @@ export class OrderIntentManager {
       };
     }
 
-    const target = mapOrderStateToIntent(intent.state, input.order_state);
+    const target = payload.reconciled_order?.terminal
+      ? intent.state
+      : mapOrderStateToIntent(intent.state, input.order_state);
+
+    const partialProgress = intent.state === 'partially_filled' && input.order_state === 'partially_filled';
+    if ((target !== intent.state || partialProgress) && !isResolvedState(intent.state) && !payload.reconciled_order?.terminal) {
+      const order = this.store.findOrderByClientOrderId(intent.client_order_id);
+      if (order?.intent_id !== input.client_intent_id ||
+          !this.orderEvidenceMatches(order, this.recordedQuantity(order)) ||
+          order.state !== input.order_state ||
+          !Decimal.parse(order.filled_quantity).equals(Decimal.parse(input.filled_quantity))) {
+        this.note(input.client_intent_id, input.occurred_at, '订单回报缺少一致的落库成交证据，保留占用');
+        return {
+          kind: 'awaiting_evidence',
+          intent: this.requireReport(input.client_intent_id),
+          changed: false,
+          reason_code: intent.reason_code,
+        };
+      }
+      if (intent.state === 'unknown' || intent.state === 'partially_filled') {
+        this.reconcile(input.client_intent_id, input.occurred_at);
+        const current = this.store.find(input.client_intent_id);
+        if (current !== undefined) {
+          this.store.update({
+            ...current,
+            payload: serializePayload({ ...parsePayload(current.payload), applied_reports: appliedReports }),
+          });
+        }
+        const updated = this.requireReport(input.client_intent_id);
+        return {
+          kind: 'applied',
+          intent: updated,
+          changed: updated.state !== intent.state,
+          reason_code: updated.reason_code,
+        };
+      }
+    }
 
     if (target === intent.state) {
       const nextPayload: OrderIntentPayload = {
@@ -1343,18 +1425,12 @@ export class OrderIntentManager {
       };
     }
 
-    const reasonCode: OrderIntentReasonCode =
-      target === 'canceled' ? 'exchange_rejected' : 'unknown_state_reconcile_required';
-    for (const step of path) {
-      this.advance(
-        input.client_intent_id,
-        step,
-        input.occurred_at,
-        reasonCode,
-        `回报推进：${input.order_state}`,
-        { applied_reports: appliedReports },
-      );
-    }
+    const reasonCode = input.order_state === 'rejected' ? 'exchange_rejected' : null;
+    const order = this.store.findOrderByClientOrderId(intent.client_order_id);
+    this.advance(input.client_intent_id, target, input.occurred_at, reasonCode, '已对清订单回报与成交', {
+      applied_reports: appliedReports,
+      reconciled_order: order && this.reconciledOrder(order),
+    });
     return {
       kind: 'applied',
       intent: this.requireReport(input.client_intent_id),
@@ -1405,7 +1481,7 @@ export class OrderIntentManager {
     }
     let state = current;
     let history = payload.history;
-    for (const step of path) {
+    for (const step of path.slice(1)) {
       history = appendHistory(history, {
         state: step,
         at,
@@ -1461,16 +1537,48 @@ export class OrderIntentManager {
 
   private recordedQuantity(order: OrderRow): Decimal {
     let total = Decimal.ZERO;
+    const seen = new Set<string>();
     for (const fill of this.store.listFillsByOrder(order.client_order_id)) {
+      if (seen.has(fill.fill_id)) {
+        continue;
+      }
+      seen.add(fill.fill_id);
       total = total.add(Decimal.parse(fill.quantity));
     }
     return total;
   }
 
+  private reconciledOrder(order: OrderRow): ReconciledOrder {
+    return {
+      quantity: order.quantity,
+      filled_quantity: order.filled_quantity,
+      terminal: order.state === 'filled' || order.state === 'canceled' || order.state === 'rejected',
+    };
+  }
+
+  private orderEvidenceMatches(order: OrderRow | undefined, recorded: Decimal): boolean {
+    if (order === undefined || !recorded.equals(Decimal.parse(order.filled_quantity))) {
+      return false;
+    }
+    const quantity = Decimal.parse(order.quantity);
+    if (!quantity.isPositive() || recorded.isNegative() || recorded.compare(quantity) > 0) {
+      return false;
+    }
+    switch (order.state) {
+      case 'filled': return recorded.equals(quantity);
+      case 'partially_filled': return recorded.isPositive() && recorded.compare(quantity) < 0;
+      case 'canceled': return recorded.compare(quantity) < 0;
+      case 'rejected':
+      case 'new':
+      case 'open': return recorded.isZero();
+      default: return false;
+    }
+  }
+
   private toReport(row: OrderIntentRow): OrderIntentReport {
     const payload = parsePayload(row.payload);
     const state = isOrderIntentState(row.state) ? row.state : 'draft';
-    const occupancy = intentOccupancy(state, payload.reserved_risk);
+    const occupancy = intentOccupancy(state, payload.reserved_risk, payload.reconciled_order);
     const lastReason = [...payload.history]
       .reverse()
       .find(entry => entry.reason_code !== null)?.reason_code ?? null;
@@ -1479,7 +1587,9 @@ export class OrderIntentManager {
       mode: row.mode,
       account_id: row.account_id,
       state,
-      reason_code: lastReason as OrderIntentReasonCode | null,
+      reason_code: (state !== 'unknown' && lastReason === 'unknown_state_reconcile_required'
+        ? null
+        : lastReason) as OrderIntentReasonCode | null,
       source: payload.source,
       strategy_version: payload.strategy_version,
       request_id: payload.request_id,

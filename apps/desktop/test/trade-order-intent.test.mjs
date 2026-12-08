@@ -19,6 +19,7 @@ import test from 'node:test';
 
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import {
+  Decimal,
   ORDER_INTENT_STATES,
   OrderIntentManager,
   OrderIntentStore,
@@ -126,7 +127,7 @@ function makeSubmitInput(overrides = {}) {
  * - `timeout_after_fill`：撮合完成但**受理回报丢失**（订单已落库、状态未知）；
  * - `timeout_no_fill`：请求根本没到撮合（订单不落库、状态未知）。
  */
-function makeSubmitPort(executor, behavior) {
+function makeSubmitPort(executor, behavior, fillQuantity) {
   const calls = [];
   return {
     calls,
@@ -150,7 +151,7 @@ function makeSubmitPort(executor, behavior) {
           reference_price: '99.50',
           slippage_rate: '0.001',
           matched_at: request.now,
-          fill_plan: [{ quantity: request.plan.quantity }],
+          fill_plan: [{ quantity: fillQuantity ?? request.plan.quantity }],
         },
       });
       if (behavior === 'timeout_after_fill') {
@@ -229,9 +230,11 @@ test('AC1 重复提交同一 client_intent_id 返回既有意图，不新建订�
 
   const first = manager.submit(makeSubmitInput());
   assert.equal(first.outcome, 'created');
-  assert.equal(first.submitted, true);
+  assert.equal(first.port_called, true);
   assert.equal(first.intent.client_intent_id, INTENT_ID);
   assert.equal(first.intent.state, 'filled');
+  assert.deepEqual(first.intent.history.slice(-2).map(entry => entry.state), ['submitted', 'filled']);
+  assert.ok(!first.intent.history.some(entry => entry.state === 'partially_filled'));
   assert.equal(first.intent.request_id, 'req-alpha-0001');
 
   const ordersAfterFirst = countRows(driver, 'orders');
@@ -244,7 +247,7 @@ test('AC1 重复提交同一 client_intent_id 返回既有意图，不新建订�
   const second = manager.submit(makeSubmitInput());
   assert.equal(second.outcome, 'duplicate');
   assert.equal(second.reason_code, 'duplicate_intent');
-  assert.equal(second.submitted, false, '重复请求不得再调用提交端口');
+  assert.equal(second.port_called, false, '重复请求不得再调用提交端口');
   assert.equal(second.intent.client_intent_id, INTENT_ID, '重复请求对应同一意图');
   assert.equal(second.intent.state, 'filled');
   assert.equal(second.plan_conflict, false);
@@ -292,7 +295,7 @@ test('AC2 提交超时（回报丢失）：只查单查成交并对账，不重�
   const outcome = manager.submit(makeSubmitInput());
   assert.equal(outcome.intent.state, 'unknown');
   assert.equal(outcome.reason_code, 'unknown_state_reconcile_required');
-  assert.equal(outcome.submitted, false);
+  assert.equal(outcome.port_called, true);
   assert.equal(outcome.intent.occupied_risk, '1.00000000', '状态不明期间占用保留');
   assert.equal(outcome.intent.occupancy_retained, true);
   assert.ok(
@@ -343,7 +346,7 @@ test('AC2 提交超时且查单查成交都没有结果：状态不明、占用�
   const again = manager.submit(makeSubmitInput());
   assert.equal(again.outcome, 'duplicate');
   assert.equal(again.reason_code, 'duplicate_intent');
-  assert.equal(again.submitted, false);
+  assert.equal(again.port_called, false);
   assert.equal(port.calls.length, 1, '超时订单不得重发');
   assert.equal(countRows(driver, 'orders'), 0);
 
@@ -449,6 +452,220 @@ test('AC2 提交端口抛错按失败注入处理：意图转 unknown、占用�
   driver.close();
 });
 
+test('AC2 没有落库证据的成交回报不能确认订单或释放占用', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  const port = makeSubmitPort(null, 'timeout_no_fill');
+  const manager = createOrderIntentManager(driver, SCOPE, port);
+  manager.submit(makeSubmitInput());
+  const result = manager.applyReport({
+    client_intent_id: INTENT_ID,
+    report_id: 'rpt-missing-evidence',
+    request_id: 'req-alpha-0001',
+    order_state: 'filled',
+    filled_quantity: '3.00000000',
+    occurred_at: '2026-12-07T00:00:18Z',
+  });
+  assert.equal(result.intent.state, 'unknown');
+  assert.equal(result.intent.occupied_risk, '1.00000000');
+  assert.equal(manager.resume(INTENT_ID).confirmed, false);
+  assert.equal(port.calls.length, 1);
+});
+
+for (const path of ['submitted', 'acknowledged']) {
+  for (const evidence of ['missing', 'inconsistent', 'overfilled', 'consistent']) {
+    test(`§6 ${path} → filled 按落库证据裁决：${evidence}`, t => {
+      const driver = openDb(tempDbPath());
+      t.after(() => driver.close());
+      const repository = new TradeRepository(driver, SCOPE);
+      const executor = new SandboxExecutor(repository);
+      const port = makeSubmitPort(executor, 'accepted', evidence === 'inconsistent' ? '2' : '3');
+      const manager = createOrderIntentManager(driver, SCOPE, {
+        submit(request) {
+          if (path === 'acknowledged') {
+            return makeSubmitPort(executor, 'accepted').submit({
+              ...request,
+              plan: { ...request.plan, limit_price: '99.00' },
+            });
+          }
+          if (evidence !== 'missing') {
+            port.submit(request);
+            if (evidence === 'inconsistent' || evidence === 'overfilled') {
+              const order = repository.getOrder(SCOPE, request.client_order_id);
+              repository.updateOrder(SCOPE, {
+                ...order, state: 'filled', filled_quantity: evidence === 'overfilled' ? '4.00000000' : '3.00000000',
+              });
+            }
+          }
+          return {
+            status: 'accepted', order_state: 'filled',
+            filled_quantity: evidence === 'overfilled' ? '4.00000000' : '3.00000000',
+            exchange_order_id: null,
+          };
+        },
+      });
+      const submitted = manager.submit(makeSubmitInput());
+      if (path === 'acknowledged') {
+        assert.equal(submitted.intent.state, 'acknowledged');
+        const order = repository.getOrder(SCOPE, submitted.intent.client_order_id);
+        if (evidence !== 'missing') {
+          const fillQuantity = evidence === 'overfilled' ? '4.00000000' :
+            evidence === 'consistent' ? '3.00000000' : '2.00000000';
+          repository.appendFill(SCOPE, {
+            ...SCOPE, fill_id: 'fill-local-test', client_order_id: order.client_order_id,
+            instId: order.instId, side: order.side, quantity: fillQuantity, price: '100.00000000',
+            notional: `${fillQuantity[0]}00.00000000`,
+            fee_rate: '0.00000000', fee_amount: '0.00000000', fee_currency: 'USDT',
+            liquidity: 'taker', filled_at: '2026-12-07T00:00:06Z',
+          });
+        }
+        repository.updateOrder(SCOPE, {
+          ...order, state: 'filled', filled_quantity: evidence === 'overfilled' ? '4.00000000' : '3.00000000',
+        });
+        const report = {
+          client_intent_id: INTENT_ID, report_id: 'rpt-evidence', request_id: 'req-alpha-0001',
+          order_state: 'filled', filled_quantity: evidence === 'overfilled' ? '4.00000000' : '3.00000000',
+          occurred_at: '2026-12-07T00:00:08Z',
+        };
+        const before = manager.resume(INTENT_ID).recorded_quantity;
+        const ledgerBefore = countRows(driver, 'ledger_entries');
+        const reported = manager.applyReport(report);
+        assert.equal(reported.intent.state, evidence === 'consistent' ? 'filled' : 'acknowledged');
+        const again = manager.applyReport(report);
+        assert.equal(again.kind, evidence === 'consistent' ? 'duplicate_report' : 'awaiting_evidence');
+        assert.equal(again.intent.applied_report_count, evidence === 'consistent' ? 1 : 0);
+        assert.equal(manager.resume(INTENT_ID).recorded_quantity, before);
+        assert.equal(countRows(driver, 'ledger_entries'), ledgerBefore);
+      }
+      const result = manager.resume(INTENT_ID);
+      assert.equal(result.confirmed, evidence === 'consistent');
+      assert.equal(result.intent.occupied_risk, evidence === 'consistent' ? '0.00000000' : '1.00000000');
+      assert.equal(result.intent.history.some(entry => entry.state === 'partially_filled'), false);
+      if (evidence === 'consistent') {
+        assert.deepEqual(result.intent.history.slice(-2).map(entry => entry.state), [path, 'filled']);
+      } else {
+        assert.match(result.intent.history.at(-1).note, /证据/);
+      }
+    });
+  }
+}
+
+test('AC3 部分成交只交接已成交敞口，未成交余量重启后仍占用', t => {
+  const filePath = tempDbPath();
+  const firstDriver = openDb(filePath);
+  t.after(() => firstDriver.close());
+  const repository = new TradeRepository(firstDriver, SCOPE);
+  const port = makeSubmitPort(new SandboxExecutor(repository), 'accepted', '1');
+  const manager = createOrderIntentManager(firstDriver, SCOPE, port);
+  const submitted = manager.submit(makeSubmitInput({ plan: makePlan({ reserved_risk: '3.00000000' }) }));
+
+  assert.equal(submitted.intent.state, 'partially_filled');
+  assert.equal(repository.getOrder(SCOPE, submitted.intent.client_order_id).filled_quantity, '1.00000000');
+  assert.equal(repository.findPositionByInstrument(SCOPE, INSTRUMENT.instId, 'strategy').quantity, '1.00000000');
+  firstDriver.close();
+
+  const restartedDriver = openDb(filePath);
+  t.after(() => restartedDriver.close());
+  const restarted = createOrderIntentManager(restartedDriver, SCOPE);
+  const resumed = restarted.resume(INTENT_ID);
+  assert.equal(resumed.intent.state, 'partially_filled');
+  assert.equal(resumed.intent.occupied_risk, '2.00000000');
+  assert.equal(resumed.intent.occupancy_retained, true);
+  assert.equal(resumed.intent.exposure_handover, true);
+  const occupied = summarizeIntentOccupancy(restarted.list()).occupied_risk;
+  assert.equal(occupied, '2.00000000');
+  assert.equal(Decimal.parse(occupied).add(Decimal.parse('1.00000000')).toString(), '3.00000000');
+  assert.equal(port.calls.length, 1);
+});
+
+test('AC3 提交调用前已落库标记，订单落库后回报处理被中断也能重启对账', t => {
+  const filePath = tempDbPath();
+  const driver = openDb(filePath);
+  t.after(() => driver.close());
+  const port = makeSubmitPort(new SandboxExecutor(new TradeRepository(driver, SCOPE)), 'accepted');
+  let stateBeforeExecution;
+  const manager = createOrderIntentManager(driver, SCOPE, {
+    submit(request) {
+      stateBeforeExecution = manager.get(INTENT_ID).state;
+      const ack = port.submit(request);
+      driver.close();
+      return ack;
+    },
+  });
+
+  assert.throws(() => manager.submit(makeSubmitInput()));
+  assert.equal(stateBeforeExecution, 'submitted');
+
+  const restartedDriver = openDb(filePath);
+  t.after(() => restartedDriver.close());
+  const restarted = createOrderIntentManager(restartedDriver, SCOPE, port);
+  const pending = restarted.resume(INTENT_ID);
+  assert.equal(pending.needs_reconcile, true);
+  assert.equal(pending.intent.occupied_risk, '1.00000000');
+  assert.equal(pending.recorded_quantity, '3.00000000');
+  assert.equal(restarted.submit(makeSubmitInput()).port_called, false);
+  assert.equal(restarted.reconcile(INTENT_ID, '2026-12-07T00:00:20Z').kind, 'reconciled');
+  assert.equal(restarted.resume(INTENT_ID).confirmed, true);
+  assert.equal(port.calls.length, 1);
+  assert.equal(countRows(restartedDriver, 'orders'), 1);
+  assert.equal(countRows(restartedDriver, 'fills'), 1);
+  assert.equal(countRows(restartedDriver, 'ledger_entries'), 1);
+});
+
+test('AC3 余量金额只在最终向上取整，证据不符保留占用，终结对清才释放', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  const repository = new TradeRepository(driver, SCOPE);
+  const port = makeSubmitPort(new SandboxExecutor(repository), 'timeout_after_fill', '2');
+  const manager = createOrderIntentManager(driver, SCOPE, port);
+  const { intent } = manager.submit(makeSubmitInput());
+  const order = repository.getOrder(SCOPE, intent.client_order_id);
+  assert.equal(manager.reconcile(INTENT_ID, '2026-12-07T00:00:10Z').intent.occupied_risk, '0.33333334');
+
+  repository.updateOrder(SCOPE, { ...order, state: 'canceled', filled_quantity: '2.00100000' });
+  const incomplete = manager.reconcile(INTENT_ID, '2026-12-07T00:00:11Z');
+  assert.equal(incomplete.kind, 'unresolved');
+  assert.equal(incomplete.intent.occupied_risk, '0.33333334');
+  assert.equal(incomplete.intent.exposure_handover, true);
+
+  repository.updateOrder(SCOPE, { ...order, state: 'canceled' });
+  const terminal = manager.reconcile(INTENT_ID, '2026-12-07T00:00:12Z');
+  assert.equal(terminal.kind, 'reconciled');
+  assert.equal(terminal.intent.occupied_risk, '0.00000000');
+  assert.equal(terminal.intent.occupancy_retained, false);
+  assert.equal(terminal.intent.exposure_handover, true);
+  assert.equal(countRows(driver, 'fills'), 1);
+  assert.equal(countRows(driver, 'ledger_entries'), 1);
+  assert.equal(port.calls.length, 1);
+});
+
+test('P2 明确区分调用提交端口和实际订单，落库拒单经对账返回拒单原因', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  const rejected = createOrderIntentManager(driver, SCOPE, {
+    submit: () => ({ status: 'rejected', reason_code: null }),
+  }).submit(makeSubmitInput());
+  assert.equal(rejected.port_called, true);
+  assert.equal(rejected.reason_code, 'exchange_rejected');
+  assert.equal(countRows(driver, 'orders'), 0);
+
+  const repository = new TradeRepository(driver, SCOPE);
+  const port = makeSubmitPort(new SandboxExecutor(repository), 'timeout_after_fill');
+  const manager = createOrderIntentManager(driver, SCOPE, port);
+  const intentId = makeClientIntentId(SCOPE, `${ULID.slice(0, -1)}W`);
+  const { intent } = manager.submit(makeSubmitInput({
+    client_intent_id: intentId,
+    plan: makePlan({ limit_price: '99.00' }),
+  }));
+  const order = repository.getOrder(SCOPE, intent.client_order_id);
+  repository.updateOrder(SCOPE, { ...order, state: 'rejected' });
+  const result = manager.reconcile(intentId, '2026-12-07T00:00:10Z');
+  assert.equal(result.intent.state, 'reconciled_canceled');
+  assert.equal(result.intent.reason_code, 'exchange_rejected');
+  assert.equal(result.intent.occupied_risk, '0.00000000');
+  assert.equal(port.calls.length, 1);
+});
+
 // ================================================== AC3 重启识别
 
 test('AC3 重启后识别已有意图及已确认结果；同一意图不重复下单也不重复记账', () => {
@@ -488,7 +705,7 @@ test('AC3 重启后识别已有意图及已确认结果；同一意图不重复�
   // 同一意图再提交一次 → 命中既有意图。
   const again = manager.submit(makeSubmitInput());
   assert.equal(again.outcome, 'duplicate');
-  assert.equal(again.submitted, false);
+  assert.equal(again.port_called, false);
   assert.equal(calls.length, 0, '重启后不得再次提交');
   assert.equal(countRows(driver, 'orders'), 1);
   assert.equal(countRows(driver, 'fills'), 1);
@@ -630,6 +847,9 @@ test('契约 §6 意图状态机：合法迁移成立，非法迁移与状态倒
   assert.equal(canTransitionIntent('draft', 'awaiting_submit'), true);
   assert.equal(canTransitionIntent('awaiting_submit', 'submitted'), true);
   assert.equal(canTransitionIntent('submitted', 'acknowledged'), true);
+  assert.equal(canTransitionIntent('submitted', 'filled'), true);
+  assert.equal(canTransitionIntent('submitted', 'partially_filled'), false);
+  assert.equal(canTransitionIntent('acknowledged', 'filled'), true);
   assert.equal(canTransitionIntent('acknowledged', 'partially_filled'), true);
   assert.equal(canTransitionIntent('partially_filled', 'filled'), true);
   assert.equal(canTransitionIntent('filled', 'position_managed'), true);
@@ -683,7 +903,7 @@ test('契约 §6 触发收盘到提交 ≥ 30 秒：意图作废，不提交也�
     makeSubmitInput({ plan, now: '2026-12-07T00:00:29Z' }),
   );
   assert.equal(inWindow.outcome, 'created');
-  assert.equal(inWindow.submitted, true);
+  assert.equal(inWindow.port_called, true);
   assert.equal(port.calls.length, 1);
 
   const lateId = makeClientIntentId(SCOPE, '01HQZX9K7F3M2N8P4Q6R1S0T5W');
@@ -696,7 +916,7 @@ test('契约 §6 触发收盘到提交 ≥ 30 秒：意图作废，不提交也�
   );
   assert.equal(expired.intent.state, 'expired');
   assert.equal(expired.reason_code, 'intent_expired');
-  assert.equal(expired.submitted, false);
+  assert.equal(expired.port_called, false);
   assert.equal(port.calls.length, 1, '超时不提交');
   assert.equal(countRows(driver, 'orders'), 1);
   driver.close();
@@ -728,6 +948,7 @@ test('AC4 意图明细只存白名单字段：保留关联标识，不含任何�
     'limit_price',
     'order_type',
     'quantity',
+    'reconciled_order',
     'reduce_only',
     'request_id',
     'reserved_risk',
@@ -801,7 +1022,7 @@ test('#30 复用入口：createOrderIntentManager 一个对象完成生成标识
   // 重复提交仍命中同一意图（#30 的超时/重复回报路径直接复用）。
   const again = manager.submit(makeSubmitInput({ client_intent_id: intentId }));
   assert.equal(again.outcome, 'duplicate');
-  assert.equal(again.submitted, false);
+  assert.equal(again.port_called, false);
   assert.equal(port.calls.length, 1);
   driver.close();
 });

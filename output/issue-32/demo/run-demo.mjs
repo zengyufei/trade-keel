@@ -154,12 +154,12 @@ const summary = {
   const second = manager.submit(makeInput());
 
   summary.scenarios.A_idempotent = {
-    first_submit: { outcome: first.outcome, state: first.intent.state, submitted: first.submitted },
+    first_submit: { outcome: first.outcome, state: first.intent.state, port_called: first.port_called },
     second_submit: {
       outcome: second.outcome,
       reason_code: second.reason_code,
       state: second.intent.state,
-      submitted: second.submitted,
+      port_called: second.port_called,
     },
     submit_port_calls: port.calls.length,
     order_rows: countRows(driver, 'orders'),
@@ -298,7 +298,7 @@ const summary = {
     submit_after_restart: {
       outcome: again.outcome,
       reason_code: again.reason_code,
-      submitted: again.submitted,
+      port_called: again.port_called,
     },
     submit_port_calls_after_restart: calls.length,
     order_rows: countRows(driver, 'orders'),
@@ -337,7 +337,7 @@ const summary = {
     submit_again: {
       outcome: again.outcome,
       reason_code: again.reason_code,
-      submitted: again.submitted,
+      port_called: again.port_called,
     },
     occupancy_summary: {
       occupied_risk: occupancy.occupied_risk,
