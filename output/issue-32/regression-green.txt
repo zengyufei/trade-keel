@@ -1,0 +1,23 @@
+(node:13857) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ §6 submitted → filled 按落库证据裁决：missing (6.276625ms)
+✔ §6 submitted → filled 按落库证据裁决：inconsistent (4.7335ms)
+✔ §6 submitted → filled 按落库证据裁决：overfilled (4.627834ms)
+✔ §6 submitted → filled 按落库证据裁决：consistent (3.819458ms)
+✔ §6 submitted → filled 按落库证据裁决：state_mismatch (3.211167ms)
+✔ §6 submitted → filled 按落库证据裁决：quantity_mismatch (4.609459ms)
+✔ §6 acknowledged → filled 按落库证据裁决：missing (3.841333ms)
+✔ §6 acknowledged → filled 按落库证据裁决：inconsistent (4.237625ms)
+✔ §6 acknowledged → filled 按落库证据裁决：overfilled (4.689291ms)
+✔ §6 acknowledged → filled 按落库证据裁决：consistent (5.41375ms)
+✔ AC3 重启后识别已有意图及已确认结果；同一意图不重复下单也不重复记账 (4.471083ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 100.946208
+
+exit=0
