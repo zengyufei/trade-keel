@@ -320,6 +320,8 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 ## 11. 同根冲突与互斥
 
 - 同一账户、同一基础币（现货 + 永续合计）A 只允许一笔入场意图或一笔 A 持仓。
+- 同一 `(mode, account_id, instId)` 上已有**手动或外部**持仓、或存在未对清的增风险订单时，不新开策略 A 仓；策略 A 持仓期间，会增加同方向敞口的手动委托被拒（`trade_position_conflict`）。手动/外部归属由本地台账与意图 `source` 判定。
+- **「A 持仓」不能只用 `positions.ownership='strategy'` 判定**：沙盘手动模拟单经 `SandboxExecutor` 落库时同样是 `ownership='strategy'`（§12.1），只按 `ownership` 会把手动仓误当成 A 持仓。判定必须取自策略台账/`order_intents` 的策略版本；来源不明时按未知处理，不做有利推断。
 - 相同收盘时刻：先纳入所有到期必需高周期 K 线 → 判失效 → 处理优先级 → 最后判触发。
 - v0.2 已确认突破并进入等待回踩/1h 确认时优先于 v0.1；v0.1 待触发状态作废，需等新 1h 回撤。
 - 同币同刻多产品争同一自动位：先 setup 优先级，同级做多优先已授权现货；败选只展示，不换产品重试。
