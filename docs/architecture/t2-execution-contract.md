@@ -148,7 +148,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
   当 `净收益 ≥ n × R_trade` 时判定达成：`n=1` 首次分批，`n=3` 全平。预计平仓吃单费按 `X × taker 费率` 计算，**不得**用 `S` 估算，否则会高估或低估。
 
-- **扣费保本价**是同一公式在 `n=0` 的解（`净收益 = 0` 的那个 `X`），不再使用 `entry × (1 ± 2×fee)` 的简化式；仍按 tick 取整、**只收紧不放宽**。
+- **扣费保本价**是同一公式在 `n=0` 的解（`净收益 = 0` 的那个 `X`），不再使用 `entry × (1 ± 2×fee)` 的简化式；仍按 tick 取整，且**向收紧方向取整**：多头向上、空头向下（取整后在该价位平仓的净收益 ≥ 0）。**不得**沿用初始止损 `roundStopPrice` 的取整方向——那是「向风险不利方向」，对保本价正好是放宽。取整后的价位若落在最新成交价的错误一侧，按 §7.1 拒绝写入、原保护保持不动。
 
 - 同刻多目标仍按 §7 的既有顺序：保护止损/风险退出 → 结构失效或到期全平 → 最终目标全平 → 首次分批 → 止损上移；同根内止损与 `+1R`/`+3R` 目标同时命中、且按该顺序判定为止损先发生时，回放输出的布尔标记 `ReplayOutput.same_bar_stop_first` 置真。该标记是**过程留痕，不是 §9.2 领域码**，不进入原因码表、不写 `reason_code`（见 §9.3、§11）。
 
@@ -306,6 +306,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 2. 继续用后续「新的 `1h` 收盘」重新走趋势门槛 + 回撤条件形成新 setup；同一 setup 内不因新回撤刷新计时，**新 setup 必须来自新的 `1h` 收盘**。
 3. **一轮回放最多产生一次自动入场机会**：首次触发即锁定，后续 setup 不再产生第二次入场。
 4. 到期记录必须可追溯：`rule_trace` 保留 `expired:<bar>` 与新的 setup 起点 `intake:1h:<close_time>`；到期记录与新 setup 起点属于同一轮回放。
+5. **收尾口径**：回放输出反映**最后一个 setup** 的状态；不得用「曾经到期过」的一次性布尔把收尾钉死在 `setup_expired` / `ended`。若某个 setup 到期后已形成新 setup，而数据在该新 setup 到期或触发之前结束，收尾为 `state='waiting_pullback'`、`rejection_reason=null`（**不新增原因码**）；已到期 setup 的 `expired:<bar>` 仍保留在 `rule_trace`。只有最后一个 setup 也已到期时，才返回 `rejection_reason='setup_expired'`、`state='ended'`。
 
 ## 11. 同根冲突与互斥
 
