@@ -198,3 +198,13 @@ export {
   type ReplayDirection,
   type ReplayDumpRow,
 } from './strategy-a-v01';
+export {
+  computeRTrade,
+  feeBreakevenPrice,
+  netGainPerUnit,
+  quoteForTargetNet,
+  type RTradeBreakdown,
+  type RTradeCosts,
+  type RTradeDirection,
+  type RTradeInput,
+} from './r-trade';

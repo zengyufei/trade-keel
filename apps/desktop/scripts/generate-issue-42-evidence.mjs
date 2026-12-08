@@ -1,3 +1,4 @@
+// 冻结于 #42 合并时刻：本脚本断言 row-1-bar-13 为 `intent_expired`；从 #148 起该行口径改为 `setup_expired`（契约 §9.2 / §10.4），当前代码已无法复现本脚本产出的快照，保留原断言作为审计记录。
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

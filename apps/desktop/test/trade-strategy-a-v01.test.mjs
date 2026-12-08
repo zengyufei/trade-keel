@@ -7,8 +7,14 @@ import {
   SandboxExecutor,
   buildBuyLimitPrice,
   buildSellLimitPrice,
+  ceilToGrid,
+  computeRTrade,
   createSqlProtectionEvidence,
+  feeBreakevenPrice,
+  floorToGrid,
   makeScope,
+  netGainPerUnit,
+  quoteForTargetNet,
   recoverAfterRestart,
   replayStrategyAV01,
 } from '../dist/trade/index.js';
@@ -542,9 +548,9 @@ test('row 5b/9 compliance: injected block prevents new entry, represents cancel 
           },
           {
             event_time: '2026-01-10T09:00:00Z',
-            bid: '100.45',
-            ask: '100.46',
-            reference_price: '100.45',
+            bid: '100.70',
+            ask: '100.71',
+            reference_price: '100.70',
             source: 'fixture',
           },
         ],
@@ -901,7 +907,7 @@ function buildSameTimeCloseCandles({ invalidateAtSimultaneousClose }) {
   };
 }
 
-test('row 1: 12th 5m valid crossing produces an entry opportunity; only 13th crossing expires with intent_expired and no entry', () => {
+test('row 1: 12th 5m valid crossing produces an entry opportunity; only 13th crossing expires with setup_expired and no entry', () => {
   const runTwelfth = () =>
     withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
       replayStrategyAV01({
@@ -960,7 +966,7 @@ test('row 1: 12th 5m valid crossing produces an entry opportunity; only 13th cro
     assert.equal(thirteenth.conclusion, 'PASS');
     assert.equal(thirteenth.state, 'ended');
     assert.equal(thirteenth.signal, null);
-    assert.equal(thirteenth.rejection_reason, 'intent_expired');
+    assert.equal(thirteenth.rejection_reason, 'setup_expired');
     assert.equal(thirteenth.entry.order, null);
     assert.equal(thirteenth.entry.quantity, null);
     assert.equal(dumpRowsForTable(thirteenth, 'orders').length, 0);
@@ -1400,9 +1406,9 @@ test('same-bar stop and +3R conflict is marked same_bar_stop_first and stop wins
   };
   const plusThreeRQuote = {
     event_time: '2026-01-10T08:40:00Z',
-    bid: '101.20',
-    ask: '101.21',
-    reference_price: '101.20',
+    bid: '101.80',
+    ask: '101.81',
+    reference_price: '101.80',
     source: '5m:2026-01-10T08:35:00Z:bar_high_quote',
   };
   const entryQuote = {
@@ -1465,16 +1471,16 @@ test('row 8: first-target quantity below minimum closes full remaining position;
         },
         {
           event_time: '2026-01-10T08:40:00Z',
-          bid: '100.45',
-          ask: '100.46',
-          reference_price: '100.45',
+          bid: '100.70',
+          ask: '100.71',
+          reference_price: '100.70',
           source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
         },
         {
           event_time: '2026-01-10T08:45:00Z',
-          bid: '101.20',
-          ask: '101.21',
-          reference_price: '101.20',
+          bid: '101.80',
+          ask: '101.81',
+          reference_price: '101.80',
           source: '5m:2026-01-10T08:40:00Z:plus_3r_quote',
         },
       ],
@@ -1508,9 +1514,9 @@ test('row 8: first-target quantity below minimum closes full remaining position;
         },
         {
           event_time: '2026-01-10T08:40:00Z',
-          bid: '101.20',
-          ask: '101.21',
-          reference_price: '101.20',
+          bid: '101.80',
+          ask: '101.81',
+          reference_price: '101.80',
           source: '5m:2026-01-10T08:35:00Z:direct_plus_3r_quote',
         },
       ],
@@ -1594,9 +1600,9 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
           },
           {
             event_time: '2026-01-10T08:40:00Z',
-            bid: '100.45',
-            ask: '100.47',
-            reference_price: '100.45',
+            bid: '100.70',
+            ask: '100.71',
+            reference_price: '100.70',
             source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
           },
           {
@@ -1632,8 +1638,8 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
       // 只收紧不放宽：止损价高于初始止损，且不低于扣费保本价。
       assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(initialStop)) > 0);
       assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(breakevenStop)) >= 0);
-      // 收紧后的止损仍在市场正确一侧（低于最近一次成交价 100.45）。
-      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse('100.45000000')) < 0);
+      // 收紧后的止损仍在市场正确一侧（低于最近一次成交价 100.70）。
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse('100.70000000')) < 0);
       // 最后一次写入来自摆动低点收紧（09:05），保本收紧发生在 +1R 减仓当刻（08:40）。
       assert.equal(protections[0].updated_at, '2026-01-10T09:05:00Z');
     });
@@ -1655,9 +1661,9 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
           },
           {
             event_time: '2026-01-10T08:40:00Z',
-            bid: '100.45',
-            ask: '100.47',
-            reference_price: '100.45',
+            bid: '100.70',
+            ask: '100.71',
+            reference_price: '100.70',
             source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
           },
           {
@@ -1684,5 +1690,382 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
       // 摆动候选更松，只收紧不放宽，因此没有再写库（最后写入仍是 +1R 当刻）。
       assert.equal(protections[0].updated_at, '2026-01-10T08:40:00Z');
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #148: 含费 `R_trade` / `+nR` / 扣费保本价（契约 §7.3）与到期后继续扫描（§10.4）
+// ---------------------------------------------------------------------------
+
+const ONE_TICK = Decimal.parse(instrument.tick_size);
+const ONE_EPSILON = Decimal.parse('0.00000002');
+// 成交记录 fee_amount 先按 8 位取整，再除以标的数量，残差可达 ~4e-8；这里给 1e-7。
+const FILL_FEE_EPSILON = Decimal.parse('0.00000010');
+
+function entryQuoteAt(eventTime, bid, ask) {
+  return { event_time: eventTime, bid, ask, reference_price: ask, source: 'fixture:entry' };
+}
+
+function directionQuoteAt(eventTime, bid) {
+  return {
+    event_time: eventTime,
+    bid,
+    ask: Decimal.parse(bid).add(ONE_TICK).toString(),
+    reference_price: bid,
+    source: `fixture:${eventTime}`,
+  };
+}
+
+/**
+ * 固定样本 A：第一个 1h 回撤在第 13 根 5m 到期无触发，之后出现新的 1h 回撤并有效触发。
+ *
+ * setup 1 的 t0 = 08:00，13 根 5m 全是平盘（平高不构成摆动点 → 无法触发）→ 第 13 根到期；
+ * 1h 收盘 09:00 回撤进入 EMA 带 → 形成 setup 2；setup 2 在第 7 根 5m 上破摆动高点触发。
+ */
+function buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars }) {
+  const baseCandles = buildFixedSmokeCandles();
+  const oneHourCandles = [
+    ...baseCandles['1h'],
+    buildClosedCandle(FIXED_T0_MS, ONE_HOUR_MS, {
+      open: '99.95',
+      high: '100.06',
+      low: '99.60',
+      close: '99.90',
+    }),
+  ];
+  const fiveMinuteWarmup = baseCandles['5m'].slice(0, 201);
+  const flat = { open: '99.90', high: '99.95', low: '99.85', close: '99.92' };
+  const postBars = [];
+  for (let barNumber = 1; barNumber <= 13; barNumber += 1) {
+    postBars.push(
+      buildClosedCandle(FIXED_T0_MS + barNumber * FIVE_MINUTES_MS, FIVE_MINUTES_MS, flat),
+    );
+  }
+  if (includeSecondSetupBars) {
+    const secondSetupBars = [
+      { open: '99.92', high: '99.95', low: '99.88', close: '99.93' },
+      { open: '99.93', high: '99.96', low: '99.89', close: '99.94' },
+      { open: '99.94', high: '100.00', low: '99.90', close: '99.96' },
+      { open: '99.94', high: '99.96', low: '99.88', close: '99.91' },
+      { open: '99.91', high: '99.97', low: '99.89', close: '99.95' },
+      { open: '99.95', high: '100.08', low: '99.92', close: '100.05' },
+    ];
+    secondSetupBars.forEach((values, offset) => {
+      postBars.push(
+        buildClosedCandle(
+          FIXED_T0_MS + (14 + offset) * FIVE_MINUTES_MS,
+          FIVE_MINUTES_MS,
+          values,
+        ),
+      );
+    });
+  }
+  return {
+    '5m': [...fiveMinuteWarmup, ...postBars],
+    '1h': oneHourCandles,
+    '4h': baseCandles['4h'],
+  };
+}
+
+/** 从回放输出还原 §7.3 的输入，并用公开原语独立复算 `R_trade`。 */
+function riskFrameFromOutput(output) {
+  const metrics = output.risk_metrics;
+  assert.notEqual(metrics, null, '管理持仓时应锁定 R_trade 并输出 risk_metrics');
+  const input = {
+    actual_average_price: Decimal.parse(metrics.actual_average_price),
+    initial_stop_price: Decimal.parse(metrics.initial_stop_price),
+    taker_fee_rate: Decimal.parse(metrics.taker_fee_rate),
+    product: output.entry.sizing.product,
+    funding_rate: Decimal.parse(metrics.funding_rate_used),
+    funding_settlements: metrics.funding_settlements,
+  };
+  return { metrics, input, breakdown: computeRTrade(input) };
+}
+
+test('sample A: setup expiry ends only that setup; a later new 1h pullback is still scanned', async t => {
+  await t.test('A1: 13 bars without trigger yields setup_expired + ended and no intent row', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '148-sample-a-expired-only',
+        candles: buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars: false }),
+        quotes: [],
+      });
+
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'ended');
+      assert.equal(output.signal, null);
+      assert.equal(output.rejection_reason, 'setup_expired');
+      assert.equal(output.entry.order, null);
+      assert.equal(output.entry.quantity, null);
+      // 到期只留回放输出与 rule_trace：既有 expired:<bar>，也有新 setup 起点 intake:1h:<close_time>
+      assert.ok(output.rule_trace.includes('expired:2026-01-10T09:05:00Z'));
+      assert.ok(output.rule_trace.includes('intake:1h:2026-01-10T09:00:00Z'));
+      // 到期发生在没有 intent 之前：不产生任何 order_intents 行，也没有下单/成交/持仓
+      const intents = driver.all(
+        'SELECT client_intent_id FROM order_intents WHERE mode = ? AND account_id = ?',
+        [scope.mode, scope.account_id],
+      );
+      assert.equal(intents.length, 0);
+      assert.equal(dumpRowsForTable(output, 'orders').length, 0);
+      assert.equal(dumpRowsForTable(output, 'fills').length, 0);
+      assert.equal(dumpRowsForTable(output, 'positions').length, 0);
+    });
+  });
+
+  await t.test('A2: the second pullback triggers; the expired record survives in the same replay', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '148-sample-a-second-pullback',
+        candles: buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars: true }),
+        quotes: [entryQuoteAt('2026-01-10T09:40:00Z', '100.04', '100.05')],
+      });
+
+      assert.equal(output.conclusion, 'PASS');
+      assert.notEqual(output.signal, null);
+      // 命中的是第二次回撤：t0 是 09:00 的新 1h 收盘，而不是第一个 setup 的 08:00
+      assert.equal(output.signal.t0, '2026-01-10T09:00:00Z');
+      assert.equal(output.signal.trigger_close_time, '2026-01-10T09:40:00Z');
+      assert.equal(output.signal.trigger_index, 7);
+      assert.equal(output.rejection_reason, null);
+      assert.equal(output.state, 'managing_position');
+      assert.notEqual(output.entry.order, null);
+
+      // 同一轮回放里：expired:<bar> 与新 setup 起点 intake:1h:<close_time> 都在
+      const expiredIdx = output.rule_trace.indexOf('expired:2026-01-10T09:05:00Z');
+      const newIntakeIdx = output.rule_trace.indexOf('intake:1h:2026-01-10T09:00:00Z');
+      const firstIntakeIdx = output.rule_trace.indexOf('intake:1h:2026-01-10T08:00:00Z');
+      const signalIdx = output.rule_trace.indexOf('signal:2026-01-10T09:40:00Z');
+      assert.ok(firstIntakeIdx >= 0);
+      assert.ok(newIntakeIdx >= 0);
+      assert.ok(expiredIdx > newIntakeIdx);
+      assert.ok(signalIdx > expiredIdx);
+
+      // 一轮回放最多一次自动入场机会：只落一笔 entry intent / order / position
+      const intents = driver.all(
+        'SELECT client_intent_id, state FROM order_intents WHERE mode = ? AND account_id = ?',
+        [scope.mode, scope.account_id],
+      );
+      assert.equal(intents.length, 1);
+      assert.equal(dumpRowsForTable(output, 'orders').length, 1);
+      assert.equal(dumpRowsForTable(output, 'positions').length, 1);
+    });
+  });
+});
+
+test('sample B: +nR is a fee-aware per-quote net-gain test, not a gross price distance', async t => {
+  const entryQuote = entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05');
+  const runWith = (sampleId, quotes) =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: sampleId,
+        quotes,
+      }),
+    );
+
+  await t.test('B1: gross distance already reaches 1R, but net gain under fees does not -> no +1R', () => {
+    const grossQuote = directionQuoteAt('2026-01-10T08:40:00Z', '100.60');
+    const output = runWith('148-sample-b1-gross-1r-net-below', [entryQuote, grossQuote]);
+    const { metrics, input, breakdown } = riskFrameFromOutput(output);
+
+    assert.equal(metrics.r_trade, '0.51962000');
+    assert.equal(breakdown.r_trade.toString(), metrics.r_trade);
+    const quote = Decimal.parse(grossQuote.bid);
+    const gross = quote.subtract(input.actual_average_price);
+    const net = netGainPerUnit('long', quote, input.actual_average_price, breakdown);
+
+    // 毛价差已达 1R
+    assert.ok(gross.compare(breakdown.r_trade) >= 0, '毛价差应达到 1R');
+    // 扣费后净收益 < 1R：费率 0.0005 非零，扣掉的正是费用
+    assert.ok(net.compare(breakdown.r_trade) < 0, '扣费后净收益应低于 1R');
+    const fees = breakdown.entry_fee_per_unit
+      .add(quote.multiply(input.taker_fee_rate))
+      .add(breakdown.funding_buffer_per_unit);
+    assert.ok(gross.subtract(net).subtract(fees).abs().compare(ONE_EPSILON) <= 0);
+
+    // §3.7 算法 (a) P×taker 与 (b) Σ fee_amount ÷ 实际成交量 等价（8 位取整残差内）
+    const entryFill = output.entry.order.fills[0];
+    const allocatedByFill = Decimal.parse(entryFill.fee_amount).divide(
+      Decimal.parse(entryFill.quantity),
+      'half_up',
+    );
+    assert.ok(
+      allocatedByFill.subtract(breakdown.entry_fee_per_unit).abs().compare(FILL_FEE_EPSILON) <= 0,
+    );
+
+    assert.equal(output.exits.filter(exit => exit.kind === 'plus_1R').length, 0);
+    assert.equal(output.state, 'managing_position');
+  });
+
+  await t.test('B2: net gain reaches 1R at the higher quote -> +1R half exit fires there', () => {
+    const grossQuote = directionQuoteAt('2026-01-10T08:40:00Z', '100.60');
+    const netQuote = directionQuoteAt('2026-01-10T08:45:00Z', '100.70');
+    const output = runWith('148-sample-b2-net-1r', [entryQuote, grossQuote, netQuote]);
+    const { input, breakdown } = riskFrameFromOutput(output);
+    const net = netGainPerUnit(
+      'long',
+      Decimal.parse(netQuote.bid),
+      input.actual_average_price,
+      breakdown,
+    );
+    assert.ok(net.compare(breakdown.r_trade) >= 0, '净收益应达到 1R');
+
+    assert.equal(output.exits.length, 1);
+    assert.equal(output.exits[0].kind, 'plus_1R');
+    assert.equal(output.exits[0].event_time, '2026-01-10T08:45:00Z');
+    assert.equal(output.exits[0].order.average_price, '100.70000000');
+  });
+
+  await t.test('B3: gross distance reaches 3R but net gain does not -> +3R withheld (only +1R)', () => {
+    const grossThreeQuote = directionQuoteAt('2026-01-10T08:40:00Z', '101.70');
+    const output = runWith('148-sample-b3-gross-3r-net-below', [entryQuote, grossThreeQuote]);
+    const { input, breakdown } = riskFrameFromOutput(output);
+    const quote = Decimal.parse(grossThreeQuote.bid);
+    const gross = quote.subtract(input.actual_average_price);
+    const net = netGainPerUnit('long', quote, input.actual_average_price, breakdown);
+    const threeTarget = breakdown.r_trade.multiply(Decimal.parse('3'));
+    assert.ok(gross.compare(threeTarget) >= 0, '毛价差应达到 3R');
+    assert.ok(net.compare(threeTarget) < 0, '扣费后净收益应低于 3R');
+
+    assert.equal(output.exits.filter(exit => exit.kind === 'plus_3R').length, 0);
+    assert.equal(output.exits.filter(exit => exit.kind === 'plus_1R').length, 1);
+  });
+
+  await t.test('B4: net gain reaches 3R -> full close at +3R', () => {
+    const netThreeQuote = directionQuoteAt('2026-01-10T08:40:00Z', '101.80');
+    const output = runWith('148-sample-b4-net-3r', [entryQuote, netThreeQuote]);
+    const { input, breakdown } = riskFrameFromOutput(output);
+    const net = netGainPerUnit(
+      'long',
+      Decimal.parse(netThreeQuote.bid),
+      input.actual_average_price,
+      breakdown,
+    );
+    assert.ok(net.compare(breakdown.r_trade.multiply(Decimal.parse('3'))) >= 0);
+
+    assert.equal(output.exits.length, 1);
+    assert.equal(output.exits[0].kind, 'plus_3R');
+    assert.equal(output.exits[0].result, 'executed');
+    assert.equal(output.exits[0].order.filled_quantity, output.entry.quantity);
+    assert.equal(output.exits.some(exit => exit.kind === 'plus_1R'), false);
+  });
+});
+
+test('#148 §7.3: replay-reported +nR thresholds match the per-quote net-gain boundary (spot)', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const output = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '148-threshold-consistency-spot',
+      quotes: [entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05')],
+    });
+    const { metrics, input, breakdown } = riskFrameFromOutput(output);
+    assert.equal(metrics.r_trade, breakdown.r_trade.toString());
+    // 扣费保本价也就是 n = 0 的解
+    assert.equal(
+      feeBreakevenPrice('long', input.actual_average_price, breakdown, ONE_TICK).toString(),
+      metrics.fee_breakeven_price,
+    );
+
+    for (const [thresholdText, multiple] of [
+      [metrics.plus_1r_threshold_price, '1'],
+      [metrics.plus_3r_threshold_price, '3'],
+    ]) {
+      const threshold = Decimal.parse(thresholdText);
+      const target = breakdown.r_trade.multiply(Decimal.parse(multiple));
+      // 阈值处净收益恰等于 n×R_trade
+      const atThreshold = netGainPerUnit(
+        'long',
+        threshold,
+        input.actual_average_price,
+        breakdown,
+      );
+      assert.ok(
+        atThreshold.subtract(target).abs().compare(ONE_EPSILON) <= 0,
+        `阈值处净收益应等于 ${multiple}R_trade`,
+      );
+      // 阈值下方一个 tick 不达成、上方一个 tick 达成（逐报价判定，等价于不反解价位）
+      const below = floorToGrid(threshold, ONE_TICK);
+      const above = ceilToGrid(threshold, ONE_TICK);
+      if (below.compare(threshold) < 0) {
+        assert.ok(
+          netGainPerUnit('long', below, input.actual_average_price, breakdown).compare(target) < 0,
+        );
+      }
+      assert.ok(
+        netGainPerUnit('long', above, input.actual_average_price, breakdown).compare(target) >= 0,
+      );
+    }
+  });
+});
+
+test('#148 §7.3: perp with contract_value != 1 keeps R_trade and +nR on the per-underlying-unit basis', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseFixture = buildFixedSmokeReplayFixture(driver);
+    const contractValue = Decimal.parse('10');
+    const perpSizing = {
+      ...baseFixture.sizing,
+      product: 'perp',
+      contract_value: contractValue.toString(),
+      funding: {
+        rate_latest_settled: '0.0002',
+        rate_estimated: '0.0003',
+        interval_hours: 8,
+      },
+    };
+    const output = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '148-perp-unit-basis',
+      sizing: perpSizing,
+      quotes: [entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05')],
+    });
+    const { metrics, input, breakdown } = riskFrameFromOutput(output);
+    assert.equal(output.entry.sizing.product, 'perp');
+    assert.equal(metrics.r_trade, breakdown.r_trade.toString());
+    assert.equal(metrics.funding_settlements, 4);
+
+    // sizing 的 per_unit_loss 是「每订单单位（每张）」；用 P_plan 的同一 per-base 公式
+    // 乘回 contract_value 必须与它一致 —— 证明 R_trade 没有把 basePerOrderUnit 乘进去。
+    const planPrice = input.initial_stop_price.add(
+      Decimal.parse(output.entry.sizing.price_distance),
+    );
+    const planPerBase = computeRTrade({
+      actual_average_price: planPrice,
+      initial_stop_price: input.initial_stop_price,
+      taker_fee_rate: input.taker_fee_rate,
+      product: 'perp',
+      funding_rate: input.funding_rate,
+      funding_settlements: input.funding_settlements,
+    });
+    assert.ok(
+      planPerBase.r_trade
+        .multiply(contractValue)
+        .subtract(Decimal.parse(output.entry.sizing.per_unit_loss))
+        .abs()
+        .compare(ONE_EPSILON) <= 0,
+    );
+
+    // 行为：若误用「每张」R_trade，+1R 门槛会高 contract_value 倍；这里按每标的单位达成。
+    const perBaseTrigger = ceilToGrid(Decimal.parse(metrics.plus_1r_threshold_price), ONE_TICK);
+    const perContractThreshold = quoteForTargetNet(
+      'long',
+      input.actual_average_price,
+      breakdown,
+      breakdown.r_trade.multiply(contractValue),
+    );
+    assert.ok(perContractThreshold.compare(perBaseTrigger) > 0);
+    const withTrigger = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '148-perp-unit-basis-trigger',
+      sizing: perpSizing,
+      quotes: [
+        entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+        directionQuoteAt('2026-01-10T08:40:00Z', perBaseTrigger.toPlainString()),
+      ],
+    });
+    const plusOne = withTrigger.exits.filter(exit => exit.kind === 'plus_1R');
+    assert.equal(plusOne.length, 1);
+    assert.equal(plusOne[0].order.average_price, perBaseTrigger.toString());
   });
 });

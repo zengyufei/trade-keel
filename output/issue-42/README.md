@@ -3,6 +3,8 @@
 This directory records deterministic replay evidence for REQ-T2-11. Inputs are
 synthetic and contain no credentials, network data, or production paths.
 
+> **冻结说明（#148）**：从 #148 起，setup 第 13 根 5m 到期口径由 `intent_expired` 改为 `setup_expired`（契约 §9.2 / §10.4）；本目录保留 #42 合并当时的快照，不再可由当前代码复现。
+
 ## Scope matrix
 
 | Rule/sample | Expected conclusion | Ownership |
