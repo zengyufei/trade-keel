@@ -1633,7 +1633,7 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
       assert.equal(protections[0].quantity, positions[0].quantity);
 
       const initialStop = '99.73000000';
-      const breakevenStop = '100.15000000';
+      const breakevenStop = '100.16000000';
       const tightenedStop = protections[0].trigger_price;
       // 只收紧不放宽：止损价高于初始止损，且不低于扣费保本价。
       assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(initialStop)) > 0);
@@ -1685,8 +1685,8 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
       const protections = dumpRowsForTable(rejectedOutput, 'protections');
       assert.equal(protections.length, 1);
       assert.equal(protections[0].quantity, positions[0].quantity);
-      // 保本价 = 入场均价 100.05 × (1 + 2×0.0005) 向下取 tick = 100.15。
-      assert.equal(protections[0].trigger_price, '100.15000000');
+      // 保本价 = 入场均价 100.05 的扣费保本解按 tick 向内（多头向上）取整 = 100.16。
+      assert.equal(protections[0].trigger_price, '100.16000000');
       // 摆动候选更松，只收紧不放宽，因此没有再写库（最后写入仍是 +1R 当刻）。
       assert.equal(protections[0].updated_at, '2026-01-10T08:40:00Z');
     });
@@ -1767,6 +1767,15 @@ function buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars }) {
   };
 }
 
+/** A0：只保留第一个 setup（去掉 09:00 的第二根 1h 收盘）。 */
+function buildExpiredOnlyCandles() {
+  const candles = buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars: false });
+  return {
+    ...candles,
+    '1h': candles['1h'].filter(candle => candle.close_time !== '2026-01-10T09:00:00Z'),
+  };
+}
+
 /** 从回放输出还原 §7.3 的输入，并用公开原语独立复算 `R_trade`。 */
 function riskFrameFromOutput(output) {
   const metrics = output.risk_metrics;
@@ -1783,12 +1792,12 @@ function riskFrameFromOutput(output) {
 }
 
 test('sample A: setup expiry ends only that setup; a later new 1h pullback is still scanned', async t => {
-  await t.test('A1: 13 bars without trigger yields setup_expired + ended and no intent row', () => {
+  await t.test('A0: the only setup expires -> setup_expired + ended and no intent row', () => {
     withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
       const output = replayStrategyAV01({
         ...buildFixedSmokeReplayFixture(driver),
-        sample_id: '148-sample-a-expired-only',
-        candles: buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars: false }),
+        sample_id: '148-sample-a0-expired-only',
+        candles: buildExpiredOnlyCandles(),
         quotes: [],
       });
 
@@ -1798,8 +1807,40 @@ test('sample A: setup expiry ends only that setup; a later new 1h pullback is st
       assert.equal(output.rejection_reason, 'setup_expired');
       assert.equal(output.entry.order, null);
       assert.equal(output.entry.quantity, null);
-      // 到期只留回放输出与 rule_trace：既有 expired:<bar>，也有新 setup 起点 intake:1h:<close_time>
       assert.ok(output.rule_trace.includes('expired:2026-01-10T09:05:00Z'));
+      assert.equal(
+        output.rule_trace.some(item => item.startsWith('intake:1h:2026-01-10T09:00:00Z')),
+        false,
+      );
+      const intents = driver.all(
+        'SELECT client_intent_id FROM order_intents WHERE mode = ? AND account_id = ?',
+        [scope.mode, scope.account_id],
+      );
+      assert.equal(intents.length, 0);
+      assert.equal(dumpRowsForTable(output, 'orders').length, 0);
+      assert.equal(dumpRowsForTable(output, 'fills').length, 0);
+      assert.equal(dumpRowsForTable(output, 'positions').length, 0);
+    });
+  });
+
+  await t.test('A1: new setup formed but data ends before its expiry -> waiting_pullback + null reason', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '148-sample-a-new-setup-unfinished',
+        candles: buildExpiredThenSecondPullbackCandles({ includeSecondSetupBars: false }),
+        quotes: [],
+      });
+
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'waiting_pullback');
+      assert.equal(output.signal, null);
+      assert.equal(output.rejection_reason, null);
+      assert.equal(output.entry.order, null);
+      assert.equal(output.entry.quantity, null);
+      // 到期只留回放输出与 rule_trace：既有 expired:<bar>，也有两个 setup 起点 intake:1h:<close_time>
+      assert.ok(output.rule_trace.includes('expired:2026-01-10T09:05:00Z'));
+      assert.ok(output.rule_trace.includes('intake:1h:2026-01-10T08:00:00Z'));
       assert.ok(output.rule_trace.includes('intake:1h:2026-01-10T09:00:00Z'));
       // 到期发生在没有 intent 之前：不产生任何 order_intents 行，也没有下单/成交/持仓
       const intents = driver.all(
@@ -1998,6 +2039,37 @@ test('#148 §7.3: replay-reported +nR thresholds match the per-quote net-gain bo
       );
     }
   });
+});
+
+test('#154 §7.3: fee breakeven rounds inward so the pinned price has net gain >= 0', () => {
+  const zero = Decimal.parse('0');
+  const longPrice = Decimal.parse('100.05');
+  const longCosts = {
+    taker_fee_rate: Decimal.parse('0.0005'),
+    entry_fee_per_unit: Decimal.parse('0.050025'),
+    funding_buffer_per_unit: zero,
+  };
+  const longBreakeven = feeBreakevenPrice('long', longPrice, longCosts, ONE_TICK);
+  // 向内（多头向上）取整到 100.16；nearest 与反向取整都会得到 100.15。
+  assert.equal(longBreakeven.toString(), '100.16000000');
+  assert.ok(netGainPerUnit('long', longBreakeven, longPrice, longCosts).compare(zero) >= 0);
+  assert.ok(
+    netGainPerUnit('long', longBreakeven.subtract(ONE_TICK), longPrice, longCosts).compare(zero) < 0,
+  );
+
+  const shortPrice = Decimal.parse('100.03');
+  const shortCosts = {
+    taker_fee_rate: Decimal.parse('0.0005'),
+    entry_fee_per_unit: Decimal.parse('0.050015'),
+    funding_buffer_per_unit: zero,
+  };
+  const shortBreakeven = feeBreakevenPrice('short', shortPrice, shortCosts, ONE_TICK);
+  // 向内（空头向下）取整到 99.93；反向取整会得到 99.94。
+  assert.equal(shortBreakeven.toString(), '99.93000000');
+  assert.ok(netGainPerUnit('short', shortBreakeven, shortPrice, shortCosts).compare(zero) >= 0);
+  assert.ok(
+    netGainPerUnit('short', shortBreakeven.add(ONE_TICK), shortPrice, shortCosts).compare(zero) < 0,
+  );
 });
 
 test('#148 §7.3: perp with contract_value != 1 keeps R_trade and +nR on the per-underlying-unit basis', () => {

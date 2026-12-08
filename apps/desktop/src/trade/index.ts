@@ -18,6 +18,7 @@ export {
   floorToGrid,
   floorToLot,
   nearestToGrid,
+  roundInwardPrice,
   roundStopPrice,
   roundStressTarget,
   roundToTick,

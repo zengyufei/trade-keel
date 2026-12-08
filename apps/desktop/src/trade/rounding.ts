@@ -120,6 +120,14 @@ export function roundStopPrice(stop: Decimal, tick: Decimal, side: 'long' | 'sho
   return side === 'long' ? floorToGrid(stop, tick) : ceilToGrid(stop, tick);
 }
 
+/**
+ * 扣费保本价按 tick 向**收紧**方向取整（契约 §7.3）：多头向上、空头向下。
+ * 取整后在该价位平仓的净收益 ≥ 0；与 `roundStopPrice` 的「向风险不利方向」相反。
+ */
+export function roundInwardPrice(price: Decimal, tick: Decimal, side: 'long' | 'short'): Decimal {
+  return side === 'long' ? ceilToGrid(price, tick) : floorToGrid(price, tick);
+}
+
 /** 压力目标向上取 tick。 */
 export function roundStressTarget(price: Decimal, tick: Decimal): Decimal {
   return ceilToGrid(price, tick);
