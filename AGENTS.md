@@ -8,9 +8,12 @@
 - **项目简介**：风控优先的桌面加密交易系统，首站接入 OKX，包含独立 K 线数据服务与 macOS 交易桌面端。
 - **产品边界**：K 线服务负责采集、校验、持久化并通过 REST 与 WebSocket 提供行情；交易桌面端负责策略 A/B、手工交易、三种模式隔离、本地风控、订单执行与对账。AI 托管仍是候选方向。
 - **K 线服务技术栈**：Go 单二进制 CLI、PostgreSQL、OKX REST/WebSocket；首版单 worker，不引入 Redis。
-- **交易桌面端技术栈**：Electron + TypeScript/Node、SQLite、OKX REST/WebSocket；macOS 首发。Electron 最小样机路线已确认，M0-S2 尚未运行，不能视为已验证架构。
+- **交易桌面端技术栈**：Electron + TypeScript/Node、SQLite，macOS 首发。当前交易执行使用本地沙盘。OKX 实盘与虚拟盘交易尚未接入。
 - **凭证与网络**：实盘与虚拟盘凭证使用本机受限 `.env` 并隔离；不授予提币权限；K 线端与交易端按目标分别支持 HTTP、HTTPS 或 SOCKS5 出站代理。
-- **当前状态**：仓库处于文档阶段，尚未开始实现；尚无业务代码、数据库迁移、API 契约、测试命令或 CI 配置。
+- **当前状态**
+  - `services/kline/` 已实现历史行情采集、规范化与幂等入库、OKX 实时收盘采集及 PostgreSQL 迁移。
+  - `apps/desktop/` 已实现宿主、受限 IPC、SQLite 迁移、本地模拟撮合与账本、三模式隔离、策略 A v0.1/v0.2 回放、保护与对账及分批退出。
+  - 行情数据、T2 执行与桌面 IPC 契约位于 `docs/architecture/`。K2 行情驱动 T2 自动交易尚未接入。
 
 ## 2. 目录边界与文件所有权（防并行冲突）
 
@@ -34,16 +37,16 @@
 
 ## 3. 标准开发、构建与测试命令
 
-> 仓库尚未进入实现阶段。以下命令均为暂未配置，禁止据此编造脚本、端口或运行结果。所有未来启动命令必须支持环境变量传入动态端口，不得硬编码占用默认端口。
+> 已有产品目录的验证命令如下。启动命令必须支持环境变量传入动态端口，不得硬编码占用默认端口。
 
 ### 前端命令（在交易桌面端目录执行）
 
-- 安装依赖：暂未配置
+- 安装依赖：`npm ci`
 - 动态端口启动：暂未配置
 - 代码检查（Lint）：暂未配置
-- 类型检查（Typecheck）：暂未配置
-- 构建（Build）：暂未配置
-- 单元测试：暂未配置
+- 类型检查（Typecheck）：`npm run typecheck`
+- 构建（Build）：`npm run build`
+- 单元测试与边界扫描：`npm test`
 
 ### 后端命令（在 K 线服务目录执行）
 
@@ -51,8 +54,8 @@
 - 动态端口启动：暂未配置
 - 数据库迁移（测试库）：暂未配置
 - 数据库回滚验证：暂未配置
-- 代码检查（Lint / 静态检查）：暂未配置
-- 单元测试与集成测试：暂未配置
+- 代码检查（Lint / 静态检查）：`go vet ./...`
+- 单元测试与集成测试：`go test ./...`
 
 ### QA 端到端命令
 
@@ -110,15 +113,15 @@
 
 ## 7. 项目推荐专属 Skills（由 `ArchBot` 维护）
 
-> 当前仓库没有业务代码与锁定的框架版本，暂未配置额外项目专属 Skill。待 M0/M1 固定 Go、PostgreSQL、Electron 与 TypeScript/Node 的实际版本和运行约束后，由 `ArchBot` 检索并补充对应的官方领域 Skill；本项目当前遵循 `domain-modeling` 与 `to-tickets` 的治理工作流。
+> 本项目遵循 `domain-modeling` 与 `to-tickets` 的治理工作流。新增项目专属 Skill 由 `ArchBot` 依据实际技术栈与运行约束维护。
 
-- 前端专属：暂未配置；Electron + TypeScript/Node 路线尚待 M0-S2 spike 验证。
-- 后端/数据库专属：暂未配置；Go 与 PostgreSQL 尚无代码版本和迁移约束。
+- 前端专属：暂未配置。
+- 后端/数据库专属：暂未配置。
 
-## 8. 当前阶段与路由边界
+## 8. 路由边界
 
-- 本次 Issue #1 只初始化治理文档、根 README、领域词典、ADR 与 Non-Goals 台账，不创建业务功能代码。
-- `FrontendBot` 与 `BackendBot` 本次不唤醒；后续子 Issue 必须带完整上下文、验收条件和阻塞关系，并在 `ready-for-agent` 后再派发。
+- Issue #1 初始化了治理文档、根 README、领域词典、ADR 与 Non-Goals 台账。
+- 派发给 `FrontendBot` 或 `BackendBot` 的子 Issue 必须带完整上下文、验收条件和阻塞关系，并在 `ready-for-agent` 后再派发。
 - 任何将 Electron spike、AI 托管、Kline 多 worker 或数据库高可用写成已实现能力的描述都属于事实错误，应退回 `@ArchBot` 修正。
 
 ## 9. 派单唤醒与阶段检查点（防静默失败）
