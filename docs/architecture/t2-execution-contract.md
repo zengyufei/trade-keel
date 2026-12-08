@@ -38,13 +38,33 @@
 ## 4. 资金基数 T 与预算
 
 - `T0` 按模式确定：`live`/`demo` 取交易所账户余额快照（统一折算 USDT）；`sandbox` 才使用默认 `1000 USDT` 的可配置模拟本金。
-- `T = T0 + 已实现盈亏 + 净入金 - 净出金`；**未实现盈亏不改变 T**。
-- 底牌比例 `r ∈ [0, 0.329]`；基础权重固定 `35.7 : 31.4`：
-  - `day_budget = (1 - r) × T × 35.7 / 67.1`
-  - `swing_budget = (1 - r) × T × 31.4 / 67.1`
-  - `reserve = r × T`
-- 区分 `budget_base` / `reserved`（订单与持仓占用）/ `available`；占用只扣一次，不得重复计算。
-- 日内与波段预算不互借；底牌不进入自动交易。
+- `T = T0 + 已实现盈亏 + 入金 − 出金`。未实现盈亏不改变 `T`。
+- 底牌比例 `r ∈ [0, 0.329]`，基础权重固定 `35.7 : 31.4`。预算和底牌以 `max(0, T)` 为可分配本金。
+  - `day_budget = (1 - r) × max(0, T) × 35.7 / 67.1`
+  - `swing_budget = (1 - r) × max(0, T) × 31.4 / 67.1`
+  - `reserve_amount = r × max(0, T)`
+- 字段命名见 §4.1。日内与波段预算不互借，底牌不进入自动交易。
+
+### 4.1 预算字段与 SQLite 列
+
+| 语义 | 领域字段（IPC 有该值时同名） | `risk_state` 列 |
+| :--- | :--- | :--- |
+| 初始本金 `T0` | `initial_capital` | `base_equity` |
+| 当前资金基数 `T` | `capital_base` | `total_equity` |
+| 两桶预算基数 | `day_budget` / `swing_budget` | 派生 |
+| 两桶占用（未成交订单与已成交持仓） | `day_occupied` / `swing_occupied` | `day_reserved` / `swing_reserved` |
+| 两桶占用合计 | `total_occupied` | 派生 |
+| 两桶余量（见 §4.2） | `day_remaining` / `swing_remaining` | 派生 |
+| 账户可用余额 | `available_balance` | 无，由当前模式的余额来源提供 |
+
+- 领域接口和 IPC 采用表中的字段名，SQLite 读写层负责列名映射。IPC 与审计摘要的 `capital_base` 表示 `T` 的十进制字符串，领域模型中的 `CapitalBase.total` 对应同一金额。
+- 准入同时检查对应桶余量和 `available_balance`。一笔资金从订单占用转为持仓占用时，只计入一次。快照里的 `reserved_margin` 仅展示持仓保证金合计。
+
+### 4.2 资金耗尽与预算重算
+
+- 已入账的资金变动均须更新 `T`。账本保留资金变动，`risk_state.total_equity` 保留真实的 `T`，包括零和负值。
+- `T > 0` 时，各桶余量等于该桶预算减该桶占用。`T ≤ 0` 时，两桶预算、两桶余量、底牌和沙盘本地计算的可用余额均为零，既有订单和持仓占用照常记录。
+- `T ≤ 0` 时拒绝开仓、加仓等新增风险，返回 `risk_insufficient_balance`。准入仅使用已核对当前账本的预算结果。账本未对清或重算未成功时暂停新增风险，已有风险继续按 §5 管理。
 
 ## 5. 账户风险 E 与停机
 
