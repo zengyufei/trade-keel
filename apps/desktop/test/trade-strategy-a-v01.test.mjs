@@ -1,0 +1,1688 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  Decimal,
+  ProtectionManager,
+  SandboxExecutor,
+  buildBuyLimitPrice,
+  buildSellLimitPrice,
+  createSqlProtectionEvidence,
+  makeScope,
+  recoverAfterRestart,
+  replayStrategyAV01,
+} from '../dist/trade/index.js';
+import {
+  DEFAULT_REPLAY_INSTRUMENT,
+  DEFAULT_REPLAY_SCOPE,
+  buildExpiryCandles,
+  buildLooseSwingCandles,
+  buildPlus1RTightenCandles,
+  cleanupReplayDatabases,
+  withReplayDatabase,
+} from './replay-helpers.mjs';
+
+const instrument = DEFAULT_REPLAY_INSTRUMENT;
+
+const FIVE_MINUTES_MS = 5 * 60_000;
+const ONE_HOUR_MS = 60 * 60_000;
+const FOUR_HOURS_MS = 4 * 60 * 60_000;
+const FIXED_T0_MS = Date.UTC(2026, 0, 10, 8, 0, 0);
+
+test.after(() => {
+  cleanupReplayDatabases();
+});
+
+function database() {
+  return {
+    all() {
+      return [];
+    },
+    get() {
+      return undefined;
+    },
+    run() {
+      return { changes: 0 };
+    },
+  };
+}
+
+function fixture() {
+  return {
+    sample_id: '42-observable-window',
+    scope: makeScope('sandbox', 'acct_issue_42'),
+    instrument,
+    candles: { '5m': [], '1h': [], '4h': [] },
+    quotes: [],
+    direction: 'long',
+    sizing: {
+      product: 'spot',
+      taker_fee_rate: '0.0005',
+      equity: '1000',
+      total_risk_remaining: '15',
+      sub_budget_remaining: '15',
+      available_balance: '1000',
+      leverage: 1,
+    },
+    database: database(),
+  };
+}
+
+function isoUtc(epochMs) {
+  return new Date(epochMs).toISOString().replace('.000Z', 'Z');
+}
+
+function buildClosedCandle(openMs, stepMs, values) {
+  return {
+    open_time: isoUtc(openMs),
+    close_time: isoUtc(openMs + stepMs),
+    open: values.open,
+    high: values.high,
+    low: values.low,
+    close: values.close,
+    state: 'closed',
+  };
+}
+
+function buildFixedSmokeCandles() {
+  const fourHourCandles = [];
+  const fourHourStartMs = FIXED_T0_MS - 200 * FOUR_HOURS_MS;
+  for (let index = 0; index < 200; index += 1) {
+    const basePrice = 96 + index * 0.02;
+    fourHourCandles.push(
+      buildClosedCandle(fourHourStartMs + index * FOUR_HOURS_MS, FOUR_HOURS_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.06).toFixed(2),
+        low: (basePrice - 0.04).toFixed(2),
+        close: (basePrice + 0.02).toFixed(2),
+      }),
+    );
+  }
+
+  const oneHourCandles = [];
+  const oneHourStartMs = FIXED_T0_MS - 200 * ONE_HOUR_MS;
+  for (let index = 0; index < 199; index += 1) {
+    const basePrice = 96.02 + index * 0.02;
+    oneHourCandles.push(
+      buildClosedCandle(oneHourStartMs + index * ONE_HOUR_MS, ONE_HOUR_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.06).toFixed(2),
+        low: (basePrice - 0.04).toFixed(2),
+        close: (basePrice + 0.02).toFixed(2),
+      }),
+    );
+  }
+  oneHourCandles.push(
+    buildClosedCandle(FIXED_T0_MS - ONE_HOUR_MS, ONE_HOUR_MS, {
+      open: '100.00',
+      high: '100.04',
+      low: '99.75',
+      close: '99.95',
+    }),
+  );
+
+  const fiveMinuteCandles = [];
+  const fiveMinuteStartMs = FIXED_T0_MS - 200 * FIVE_MINUTES_MS;
+  for (let index = 0; index <= 200; index += 1) {
+    fiveMinuteCandles.push(
+      buildClosedCandle(fiveMinuteStartMs + index * FIVE_MINUTES_MS, FIVE_MINUTES_MS, {
+        open: '99.90',
+        high: '99.95',
+        low: '99.85',
+        close: '99.92',
+      }),
+    );
+  }
+
+  const postT0FiveMinuteBars = [
+    { open: '99.92', high: '99.95', low: '99.88', close: '99.93' },
+    { open: '99.93', high: '99.96', low: '99.89', close: '99.94' },
+    { open: '99.94', high: '100.00', low: '99.90', close: '99.96' },
+    { open: '99.94', high: '99.96', low: '99.88', close: '99.91' },
+    { open: '99.91', high: '99.97', low: '99.89', close: '99.95' },
+    { open: '99.95', high: '100.08', low: '99.92', close: '100.05' },
+  ];
+  postT0FiveMinuteBars.forEach((barValues, offset) => {
+    const openMs = FIXED_T0_MS + (offset + 1) * FIVE_MINUTES_MS;
+    fiveMinuteCandles.push(buildClosedCandle(openMs, FIVE_MINUTES_MS, barValues));
+  });
+
+  return {
+    '5m': fiveMinuteCandles,
+    '1h': oneHourCandles,
+    '4h': fourHourCandles,
+  };
+}
+
+function buildFixedSmokeReplayFixture(sqliteDriver) {
+  return {
+    sample_id: '42-sqlite-fixed-smoke',
+    scope: DEFAULT_REPLAY_SCOPE,
+    instrument,
+    candles: buildFixedSmokeCandles(),
+    quotes: [
+      {
+        event_time: '2026-01-10T08:35:00Z',
+        bid: '100.04',
+        ask: '100.05',
+        reference_price: '100.05',
+        source: 'fixture',
+      },
+    ],
+    direction: 'long',
+    sizing: {
+      product: 'spot',
+      taker_fee_rate: '0.0005',
+      equity: '1000',
+      total_risk_remaining: '15',
+      sub_budget_remaining: '15',
+      available_balance: '1000',
+      leverage: 1,
+    },
+    database: sqliteDriver,
+  };
+}
+
+function buildRow5aWideStopCandles() {
+  const baseCandles = buildFixedSmokeCandles();
+  const oneHourCandles = baseCandles['1h'].slice(0, -1);
+  oneHourCandles.push(
+    buildClosedCandle(FIXED_T0_MS - ONE_HOUR_MS, ONE_HOUR_MS, {
+      open: '100.00',
+      high: '100.04',
+      low: '99.01',
+      close: '99.95',
+    }),
+  );
+
+  const fiveMinuteCandles = [];
+  const fiveMinuteStartMs = FIXED_T0_MS - 200 * FIVE_MINUTES_MS;
+  for (let index = 0; index <= 200; index += 1) {
+    fiveMinuteCandles.push(
+      buildClosedCandle(fiveMinuteStartMs + index * FIVE_MINUTES_MS, FIVE_MINUTES_MS, {
+        open: '99.86',
+        high: '99.93',
+        low: '99.83',
+        close: '99.86',
+      }),
+    );
+  }
+
+  const postT0Bars = [
+    { open: '99.86', high: '99.88', low: '99.78', close: '99.85' },
+    { open: '99.85', high: '99.88', low: '99.78', close: '99.86' },
+    { open: '99.86', high: '99.89', low: '99.79', close: '99.87' },
+    { open: '99.87', high: '99.88', low: '99.78', close: '99.86' },
+    { open: '99.86', high: '99.88', low: '99.78', close: '99.88' },
+    { open: '99.88', high: '99.93', low: '99.83', close: '99.91' },
+  ];
+  postT0Bars.forEach((barValues, offset) => {
+    const openMs = FIXED_T0_MS + (offset + 1) * FIVE_MINUTES_MS;
+    fiveMinuteCandles.push(buildClosedCandle(openMs, FIVE_MINUTES_MS, barValues));
+  });
+
+  return {
+    '5m': fiveMinuteCandles,
+    '1h': oneHourCandles,
+    '4h': baseCandles['4h'],
+  };
+}
+
+function dumpRowsForTable(output, tableName) {
+  return output.database_dump
+    .filter(entry => entry.table === tableName)
+    .map(entry => entry.row);
+}
+
+test('same fixture replay is byte-identical and preserves observable-only state', () => {
+  const first = replayStrategyAV01(fixture());
+  const second = replayStrategyAV01(fixture());
+
+  assert.equal(first.conclusion, 'NOT RUN');
+  assert.equal(first.rejection_reason, 'observable_only');
+  assert.deepEqual(first, second);
+  assert.equal(JSON.stringify(first), JSON.stringify(second));
+  assert.equal(first.entry.quantity, null);
+});
+
+test('smoke test: fixed-sample SQLite replay produces byte-identical JSON and database_dump', () => {
+  const runOnce = () =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, filePath }) => ({
+      filePath,
+      output: replayStrategyAV01(buildFixedSmokeReplayFixture(driver)),
+    }));
+
+  const firstRun = runOnce();
+  const secondRun = runOnce();
+
+  assert.notEqual(firstRun.filePath, secondRun.filePath);
+  assert.equal(firstRun.output.conclusion, 'PASS');
+  assert.ok(firstRun.output.signal !== null);
+  assert.ok(firstRun.output.entry.quantity !== null);
+
+  const dumpedTables = new Set(firstRun.output.database_dump.map(entry => entry.table));
+  assert.deepEqual(
+    [...dumpedTables],
+    ['orders', 'fills', 'positions', 'protections', 'ledger_entries', 'risk_state'],
+  );
+
+  assert.deepEqual(firstRun.output, secondRun.output);
+  assert.equal(JSON.stringify(firstRun.output), JSON.stringify(secondRun.output));
+  assert.equal(
+    JSON.stringify(firstRun.output.database_dump),
+    JSON.stringify(secondRun.output.database_dump),
+  );
+});
+
+test('row 5a: P_plan=100 / S=98.99 yields risk_stop_too_wide and rejection result has no quantity field', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseFixture = buildFixedSmokeReplayFixture(driver);
+    const output = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '42-row-5a-wide-stop',
+      candles: buildRow5aWideStopCandles(),
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '99.99',
+          ask: '100.00',
+          reference_price: '100.00',
+          source: 'fixture',
+        },
+      ],
+    });
+
+    assert.notEqual(output.signal, null);
+    const planPrice = buildBuyLimitPrice(
+      Decimal.parse(output.signal.close),
+      Decimal.parse(instrument.tick_size),
+    );
+    assert.equal(planPrice.toString(), '100.00000000');
+    assert.equal(output.signal.stop_price, '98.99000000');
+    assert.equal(output.conclusion, 'PASS');
+    assert.equal(output.state, 'ended');
+    assert.equal(output.rejection_reason, 'risk_stop_too_wide');
+    assert.notEqual(output.entry.sizing, null);
+    assert.equal(output.entry.sizing.ok, false);
+    assert.equal(output.entry.sizing.reason_code, 'risk_stop_too_wide');
+    assert.equal(Object.hasOwn(output.entry.sizing, 'quantity'), false);
+    assert.equal('quantity' in output.entry.sizing, false);
+    assert.equal(Object.hasOwn(output, 'quantity'), false);
+    assert.equal(output.entry.order, null);
+    assert.equal(output.entry.quantity, null);
+    assert.equal(dumpRowsForTable(output, 'orders').length, 0);
+    assert.equal(dumpRowsForTable(output, 'fills').length, 0);
+    assert.equal(dumpRowsForTable(output, 'positions').length, 0);
+  });
+});
+
+test('row 6: IOC partial fill + restart with uncovered stop protection yields protection_unconfirmed and adds no entry or risk intent', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+    const baseFixture = buildFixedSmokeReplayFixture(driver);
+    const initialRun = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '42-row-6-ioc-partial',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.04',
+          ask: '100.05',
+          reference_price: '100.05',
+          fill_plan: [{ quantity: '0.100' }],
+          source: 'fixture',
+        },
+      ],
+      protection_unconfirmed: true,
+      restart_after_entry: true,
+    });
+
+    assert.notEqual(initialRun.entry.order, null);
+    assert.equal(initialRun.entry.order.order_state, 'partially_filled');
+    assert.equal(initialRun.entry.order.filled_quantity, '0.10000000');
+    assert.equal(initialRun.entry.order.remaining_quantity, '0.04900000');
+    assert.equal(dumpRowsForTable(initialRun, 'protections').length, 0);
+
+    const intentsBeforeRestart = driver.all(
+      'SELECT client_intent_id, state FROM order_intents WHERE mode = ? AND account_id = ? ORDER BY rowid ASC',
+      [scope.mode, scope.account_id],
+    );
+    assert.equal(intentsBeforeRestart.length, 1);
+
+    const postRestartRun = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '42-row-6-post-restart',
+    });
+
+    assert.equal(postRestartRun.conclusion, 'PASS');
+    assert.equal(postRestartRun.state, 'ended');
+    assert.equal(postRestartRun.rejection_reason, 'protection_unconfirmed');
+    assert.equal(postRestartRun.entry.order, null);
+    assert.equal(postRestartRun.entry.quantity, null);
+    assert.notEqual(postRestartRun.entry.protection, null);
+    assert.equal(postRestartRun.entry.protection.reason_code, 'protection_unconfirmed');
+    assert.equal(postRestartRun.entry.protection.uncovered_quantity, '0.10000000');
+    assert.equal(Number(postRestartRun.entry.protection.uncovered_quantity), 0.1);
+    assert.notEqual(postRestartRun.entry.gate, null);
+    assert.equal(postRestartRun.entry.gate.allowed, false);
+    assert.equal(postRestartRun.entry.gate.reason_code, 'protection_unconfirmed');
+    assert.equal(Number(postRestartRun.entry.gate.uncovered_quantity), 0.1);
+
+    assert.equal(dumpRowsForTable(postRestartRun, 'orders').length, 1);
+    assert.equal(dumpRowsForTable(postRestartRun, 'fills').length, 1);
+    assert.equal(dumpRowsForTable(postRestartRun, 'positions').length, 1);
+
+    const intentsAfterRestart = driver.all(
+      'SELECT client_intent_id, state FROM order_intents WHERE mode = ? AND account_id = ? ORDER BY rowid ASC',
+      [scope.mode, scope.account_id],
+    );
+    assert.deepEqual(intentsAfterRestart, intentsBeforeRestart);
+  });
+});
+
+test('row 5b/9 compliance: injected block prevents new entry, represents cancel of open entry intent, allows exits/protection maintenance, and does not retry after unlock', async t => {
+  await t.test('row 5b: injected block blocks new entry, cancels open entry intent in output, and does not retry after unlock', () => {
+    withReplayDatabase(
+      {
+        tradingAccount: true,
+        riskState: true,
+        seed({ repository, scope }) {
+          repository.ensureOrderIntent(
+            scope,
+            'intent_sandbox_acct_issue_42_openentry01',
+            JSON.stringify({
+              source: 'sandbox_sim',
+              client_order_id: 'open-entry-order-01',
+              instId: instrument.instId,
+              side: 'buy',
+              order_type: 'limit',
+            }),
+            '2026-01-10T08:30:00Z',
+          );
+          repository.insertOrder(scope, {
+            mode: scope.mode,
+            account_id: scope.account_id,
+            client_order_id: 'open-entry-order-01',
+            intent_id: 'intent_sandbox_acct_issue_42_openentry01',
+            exchange_order_id: null,
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            state: 'open',
+            price: '99.50000000',
+            quantity: '0.10000000',
+            filled_quantity: '0.00000000',
+            average_price: null,
+            fee_total: '0.00000000',
+            currency: instrument.quote_ccy,
+            reason_code: null,
+            created_at: '2026-01-10T08:30:00Z',
+            updated_at: '2026-01-10T08:30:00Z',
+          });
+        },
+      },
+      ({ driver, scope }) => {
+        const baseCandles = buildFixedSmokeCandles();
+        const postUnlockBar = buildClosedCandle(
+          FIXED_T0_MS + 7 * FIVE_MINUTES_MS,
+          FIVE_MINUTES_MS,
+          { open: '99.98', high: '100.12', low: '99.95', close: '100.10' },
+        );
+        const output = replayStrategyAV01({
+          ...buildFixedSmokeReplayFixture(driver),
+          sample_id: '42-row-5b-blocked-entry',
+          candles: {
+            ...baseCandles,
+            '5m': [...baseCandles['5m'], postUnlockBar],
+          },
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '100.04',
+              ask: '100.05',
+              reference_price: '100.05',
+              source: 'fixture',
+            },
+            {
+              event_time: '2026-01-10T08:40:00Z',
+              bid: '100.09',
+              ask: '100.10',
+              reference_price: '100.10',
+              source: 'fixture',
+            },
+          ],
+          blocks: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              blocked: true,
+              reason: 'cme_maintenance',
+              expected_unlock: '2026-01-10T08:38:00Z',
+            },
+          ],
+        });
+
+        assert.equal(output.conclusion, 'PASS');
+        assert.equal(output.state, 'ended');
+        assert.equal(output.rejection_reason, 'time_window_blocked');
+        assert.equal(output.entry.order, null);
+        assert.equal(output.entry.quantity, null);
+        assert.equal(dumpRowsForTable(output, 'fills').length, 0);
+        assert.equal(dumpRowsForTable(output, 'positions').length, 0);
+
+        const dumpedOrders = dumpRowsForTable(output, 'orders');
+        assert.equal(
+          dumpedOrders.some(row => row.client_order_id === '42-row-5b-blocked-entry-entry'),
+          false,
+        );
+
+        const openOrderInDump = dumpedOrders.find(
+          row => row.client_order_id === 'open-entry-order-01',
+        );
+        const cancelRepresentedInOutput =
+          openOrderInDump?.state === 'canceled' ||
+          output.rule_trace.some(traceItem => traceItem.includes('cancel'));
+        assert.equal(cancelRepresentedInOutput, true);
+
+        const persistedIntent = driver.get(
+          'SELECT state FROM order_intents WHERE mode = ? AND account_id = ? AND client_intent_id = ?',
+          [scope.mode, scope.account_id, 'intent_sandbox_acct_issue_42_openentry01'],
+        );
+        assert.equal(persistedIntent?.state, 'canceled');
+      },
+    );
+  });
+
+  await t.test('row 9a: post-entry stop exit and +1R protection maintenance remain allowed during injected block', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+      const stopExitDuringBlock = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-row-9-stop-exit-in-block',
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: 'fixture',
+          },
+          {
+            event_time: '2026-01-10T09:00:00Z',
+            bid: '99.70',
+            ask: '99.72',
+            reference_price: '99.70',
+            source: 'fixture',
+          },
+        ],
+        blocks: [
+          {
+            event_time: '2026-01-10T09:00:00Z',
+            blocked: true,
+            reason: 'cme_maintenance',
+            expected_unlock: '2026-01-10T10:00:00Z',
+          },
+        ],
+      });
+
+      assert.equal(stopExitDuringBlock.conclusion, 'PASS');
+      assert.equal(stopExitDuringBlock.exits.length, 1);
+      assert.equal(stopExitDuringBlock.exits[0].kind, 'stop_loss');
+      assert.equal(stopExitDuringBlock.exits[0].result, 'executed');
+    });
+
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+      const partialExitDuringBlock = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-row-9-plus-1r-maintenance-in-block',
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: 'fixture',
+          },
+          {
+            event_time: '2026-01-10T09:00:00Z',
+            bid: '100.45',
+            ask: '100.46',
+            reference_price: '100.45',
+            source: 'fixture',
+          },
+        ],
+        blocks: [
+          {
+            event_time: '2026-01-10T09:00:00Z',
+            blocked: true,
+            reason: 'cme_maintenance',
+            expected_unlock: '2026-01-10T10:00:00Z',
+          },
+        ],
+      });
+
+      assert.equal(partialExitDuringBlock.conclusion, 'PASS');
+      assert.equal(partialExitDuringBlock.exits.length, 1);
+      assert.equal(partialExitDuringBlock.exits[0].kind, 'plus_1R');
+      assert.equal(partialExitDuringBlock.exits[0].result, 'executed');
+
+      const positions = dumpRowsForTable(partialExitDuringBlock, 'positions');
+      const protections = dumpRowsForTable(partialExitDuringBlock, 'protections');
+      assert.equal(positions.length, 1);
+      assert.equal(protections.length, 1);
+      assert.equal(protections[0].quantity, positions[0].quantity);
+
+      const recoveryReport = recoverAfterRestart(driver, scope);
+      assert.equal(recoveryReport.unknown_state, false);
+    });
+  });
+
+  await t.test('row 9b: pre-existing open position executes risk exit during injected block', () => {
+    withReplayDatabase(
+      {
+        tradingAccount: true,
+        riskState: true,
+        seed({ driver, repository, scope }) {
+          const seededEntry = new SandboxExecutor(repository).execute({
+            scope,
+            intent_id: 'intent_sandbox_acct_issue_42_existingpos01',
+            client_order_id: 'seeded-existing-pos-entry',
+            instrument,
+            request: {
+              client_order_id: 'seeded-existing-pos-entry',
+              instId: instrument.instId,
+              side: 'buy',
+              order_type: 'limit',
+              limit_price: '100.05000000',
+              quantity: '0.10000000',
+              reference_price: '100.00000000',
+              matched_at: '2026-01-10T08:00:00Z',
+              liquidity: 'taker',
+            },
+          });
+          assert.notEqual(seededEntry.position, null);
+          new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+            scope,
+            position: seededEntry.position,
+            kind: 'stop_loss',
+            trigger_price: '99.73000000',
+            now: '2026-01-10T08:00:00Z',
+          });
+        },
+      },
+      ({ driver }) => {
+        const existingPositionOutput = replayStrategyAV01({
+          ...buildFixedSmokeReplayFixture(driver),
+          sample_id: '42-row-9-existing-position-in-block',
+          quotes: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              bid: '99.70',
+              ask: '99.72',
+              reference_price: '99.70',
+              source: 'fixture',
+            },
+          ],
+          blocks: [
+            {
+              event_time: '2026-01-10T08:35:00Z',
+              blocked: true,
+              reason: 'cme_maintenance',
+              expected_unlock: '2026-01-10T09:00:00Z',
+            },
+          ],
+        });
+
+        assert.equal(existingPositionOutput.entry.order, null);
+        assert.equal(existingPositionOutput.exits.length, 1);
+        assert.equal(existingPositionOutput.exits[0].kind, 'stop_loss');
+        assert.equal(existingPositionOutput.exits[0].result, 'executed');
+      },
+    );
+  });
+});
+
+test('missing tradable-direction quote yields NOT RUN and no close-price fallback', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const noQuotesOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-missing-all-quotes',
+      quotes: [],
+    });
+
+    assert.equal(noQuotesOutput.conclusion, 'NOT RUN');
+    assert.equal(noQuotesOutput.rejection_reason, null);
+    assert.ok(noQuotesOutput.not_run_reasons.length > 0);
+    assert.equal(noQuotesOutput.entry.order, null);
+    assert.equal(noQuotesOutput.entry.quantity, null);
+    assert.equal(noQuotesOutput.entry.average_price, null);
+    assert.equal(dumpRowsForTable(noQuotesOutput, 'orders').length, 0);
+    assert.equal(dumpRowsForTable(noQuotesOutput, 'fills').length, 0);
+    assert.equal(dumpRowsForTable(noQuotesOutput, 'positions').length, 0);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const missingAskOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-missing-ask-quote',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.04',
+          reference_price: '100.05',
+          source: 'fixture',
+        },
+      ],
+    });
+
+    assert.equal(missingAskOutput.entry.order, null);
+    assert.equal(missingAskOutput.entry.quantity, null);
+    assert.equal(missingAskOutput.entry.average_price, null);
+    assert.equal(dumpRowsForTable(missingAskOutput, 'orders').length, 0);
+    assert.equal(dumpRowsForTable(missingAskOutput, 'fills').length, 0);
+    assert.equal(dumpRowsForTable(missingAskOutput, 'positions').length, 0);
+    assert.equal(missingAskOutput.conclusion, 'NOT RUN');
+    assert.equal(missingAskOutput.rejection_reason, null);
+    assert.ok(missingAskOutput.not_run_reasons.length > 0);
+  });
+});
+
+function buildRow1Candles({ crossAtBar }) {
+  const baseCandles = buildFixedSmokeCandles();
+  const oneHourCandles = [
+    ...baseCandles['1h'],
+    buildClosedCandle(FIXED_T0_MS, ONE_HOUR_MS, {
+      open: '99.95',
+      high: '100.06',
+      low: '99.90',
+      close: '100.02',
+    }),
+  ];
+  const fiveMinuteWarmup = baseCandles['5m'].slice(0, 201);
+  const totalPostBars = Math.max(crossAtBar, 12);
+  const postBars = [];
+  for (let barNumber = 1; barNumber <= totalPostBars; barNumber += 1) {
+    let values;
+    if (barNumber === 1) {
+      values = { open: '99.92', high: '99.95', low: '99.88', close: '99.93' };
+    } else if (barNumber === 2) {
+      values = { open: '99.93', high: '99.96', low: '99.89', close: '99.94' };
+    } else if (barNumber === 3) {
+      values = { open: '99.94', high: '100.00', low: '99.90', close: '99.96' };
+    } else if (barNumber === 4) {
+      values = { open: '99.94', high: '99.96', low: '99.88', close: '99.91' };
+    } else if (barNumber === crossAtBar) {
+      values = { open: '99.95', high: '100.08', low: '99.92', close: '100.05' };
+    } else {
+      values = { open: '99.94', high: '99.97', low: '99.89', close: '99.95' };
+    }
+    postBars.push(
+      buildClosedCandle(FIXED_T0_MS + barNumber * FIVE_MINUTES_MS, FIVE_MINUTES_MS, values),
+    );
+  }
+  return {
+    '5m': [...fiveMinuteWarmup, ...postBars],
+    '1h': oneHourCandles,
+    '4h': baseCandles['4h'],
+  };
+}
+
+function buildShortPullbackCandles() {
+  const fourHourCandles = [];
+  const fourHourStartMs = FIXED_T0_MS - 200 * FOUR_HOURS_MS;
+  for (let index = 0; index < 200; index += 1) {
+    const basePrice = 104 - index * 0.02;
+    fourHourCandles.push(
+      buildClosedCandle(fourHourStartMs + index * FOUR_HOURS_MS, FOUR_HOURS_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.04).toFixed(2),
+        low: (basePrice - 0.06).toFixed(2),
+        close: (basePrice - 0.02).toFixed(2),
+      }),
+    );
+  }
+
+  const oneHourCandles = [];
+  const oneHourStartMs = FIXED_T0_MS - 200 * ONE_HOUR_MS;
+  for (let index = 0; index < 199; index += 1) {
+    const basePrice = 103.98 - index * 0.02;
+    oneHourCandles.push(
+      buildClosedCandle(oneHourStartMs + index * ONE_HOUR_MS, ONE_HOUR_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.04).toFixed(2),
+        low: (basePrice - 0.06).toFixed(2),
+        close: (basePrice - 0.02).toFixed(2),
+      }),
+    );
+  }
+  oneHourCandles.push(
+    buildClosedCandle(FIXED_T0_MS - ONE_HOUR_MS, ONE_HOUR_MS, {
+      open: '100.00',
+      high: '100.25',
+      low: '99.96',
+      close: '100.05',
+    }),
+  );
+
+  const fiveMinuteCandles = [];
+  const fiveMinuteStartMs = FIXED_T0_MS - 200 * FIVE_MINUTES_MS;
+  for (let index = 0; index <= 200; index += 1) {
+    fiveMinuteCandles.push(
+      buildClosedCandle(fiveMinuteStartMs + index * FIVE_MINUTES_MS, FIVE_MINUTES_MS, {
+        open: '100.10',
+        high: '100.15',
+        low: '100.05',
+        close: '100.08',
+      }),
+    );
+  }
+
+  const postT0Bars = [
+    { open: '100.08', high: '100.12', low: '100.05', close: '100.07' },
+    { open: '100.07', high: '100.11', low: '100.04', close: '100.06' },
+    { open: '100.06', high: '100.10', low: '100.00', close: '100.04' },
+    { open: '100.06', high: '100.12', low: '100.04', close: '100.09' },
+    { open: '100.09', high: '100.11', low: '100.03', close: '100.05' },
+    { open: '100.05', high: '100.08', low: '99.92', close: '99.95' },
+  ];
+  postT0Bars.forEach((barValues, offset) => {
+    const openMs = FIXED_T0_MS + (offset + 1) * FIVE_MINUTES_MS;
+    fiveMinuteCandles.push(buildClosedCandle(openMs, FIVE_MINUTES_MS, barValues));
+  });
+
+  return {
+    '5m': fiveMinuteCandles,
+    '1h': oneHourCandles,
+    '4h': fourHourCandles,
+  };
+}
+
+function buildSameTimeCloseCandles({ invalidateAtSimultaneousClose }) {
+  const t0Ms = FIXED_T0_MS - ONE_HOUR_MS; // 2026-01-10T07:00:00Z; simultaneous 4h/1h/5m close at 08:00:00Z
+
+  const fourHourCandles = [];
+  const fourHourStartMs = FIXED_T0_MS - 201 * FOUR_HOURS_MS;
+  for (let index = 0; index < 200; index += 1) {
+    const basePrice = 96 + index * 0.02;
+    fourHourCandles.push(
+      buildClosedCandle(fourHourStartMs + index * FOUR_HOURS_MS, FOUR_HOURS_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.06).toFixed(2),
+        low: (basePrice - 0.04).toFixed(2),
+        close: (basePrice + 0.02).toFixed(2),
+      }),
+    );
+  }
+  fourHourCandles.push(
+    buildClosedCandle(FIXED_T0_MS - FOUR_HOURS_MS, FOUR_HOURS_MS, {
+      open: '99.98',
+      high: '100.10',
+      low: invalidateAtSimultaneousClose ? '99.20' : '99.75',
+      close: invalidateAtSimultaneousClose ? '99.40' : '100.05',
+    }),
+  );
+
+  const oneHourCandles = [];
+  const oneHourStartMs = t0Ms - 200 * ONE_HOUR_MS;
+  for (let index = 0; index < 199; index += 1) {
+    const basePrice = 96.02 + index * 0.02;
+    oneHourCandles.push(
+      buildClosedCandle(oneHourStartMs + index * ONE_HOUR_MS, ONE_HOUR_MS, {
+        open: basePrice.toFixed(2),
+        high: (basePrice + 0.06).toFixed(2),
+        low: (basePrice - 0.04).toFixed(2),
+        close: (basePrice + 0.02).toFixed(2),
+      }),
+    );
+  }
+  oneHourCandles.push(
+    buildClosedCandle(t0Ms - ONE_HOUR_MS, ONE_HOUR_MS, {
+      open: '100.00',
+      high: '100.04',
+      low: '99.75',
+      close: '99.95',
+    }),
+  );
+  oneHourCandles.push(
+    buildClosedCandle(t0Ms, ONE_HOUR_MS, {
+      open: '99.95',
+      high: invalidateAtSimultaneousClose ? '99.96' : '100.08',
+      low: invalidateAtSimultaneousClose ? '99.24' : '99.80',
+      close: invalidateAtSimultaneousClose ? '99.40' : '100.05',
+    }),
+  );
+
+  const fiveMinuteCandles = [];
+  const fiveMinuteStartMs = t0Ms - 200 * FIVE_MINUTES_MS;
+  for (let index = 0; index <= 200; index += 1) {
+    fiveMinuteCandles.push(
+      buildClosedCandle(fiveMinuteStartMs + index * FIVE_MINUTES_MS, FIVE_MINUTES_MS, {
+        open: '99.90',
+        high: '99.95',
+        low: '99.85',
+        close: '99.92',
+      }),
+    );
+  }
+
+  const postT0Bars = invalidateAtSimultaneousClose
+    ? [
+        { open: '99.92', high: '99.93', low: '99.26', close: '99.30' },
+        { open: '99.30', high: '99.32', low: '99.25', close: '99.31' },
+        { open: '99.31', high: '99.35', low: '99.27', close: '99.33' },
+        { open: '99.31', high: '99.32', low: '99.24', close: '99.29' },
+        { open: '99.29', high: '99.31', low: '99.25', close: '99.30' },
+        { open: '99.30', high: '99.32', low: '99.26', close: '99.31' },
+        { open: '99.31', high: '99.32', low: '99.26', close: '99.30' },
+        { open: '99.30', high: '99.32', low: '99.26', close: '99.31' },
+        { open: '99.31', high: '99.32', low: '99.26', close: '99.30' },
+        { open: '99.30', high: '99.32', low: '99.26', close: '99.31' },
+        { open: '99.31', high: '99.42', low: '99.28', close: '99.40' },
+      ]
+    : [
+        { open: '99.92', high: '99.95', low: '99.88', close: '99.93' },
+        { open: '99.93', high: '99.96', low: '99.89', close: '99.94' },
+        { open: '99.94', high: '100.00', low: '99.90', close: '99.96' },
+        { open: '99.94', high: '99.96', low: '99.88', close: '99.91' },
+        { open: '99.91', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.94', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.94', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.94', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.94', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.94', high: '99.97', low: '99.89', close: '99.95' },
+        { open: '99.95', high: '100.08', low: '99.92', close: '100.05' },
+      ];
+  postT0Bars.forEach((barValues, offset) => {
+    const openMs = t0Ms + (offset + 1) * FIVE_MINUTES_MS;
+    fiveMinuteCandles.push(buildClosedCandle(openMs, FIVE_MINUTES_MS, barValues));
+  });
+
+  return {
+    '5m': fiveMinuteCandles,
+    '1h': oneHourCandles,
+    '4h': fourHourCandles,
+  };
+}
+
+test('row 1: 12th 5m valid crossing produces an entry opportunity; only 13th crossing expires with intent_expired and no entry', () => {
+  const runTwelfth = () =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-row-1-bar-12-valid',
+        candles: buildRow1Candles({ crossAtBar: 12 }),
+        quotes: [
+          {
+            event_time: '2026-01-10T09:05:00Z',
+            bid: '100.05',
+            ask: '100.06',
+            reference_price: '100.06',
+            source: '5m:2026-01-10T09:00:00Z:post_close_quote',
+          },
+        ],
+      }),
+    );
+
+  const twelfthFirst = runTwelfth();
+  const twelfthSecond = runTwelfth();
+
+  assert.equal(twelfthFirst.conclusion, 'PASS');
+  assert.notEqual(twelfthFirst.signal, null);
+  assert.equal(twelfthFirst.signal.trigger_index, 12);
+  assert.equal(twelfthFirst.signal.trigger_close_time, '2026-01-10T09:05:00Z');
+  assert.equal(twelfthFirst.rejection_reason, null);
+  assert.notEqual(twelfthFirst.entry.order, null);
+  assert.equal(twelfthFirst.entry.order.order_state, 'filled');
+  assert.equal(twelfthFirst.entry.average_price, '100.06000000');
+  assert.notEqual(twelfthFirst.entry.average_price, Decimal.parse(twelfthFirst.signal.close).toString());
+  assert.equal(dumpRowsForTable(twelfthFirst, 'orders').length, 1);
+  assert.equal(dumpRowsForTable(twelfthFirst, 'fills').length, 1);
+  assert.equal(dumpRowsForTable(twelfthFirst, 'positions').length, 1);
+  assert.equal(JSON.stringify(twelfthFirst), JSON.stringify(twelfthSecond));
+  assert.equal(
+    JSON.stringify(twelfthFirst.database_dump),
+    JSON.stringify(twelfthSecond.database_dump),
+  );
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const thirteenth = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-row-1-bar-13-expired',
+      candles: buildRow1Candles({ crossAtBar: 13 }),
+      quotes: [
+        {
+          event_time: '2026-01-10T09:10:00Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T09:05:00Z:post_close_quote',
+        },
+      ],
+    });
+
+    assert.equal(thirteenth.conclusion, 'PASS');
+    assert.equal(thirteenth.state, 'ended');
+    assert.equal(thirteenth.signal, null);
+    assert.equal(thirteenth.rejection_reason, 'intent_expired');
+    assert.equal(thirteenth.entry.order, null);
+    assert.equal(thirteenth.entry.quantity, null);
+    assert.equal(dumpRowsForTable(thirteenth, 'orders').length, 0);
+    assert.equal(dumpRowsForTable(thirteenth, 'fills').length, 0);
+    assert.equal(dumpRowsForTable(thirteenth, 'positions').length, 0);
+  });
+});
+
+test('row 2: swing confirmed on right-side second bar at trigger moment is not used and confirmation time is not backfilled', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseCandles = buildFixedSmokeCandles();
+    const fiveMinuteWarmup = baseCandles['5m'].slice(0, 201);
+    const crossingOnRightSecondBar = [
+      { open: '99.92', high: '99.95', low: '99.88', close: '99.93' },
+      { open: '99.93', high: '99.96', low: '99.89', close: '99.94' },
+      { open: '99.94', high: '100.00', low: '99.90', close: '99.96' },
+      { open: '99.94', high: '99.96', low: '99.88', close: '99.91' },
+      { open: '99.91', high: '100.08', low: '99.89', close: '100.05' },
+      { open: '100.05', high: '100.07', low: '100.01', close: '100.06' },
+    ].map((barValues, offset) =>
+      buildClosedCandle(FIXED_T0_MS + (offset + 1) * FIVE_MINUTES_MS, FIVE_MINUTES_MS, barValues),
+    );
+
+    const noTriggerOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-row-2-right-bar-2-crossing',
+      candles: {
+        ...baseCandles,
+        '5m': [...fiveMinuteWarmup, ...crossingOnRightSecondBar],
+      },
+      quotes: [
+        {
+          event_time: '2026-01-10T08:20:00Z',
+          bid: '99.96',
+          ask: '99.97',
+          reference_price: '99.97',
+          source: '5m:2026-01-10T08:15:00Z:center_quote',
+        },
+        {
+          event_time: '2026-01-10T08:30:00Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:25:00Z:right_bar_2_quote',
+        },
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.06',
+          ask: '100.07',
+          reference_price: '100.07',
+          source: '5m:2026-01-10T08:30:00Z:post_quote',
+        },
+      ],
+    });
+
+    assert.equal(noTriggerOutput.conclusion, 'PASS');
+    assert.equal(noTriggerOutput.signal, null);
+    assert.equal(noTriggerOutput.rejection_reason, null);
+    assert.equal(noTriggerOutput.entry.order, null);
+    assert.equal(noTriggerOutput.entry.quantity, null);
+    assert.equal(dumpRowsForTable(noTriggerOutput, 'orders').length, 0);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const postConfirmationTrigger = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-row-2-no-backfill',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:20:00Z',
+          bid: '99.96',
+          ask: '99.97',
+          reference_price: '99.97',
+          source: '5m:2026-01-10T08:15:00Z:swing_center_quote',
+        },
+        {
+          event_time: '2026-01-10T08:30:00Z',
+          bid: '99.95',
+          ask: '99.96',
+          reference_price: '99.96',
+          source: '5m:2026-01-10T08:25:00Z:swing_confirm_quote',
+        },
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:trigger_quote',
+        },
+      ],
+    });
+
+    assert.equal(postConfirmationTrigger.conclusion, 'PASS');
+    assert.notEqual(postConfirmationTrigger.signal, null);
+    assert.notEqual(postConfirmationTrigger.signal.trigger_close_time, '2026-01-10T08:20:00Z');
+    assert.notEqual(postConfirmationTrigger.signal.trigger_close_time, '2026-01-10T08:30:00Z');
+    assert.equal(postConfirmationTrigger.signal.trigger_open_time, '2026-01-10T08:30:00Z');
+    assert.equal(postConfirmationTrigger.signal.trigger_close_time, '2026-01-10T08:35:00Z');
+    assert.equal(postConfirmationTrigger.signal.trigger_index, 6);
+    assert.notEqual(postConfirmationTrigger.entry.order, null);
+    assert.equal(postConfirmationTrigger.entry.order.matched_at, '2026-01-10T08:35:01.000Z');
+  });
+});
+
+test('derived §3.1.1: quote outside buy/sell limit band or quote age >2s submits no IOC; zero fill is not retried', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const buyOutsideBand = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-buy-outside-limit-band',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.14',
+          ask: '100.16',
+          reference_price: '100.16',
+          source: '5m:2026-01-10T08:30:00Z:ask_outside_band',
+        },
+      ],
+    });
+
+    assert.notEqual(buyOutsideBand.signal, null);
+    const buyLimit = buildBuyLimitPrice(
+      Decimal.parse(buyOutsideBand.signal.close),
+      Decimal.parse(instrument.tick_size),
+    );
+    assert.equal(buyLimit.toString(), '100.15000000');
+    assert.equal(buyOutsideBand.conclusion, 'PASS');
+    assert.equal(buyOutsideBand.state, 'ended');
+    assert.equal(buyOutsideBand.rejection_reason, 'exchange_rejected');
+    assert.equal(buyOutsideBand.entry.order, null);
+    assert.equal(buyOutsideBand.entry.quantity, null);
+    assert.equal(dumpRowsForTable(buyOutsideBand, 'orders').length, 0);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const sellOutsideBand = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-sell-outside-limit-band',
+      direction: 'short',
+      candles: buildShortPullbackCandles(),
+      sizing: {
+        product: 'swap',
+        contract_value: '0.01',
+        funding: {
+          interval_hours: 8,
+          last_settled_rate: '0.0001',
+          next_predicted_rate: '0.0001',
+        },
+        taker_fee_rate: '0.0005',
+        equity: '1000',
+        total_risk_remaining: '15',
+        sub_budget_remaining: '15',
+        available_balance: '1000',
+        leverage: 1,
+      },
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '99.85',
+          ask: '99.87',
+          reference_price: '99.85',
+          source: '5m:2026-01-10T08:30:00Z:bid_outside_band',
+        },
+      ],
+    });
+
+    assert.notEqual(sellOutsideBand.signal, null);
+    const sellLimit = buildSellLimitPrice(
+      Decimal.parse(sellOutsideBand.signal.close),
+      Decimal.parse(instrument.tick_size),
+    );
+    assert.equal(sellLimit.toString(), '99.86000000');
+    assert.equal(sellOutsideBand.conclusion, 'PASS');
+    assert.equal(sellOutsideBand.state, 'ended');
+    assert.equal(sellOutsideBand.rejection_reason, 'exchange_rejected');
+    assert.equal(sellOutsideBand.entry.order, null);
+    assert.equal(sellOutsideBand.entry.quantity, null);
+    assert.equal(dumpRowsForTable(sellOutsideBand, 'orders').length, 0);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const staleQuoteOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-quote-age-over-2s',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:34:58Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:stale_3s_quote',
+        },
+        {
+          event_time: '2026-01-10T08:35:05Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:late_fresh_quote',
+        },
+      ],
+    });
+
+    assert.equal(staleQuoteOutput.conclusion, 'PASS');
+    assert.equal(staleQuoteOutput.state, 'ended');
+    assert.equal(staleQuoteOutput.rejection_reason, 'stale_market_data');
+    assert.equal(staleQuoteOutput.entry.order, null);
+    assert.equal(staleQuoteOutput.entry.quantity, null);
+    assert.equal(dumpRowsForTable(staleQuoteOutput, 'orders').length, 0);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseCandles = buildFixedSmokeCandles();
+    const extraCrossingBar = buildClosedCandle(
+      FIXED_T0_MS + 7 * FIVE_MINUTES_MS,
+      FIVE_MINUTES_MS,
+      { open: '99.96', high: '100.12', low: '99.95', close: '100.09' },
+    );
+    const zeroFillOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-ioc-zero-fill-no-retry',
+      candles: {
+        ...baseCandles,
+        '5m': [...baseCandles['5m'], extraCrossingBar],
+      },
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.09',
+          ask: '100.10',
+          reference_price: '100.10',
+          slippage_rate: '0.002',
+          source: '5m:2026-01-10T08:30:00Z:slippage_unmarketable',
+        },
+        {
+          event_time: '2026-01-10T08:35:02Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:post_submit_favorable_quote',
+        },
+        {
+          event_time: '2026-01-10T08:40:00Z',
+          bid: '100.08',
+          ask: '100.09',
+          reference_price: '100.09',
+          source: '5m:2026-01-10T08:35:00Z:next_bar_quote',
+        },
+      ],
+    });
+
+    assert.equal(zeroFillOutput.conclusion, 'PASS');
+    assert.equal(zeroFillOutput.state, 'ended');
+    assert.equal(zeroFillOutput.rejection_reason, null);
+    assert.notEqual(zeroFillOutput.entry.order, null);
+    assert.equal(zeroFillOutput.entry.order.filled_quantity, '0.00000000');
+    assert.equal(zeroFillOutput.entry.order.fills.length, 0);
+    assert.equal(zeroFillOutput.entry.quantity, null);
+    assert.equal(zeroFillOutput.entry.average_price, null);
+    assert.equal(dumpRowsForTable(zeroFillOutput, 'orders').length, 1);
+    assert.equal(dumpRowsForTable(zeroFillOutput, 'fills').length, 0);
+    assert.equal(dumpRowsForTable(zeroFillOutput, 'positions').length, 0);
+  });
+});
+
+test('derived §3.1.1: same-time 1h/4h/5m close yields unique conclusion following intake -> invalidation -> priority -> trigger', () => {
+  const invalidatingCandles = buildSameTimeCloseCandles({
+    invalidateAtSimultaneousClose: true,
+  });
+  const runInvalidated = reversed =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-same-time-close-invalidated',
+        candles: reversed
+          ? {
+              '5m': [...invalidatingCandles['5m']].reverse(),
+              '1h': [...invalidatingCandles['1h']].reverse(),
+              '4h': [...invalidatingCandles['4h']].reverse(),
+            }
+          : invalidatingCandles,
+        quotes: [
+          {
+            event_time: '2026-01-10T08:00:00Z',
+            bid: '99.40',
+            ask: '99.41',
+            reference_price: '99.41',
+            source: '5m:2026-01-10T07:55:00Z:simultaneous_close_quote',
+          },
+        ],
+      }),
+    );
+
+  const invalidatedOrdered = runInvalidated(false);
+  const invalidatedReversed = runInvalidated(true);
+
+  assert.equal(invalidatedOrdered.conclusion, 'PASS');
+  assert.equal(invalidatedOrdered.state, 'ended');
+  assert.equal(invalidatedOrdered.signal, null);
+  assert.equal(invalidatedOrdered.entry.order, null);
+  assert.equal(dumpRowsForTable(invalidatedOrdered, 'orders').length, 0);
+  const intake4hInvalidIdx = invalidatedOrdered.rule_trace.indexOf('intake:4h:2026-01-10T08:00:00Z');
+  const intake1hInvalidIdx = invalidatedOrdered.rule_trace.indexOf('intake:1h:2026-01-10T08:00:00Z');
+  const invalidationIdx = invalidatedOrdered.rule_trace.findIndex(item =>
+    item.startsWith('invalidation:') && item.endsWith(':2026-01-10T08:00:00Z'),
+  );
+  assert.ok(intake4hInvalidIdx >= 0);
+  assert.ok(intake1hInvalidIdx > intake4hInvalidIdx);
+  assert.ok(invalidationIdx > intake1hInvalidIdx);
+  assert.equal(
+    invalidatedOrdered.rule_trace.includes('trigger:2026-01-10T08:00:00Z'),
+    false,
+  );
+  assert.equal(JSON.stringify(invalidatedOrdered), JSON.stringify(invalidatedReversed));
+
+  const validSameTimeCandles = buildSameTimeCloseCandles({
+    invalidateAtSimultaneousClose: false,
+  });
+  const runValid = reversed =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-same-time-close-valid',
+        candles: reversed
+          ? {
+              '5m': [...validSameTimeCandles['5m']].reverse(),
+              '1h': [...validSameTimeCandles['1h']].reverse(),
+              '4h': [...validSameTimeCandles['4h']].reverse(),
+            }
+          : validSameTimeCandles,
+        quotes: [
+          {
+            event_time: '2026-01-10T08:00:00Z',
+            bid: '100.05',
+            ask: '100.06',
+            reference_price: '100.06',
+            source: '5m:2026-01-10T07:55:00Z:simultaneous_close_quote',
+          },
+        ],
+      }),
+    );
+
+  const validOrdered = runValid(false);
+  const validReversed = runValid(true);
+
+  assert.equal(validOrdered.conclusion, 'PASS');
+  assert.notEqual(validOrdered.signal, null);
+  assert.equal(validOrdered.signal.t0, '2026-01-10T07:00:00Z');
+  assert.equal(validOrdered.signal.trigger_close_time, '2026-01-10T08:00:00Z');
+  assert.notEqual(validOrdered.entry.order, null);
+  assert.equal(validOrdered.entry.order.order_state, 'filled');
+  const intake4hIdx = validOrdered.rule_trace.indexOf('intake:4h:2026-01-10T08:00:00Z');
+  const intake1hIdx = validOrdered.rule_trace.indexOf('intake:1h:2026-01-10T08:00:00Z');
+  const invalidationPassIdx = validOrdered.rule_trace.indexOf(
+    'invalidation:pass:2026-01-10T08:00:00Z',
+  );
+  const priorityIdx = validOrdered.rule_trace.indexOf(
+    'priority:active_setup:2026-01-10T07:00:00Z',
+  );
+  const triggerIdx = validOrdered.rule_trace.indexOf('trigger:2026-01-10T08:00:00Z');
+  assert.ok(intake4hIdx >= 0);
+  assert.ok(intake1hIdx > intake4hIdx);
+  assert.ok(invalidationPassIdx > intake1hIdx);
+  assert.ok(priorityIdx > invalidationPassIdx);
+  assert.ok(triggerIdx > priorityIdx);
+  assert.equal(JSON.stringify(validOrdered), JSON.stringify(validReversed));
+  assert.equal(
+    JSON.stringify(validOrdered.database_dump),
+    JSON.stringify(validReversed.database_dump),
+  );
+
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const seeded = new SandboxExecutor(repository).execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_sametimepos',
+          client_order_id: 'seeded-sametime-pos-entry',
+          instrument,
+          request: {
+            client_order_id: 'seeded-sametime-pos-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '99.95000000',
+            quantity: '0.10000000',
+            reference_price: '99.94000000',
+            matched_at: '2026-01-10T07:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: seeded.position,
+          kind: 'stop_loss',
+          trigger_price: '99.50000000',
+          now: '2026-01-10T07:00:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const occupiedOutput = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-same-time-close-occupied-priority',
+        candles: validSameTimeCandles,
+        quotes: [
+          {
+            event_time: '2026-01-10T08:00:00Z',
+            bid: '100.05',
+            ask: '100.06',
+            reference_price: '100.06',
+            source: '5m:2026-01-10T07:55:00Z:simultaneous_close_quote',
+          },
+        ],
+      });
+
+      assert.equal(occupiedOutput.conclusion, 'PASS');
+      assert.equal(occupiedOutput.rejection_reason, 'duplicate_intent');
+      assert.equal(occupiedOutput.entry.order, null);
+      assert.equal(dumpRowsForTable(occupiedOutput, 'orders').length, 1);
+      assert.equal(
+        occupiedOutput.rule_trace.some(item => item.startsWith('priority:existing_position:')),
+        true,
+      );
+    },
+  );
+});
+
+test('same-bar stop and +3R conflict is marked same_bar_stop_first and stop wins', () => {
+  const stopQuote = {
+    event_time: '2026-01-10T08:40:00Z',
+    bid: '99.70',
+    ask: '99.72',
+    reference_price: '99.70',
+    source: '5m:2026-01-10T08:35:00Z:bar_low_quote',
+  };
+  const plusThreeRQuote = {
+    event_time: '2026-01-10T08:40:00Z',
+    bid: '101.20',
+    ask: '101.21',
+    reference_price: '101.20',
+    source: '5m:2026-01-10T08:35:00Z:bar_high_quote',
+  };
+  const entryQuote = {
+    event_time: '2026-01-10T08:35:00Z',
+    bid: '100.05',
+    ask: '100.06',
+    reference_price: '100.06',
+    source: '5m:2026-01-10T08:30:00Z:entry_quote',
+  };
+
+  const runWithExitQuotes = exitQuotes =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-same-bar-stop-vs-3r',
+        quotes: [entryQuote, ...exitQuotes],
+      }),
+    );
+
+  const targetFirstOrder = runWithExitQuotes([plusThreeRQuote, stopQuote]);
+  const stopFirstOrder = runWithExitQuotes([stopQuote, plusThreeRQuote]);
+
+  assert.equal(targetFirstOrder.conclusion, 'PASS');
+  assert.equal(targetFirstOrder.state, 'completed');
+  assert.equal(targetFirstOrder.same_bar_stop_first, true);
+  assert.equal(targetFirstOrder.exits.length, 1);
+  assert.equal(targetFirstOrder.exits[0].kind, 'stop_loss');
+  assert.equal(targetFirstOrder.exits[0].result, 'executed');
+  assert.equal(targetFirstOrder.exits[0].order.average_price, '99.70000000');
+  const positions = dumpRowsForTable(targetFirstOrder, 'positions');
+  assert.equal(positions.length, 1);
+  assert.equal(positions[0].state, 'closed');
+  assert.equal(positions[0].quantity, '0.00000000');
+  assert.equal(JSON.stringify(targetFirstOrder), JSON.stringify(stopFirstOrder));
+  assert.equal(
+    JSON.stringify(targetFirstOrder.database_dump),
+    JSON.stringify(stopFirstOrder.database_dump),
+  );
+});
+
+test('row 8: first-target quantity below minimum closes full remaining position; direct +3R quote closes all without prior partial', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseFixture = buildFixedSmokeReplayFixture(driver);
+    const minQtyFullClose = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '42-row-8-first-target-below-min',
+      sizing: {
+        ...baseFixture.sizing,
+        user_limits: {
+          max_quantity: '0.001',
+        },
+      },
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:entry_quote',
+        },
+        {
+          event_time: '2026-01-10T08:40:00Z',
+          bid: '100.45',
+          ask: '100.46',
+          reference_price: '100.45',
+          source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+        },
+        {
+          event_time: '2026-01-10T08:45:00Z',
+          bid: '101.20',
+          ask: '101.21',
+          reference_price: '101.20',
+          source: '5m:2026-01-10T08:40:00Z:plus_3r_quote',
+        },
+      ],
+    });
+
+    assert.equal(minQtyFullClose.conclusion, 'PASS');
+    assert.equal(minQtyFullClose.state, 'completed');
+    assert.equal(minQtyFullClose.entry.quantity, '0.00100000');
+    assert.equal(minQtyFullClose.exits.length, 1);
+    assert.equal(minQtyFullClose.exits[0].kind, 'plus_1R');
+    assert.equal(minQtyFullClose.exits[0].result, 'executed');
+    assert.equal(minQtyFullClose.exits[0].order.filled_quantity, '0.00100000');
+    const positions = dumpRowsForTable(minQtyFullClose, 'positions');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+    assert.equal(dumpRowsForTable(minQtyFullClose, 'orders').length, 2);
+  });
+
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const directPlusThreeR = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-row-8-direct-plus-3r',
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.05',
+          ask: '100.06',
+          reference_price: '100.06',
+          source: '5m:2026-01-10T08:30:00Z:entry_quote',
+        },
+        {
+          event_time: '2026-01-10T08:40:00Z',
+          bid: '101.20',
+          ask: '101.21',
+          reference_price: '101.20',
+          source: '5m:2026-01-10T08:35:00Z:direct_plus_3r_quote',
+        },
+      ],
+    });
+
+    assert.equal(directPlusThreeR.conclusion, 'PASS');
+    assert.equal(directPlusThreeR.state, 'completed');
+    assert.equal(directPlusThreeR.exits.length, 1);
+    assert.equal(directPlusThreeR.exits[0].kind, 'plus_3R');
+    assert.equal(directPlusThreeR.exits[0].result, 'executed');
+    assert.equal(directPlusThreeR.exits[0].order.filled_quantity, directPlusThreeR.entry.quantity);
+    assert.equal(
+      directPlusThreeR.exits.some(exit => exit.kind === 'plus_1R'),
+      false,
+    );
+    const positions = dumpRowsForTable(directPlusThreeR, 'positions');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+    assert.equal(dumpRowsForTable(directPlusThreeR, 'orders').length, 2);
+  });
+});
+
+test('§3.1.2 rule 5: first fill reaching 24h market-exits the remaining position with kind time_limit', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const expiryOutput = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '42-rule-5-24h-time-limit-expiry',
+      candles: buildExpiryCandles(),
+      quotes: [
+        {
+          event_time: '2026-01-10T08:35:00Z',
+          bid: '100.04',
+          ask: '100.05',
+          reference_price: '100.05',
+          source: '5m:2026-01-10T08:30:00Z:entry_quote',
+        },
+        {
+          event_time: '2026-01-11T08:40:00Z',
+          bid: '100.02',
+          ask: '100.04',
+          reference_price: '100.02',
+          source: '5m:2026-01-11T08:35:00Z:expiry_quote',
+        },
+      ],
+    });
+
+    assert.equal(expiryOutput.conclusion, 'PASS');
+    assert.equal(expiryOutput.state, 'completed');
+    assert.equal(expiryOutput.rejection_reason, null);
+    assert.equal(expiryOutput.entry.quantity, '0.14900000');
+    assert.equal(expiryOutput.exits.length, 1);
+    assert.equal(expiryOutput.exits[0].kind, 'time_limit');
+    assert.equal(expiryOutput.exits[0].result, 'executed');
+    assert.equal(expiryOutput.exits[0].event_time, '2026-01-11T08:40:00Z');
+    // 到期退的是**剩余仓位**（全额市价退出）。
+    assert.equal(expiryOutput.exits[0].order.filled_quantity, expiryOutput.entry.quantity);
+    assert.equal(expiryOutput.exits[0].order.order_type, 'market');
+
+    const positions = dumpRowsForTable(expiryOutput, 'positions');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+  });
+});
+
+test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing price and covers the remaining quantity', async t => {
+  await t.test('swing-derived candidate tightens further and never loosens the stop', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+      const tightenedOutput = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-rule-5-plus-1r-breakeven-trailing-tighten',
+        candles: buildPlus1RTightenCandles(),
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: '5m:2026-01-10T08:30:00Z:entry_quote',
+          },
+          {
+            event_time: '2026-01-10T08:40:00Z',
+            bid: '100.45',
+            ask: '100.47',
+            reference_price: '100.45',
+            source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+          },
+          {
+            event_time: '2026-01-10T09:05:00Z',
+            bid: '100.60',
+            ask: '100.62',
+            reference_price: '100.60',
+            source: '5m:2026-01-10T09:00:00Z:trailing_quote',
+          },
+        ],
+      });
+
+      assert.equal(tightenedOutput.conclusion, 'PASS');
+      assert.equal(tightenedOutput.state, 'completed');
+      assert.equal(tightenedOutput.exits.length, 1);
+      assert.equal(tightenedOutput.exits[0].kind, 'plus_1R');
+      assert.equal(tightenedOutput.exits[0].result, 'executed');
+      // +1R 只减原仓 50%（向下取交易单位）。
+      assert.equal(tightenedOutput.entry.quantity, '0.14900000');
+      assert.equal(tightenedOutput.exits[0].order.filled_quantity, '0.07400000');
+
+      const positions = dumpRowsForTable(tightenedOutput, 'positions');
+      const protections = dumpRowsForTable(tightenedOutput, 'protections');
+      assert.equal(positions.length, 1);
+      assert.equal(positions[0].quantity, '0.07500000');
+      assert.equal(protections.length, 1);
+      // 保护数量等于剩余持仓数量。
+      assert.equal(protections[0].quantity, positions[0].quantity);
+
+      const initialStop = '99.73000000';
+      const breakevenStop = '100.15000000';
+      const tightenedStop = protections[0].trigger_price;
+      // 只收紧不放宽：止损价高于初始止损，且不低于扣费保本价。
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(initialStop)) > 0);
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse(breakevenStop)) >= 0);
+      // 收紧后的止损仍在市场正确一侧（低于最近一次成交价 100.45）。
+      assert.ok(Decimal.parse(tightenedStop).compare(Decimal.parse('100.45000000')) < 0);
+      // 最后一次写入来自摆动低点收紧（09:05），保本收紧发生在 +1R 减仓当刻（08:40）。
+      assert.equal(protections[0].updated_at, '2026-01-10T09:05:00Z');
+    });
+  });
+
+  await t.test('a looser swing candidate is rejected and never writes the stop back down', () => {
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+      const rejectedOutput = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '42-rule-5-plus-1r-breakeven-only',
+        candles: buildLooseSwingCandles(),
+        quotes: [
+          {
+            event_time: '2026-01-10T08:35:00Z',
+            bid: '100.04',
+            ask: '100.05',
+            reference_price: '100.05',
+            source: '5m:2026-01-10T08:30:00Z:entry_quote',
+          },
+          {
+            event_time: '2026-01-10T08:40:00Z',
+            bid: '100.45',
+            ask: '100.47',
+            reference_price: '100.45',
+            source: '5m:2026-01-10T08:35:00Z:plus_1r_quote',
+          },
+          {
+            event_time: '2026-01-10T09:05:00Z',
+            bid: '100.60',
+            ask: '100.62',
+            reference_price: '100.60',
+            source: '5m:2026-01-10T09:00:00Z:loose_swing_quote',
+          },
+        ],
+      });
+
+      assert.equal(rejectedOutput.conclusion, 'PASS');
+      assert.equal(rejectedOutput.exits.length, 1);
+      assert.equal(rejectedOutput.exits[0].kind, 'plus_1R');
+      assert.equal(rejectedOutput.exits[0].result, 'executed');
+
+      const positions = dumpRowsForTable(rejectedOutput, 'positions');
+      const protections = dumpRowsForTable(rejectedOutput, 'protections');
+      assert.equal(protections.length, 1);
+      assert.equal(protections[0].quantity, positions[0].quantity);
+      // 保本价 = 入场均价 100.05 × (1 + 2×0.0005) 向下取 tick = 100.15。
+      assert.equal(protections[0].trigger_price, '100.15000000');
+      // 摆动候选更松，只收紧不放宽，因此没有再写库（最后写入仍是 +1R 当刻）。
+      assert.equal(protections[0].updated_at, '2026-01-10T08:40:00Z');
+    });
+  });
+});

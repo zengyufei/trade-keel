@@ -1,0 +1,242 @@
+{
+  "sample_id": "42-sqlite-fixed-smoke",
+  "conclusion": "PASS",
+  "state": "managing_position",
+  "signal": {
+    "t0": "2026-01-10T08:00:00Z",
+    "trigger_open_time": "2026-01-10T08:30:00Z",
+    "trigger_close_time": "2026-01-10T08:35:00Z",
+    "trigger_index": 6,
+    "direction": "long",
+    "close": "100.05",
+    "swing_price": "100.00000000",
+    "stop_price": "99.73000000",
+    "submit_time": "2026-01-10T08:35:01.000Z"
+  },
+  "rejection_reason": null,
+  "entry": {
+    "order": {
+      "client_order_id": "42-sqlite-fixed-smoke-entry",
+      "instId": "BTC-USDT",
+      "side": "buy",
+      "order_type": "limit",
+      "order_state": "filled",
+      "requested_quantity": "0.14900000",
+      "filled_quantity": "0.14900000",
+      "remaining_quantity": "0.00000000",
+      "limit_price": "100.15000000",
+      "average_price": "100.05000000",
+      "total_fee": "0.00745373",
+      "fee_currency": "USDT",
+      "fills": [
+        {
+          "fill_id": "42-sqlite-fixed-smoke-entry-f001",
+          "client_order_id": "42-sqlite-fixed-smoke-entry",
+          "instId": "BTC-USDT",
+          "side": "buy",
+          "quantity": "0.14900000",
+          "price": "100.05000000",
+          "notional": "14.90745000",
+          "fee_rate": "0.00050000",
+          "fee_amount": "0.00745373",
+          "fee_currency": "USDT",
+          "liquidity": "taker",
+          "filled_at": "2026-01-10T08:35:01.000Z",
+          "slice_index": 0
+        }
+      ],
+      "reason_code": null,
+      "matched_at": "2026-01-10T08:35:01.000Z"
+    },
+    "sizing": {
+      "ok": true,
+      "side": "long",
+      "product": "spot",
+      "quantity": "0.14900000",
+      "quantity_unit": "base",
+      "base_quantity": "0.14900000",
+      "contracts": null,
+      "stop_price": "99.73000000",
+      "stop_distance_ratio": "0.00419371",
+      "price_distance": "0.42000000",
+      "price_loss": "0.06258000",
+      "entry_fee": "0.00746118",
+      "exit_fee": "0.00742989",
+      "stop_slippage": "0.01485977",
+      "funding_buffer": "0.00000000",
+      "per_unit_loss": "0.61967000",
+      "planned_risk": "0.09233083",
+      "notional": "14.92235000",
+      "margin_required": null,
+      "leverage": 1,
+      "taker_fee_rate": "0.00050000",
+      "funding_rate_used": "0.00000000",
+      "funding_settlements": 0,
+      "max_holding_hours": null,
+      "budget_breakdown": {
+        "single_trade_risk_rate": "0.00500000",
+        "single_trade_risk_limit": "5.00000000",
+        "total_risk_limit": "15.00000000",
+        "total_risk_remaining": "15.00000000",
+        "total_risk_remaining_effective": "15.00000000",
+        "sub_budget_remaining": "15.00000000",
+        "user_max_notional": null,
+        "user_max_quantity": null,
+        "available_balance": "1000.00000000",
+        "max_quantity_by_single_trade_risk": "8.06881081",
+        "max_quantity_by_total_risk": "24.20643245",
+        "max_quantity_by_sub_budget": "0.14977533",
+        "max_quantity_by_user_max_notional": null,
+        "max_quantity_by_user_max_quantity": null,
+        "max_quantity_by_available_balance": "9.97506831",
+        "notional_per_unit": "100.15000000",
+        "margin_per_unit": null,
+        "budget_margin_per_unit": null,
+        "sub_budget_occupancy_per_unit": "100.15000000",
+        "available_balance_requirement_per_unit": "100.24994000",
+        "binding_constraint": "sub_budget"
+      }
+    },
+    "quantity": "0.14900000",
+    "average_price": "100.05000000",
+    "protection": {
+      "state": "active",
+      "covered_quantity": "0.14900000",
+      "uncovered_quantity": "0.00000000",
+      "reason_code": null
+    },
+    "gate": {
+      "action": "increase_risk",
+      "allowed": true,
+      "reason_code": null,
+      "uncovered_quantity": null,
+      "position_id": null,
+      "manual_review_required": false
+    }
+  },
+  "exits": [],
+  "same_bar_stop_first": false,
+  "not_run_reasons": [],
+  "rule_trace": [
+    "trigger:2026-01-10T08:35:00Z",
+    "signal:2026-01-10T08:35:00Z",
+    "submit:2026-01-10T08:35:01.000Z"
+  ],
+  "database_dump": [
+    {
+      "table": "orders",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "client_order_id": "42-sqlite-fixed-smoke-entry",
+        "intent_id": "42-sqlite-fixed-smoke-intent",
+        "exchange_order_id": null,
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "order_type": "limit",
+        "state": "filled",
+        "price": "100.15000000",
+        "quantity": "0.14900000",
+        "filled_quantity": "0.14900000",
+        "average_price": "100.05000000",
+        "fee_total": "0.00745373",
+        "currency": "USDT",
+        "reason_code": null,
+        "created_at": "2026-01-10T08:35:01.000Z",
+        "updated_at": "2026-01-10T08:35:01.000Z"
+      }
+    },
+    {
+      "table": "fills",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "fill_id": "42-sqlite-fixed-smoke-entry-f001",
+        "client_order_id": "42-sqlite-fixed-smoke-entry",
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "quantity": "0.14900000",
+        "price": "100.05000000",
+        "notional": "14.90745000",
+        "fee_rate": "0.00050000",
+        "fee_amount": "0.00745373",
+        "fee_currency": "USDT",
+        "liquidity": "taker",
+        "filled_at": "2026-01-10T08:35:01.000Z"
+      }
+    },
+    {
+      "table": "positions",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "position_id": "pos-42-sqlite-fixed-smoke-entry",
+        "instId": "BTC-USDT",
+        "base_ccy": "BTC",
+        "quote_ccy": "USDT",
+        "ownership": "strategy",
+        "direction": "long",
+        "state": "open",
+        "quantity": "0.14900000",
+        "average_entry_price": "100.05000000",
+        "realized_pnl": "0.00000000",
+        "margin": "14.90745000",
+        "leverage": "1.00000000",
+        "opened_at": "2026-01-10T08:35:01.000Z",
+        "updated_at": "2026-01-10T08:35:01.000Z"
+      }
+    },
+    {
+      "table": "protections",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "protection_id": "d01db5928b58fdc4b6dd816277e9c937",
+        "position_id": "pos-42-sqlite-fixed-smoke-entry",
+        "kind": "stop_loss",
+        "state": "active",
+        "quantity": "0.14900000",
+        "trigger_price": "99.73000000",
+        "confirmation_source": "sandbox_sim",
+        "exchange_order_id": null,
+        "reason_code": null,
+        "created_at": "2026-01-10T08:35:01.000Z",
+        "updated_at": "2026-01-10T08:35:01.000Z"
+      }
+    },
+    {
+      "table": "ledger_entries",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "entry_id": "42-sqlite-fixed-smoke-entry-f001-fee",
+        "entry_type": "fee",
+        "amount": "-0.00745373",
+        "currency": "USDT",
+        "instId": "BTC-USDT",
+        "reference_id": "42-sqlite-fixed-smoke-entry-f001",
+        "occurred_at": "2026-01-10T08:35:01.000Z",
+        "created_at": "2026-01-10T08:35:01.000Z"
+      }
+    },
+    {
+      "table": "risk_state",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "base_equity": "1000.00000000",
+        "ratio": "1.00000000",
+        "total_equity": "1000.00000000",
+        "realized_pnl": "0.00000000",
+        "net_deposit": "1000.00000000",
+        "day_reserved": "0.00000000",
+        "swing_reserved": "0.00000000",
+        "day_anchor": "1000.00000000",
+        "week_anchor": "1000.00000000",
+        "high_water": "1000.00000000",
+        "halt_flags": "none",
+        "updated_at": "2026-01-10T00:00:00Z"
+      }
+    }
+  ]
+}

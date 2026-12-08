@@ -1,0 +1,5 @@
+$ git diff --check
+exit=0
+
+$ git diff HEAD --check
+exit=0

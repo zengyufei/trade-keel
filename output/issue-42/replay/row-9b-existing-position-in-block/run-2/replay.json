@@ -1,0 +1,264 @@
+{
+  "sample_id": "42-row-9-existing-position-in-block",
+  "conclusion": "PASS",
+  "state": "completed",
+  "signal": {
+    "t0": "2026-01-10T08:00:00Z",
+    "trigger_open_time": "2026-01-10T08:30:00Z",
+    "trigger_close_time": "2026-01-10T08:35:00Z",
+    "trigger_index": 6,
+    "direction": "long",
+    "close": "100.05",
+    "swing_price": "100.00000000",
+    "stop_price": "99.73000000",
+    "submit_time": "2026-01-10T08:35:01.000Z"
+  },
+  "rejection_reason": "time_window_blocked",
+  "entry": {
+    "order": null,
+    "sizing": null,
+    "quantity": null,
+    "average_price": null,
+    "protection": null,
+    "gate": null
+  },
+  "exits": [
+    {
+      "event_time": "2026-01-10T08:35:00Z",
+      "kind": "stop_loss",
+      "result": "executed",
+      "order": {
+        "client_order_id": "42-row-9-existing-position-in-block-exit-0",
+        "instId": "BTC-USDT",
+        "side": "sell",
+        "order_type": "market",
+        "order_state": "filled",
+        "requested_quantity": "0.10000000",
+        "filled_quantity": "0.10000000",
+        "remaining_quantity": "0.00000000",
+        "limit_price": null,
+        "average_price": "99.70000000",
+        "total_fee": "0.00498500",
+        "fee_currency": "USDT",
+        "fills": [
+          {
+            "fill_id": "42-row-9-existing-position-in-block-exit-0-f001",
+            "client_order_id": "42-row-9-existing-position-in-block-exit-0",
+            "instId": "BTC-USDT",
+            "side": "sell",
+            "quantity": "0.10000000",
+            "price": "99.70000000",
+            "notional": "9.97000000",
+            "fee_rate": "0.00050000",
+            "fee_amount": "0.00498500",
+            "fee_currency": "USDT",
+            "liquidity": "taker",
+            "filled_at": "2026-01-10T08:35:00Z",
+            "slice_index": 0
+          }
+        ],
+        "reason_code": null,
+        "matched_at": "2026-01-10T08:35:00Z"
+      },
+      "detail": "退出已落库"
+    }
+  ],
+  "same_bar_stop_first": false,
+  "not_run_reasons": [],
+  "rule_trace": [
+    "trigger:2026-01-10T08:35:00Z",
+    "signal:2026-01-10T08:35:00Z",
+    "submit:2026-01-10T08:35:01.000Z",
+    "blocked:cme_maintenance",
+    "block_allows_exit:cme_maintenance:2026-01-10T08:35:00Z"
+  ],
+  "database_dump": [
+    {
+      "table": "orders",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "client_order_id": "seeded-existing-pos-entry",
+        "intent_id": "intent_sandbox_acct_issue_42_existingpos01",
+        "exchange_order_id": null,
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "order_type": "limit",
+        "state": "filled",
+        "price": "100.05000000",
+        "quantity": "0.10000000",
+        "filled_quantity": "0.10000000",
+        "average_price": "100.00000000",
+        "fee_total": "0.00500000",
+        "currency": "USDT",
+        "reason_code": null,
+        "created_at": "2026-01-10T08:00:00Z",
+        "updated_at": "2026-01-10T08:00:00Z"
+      }
+    },
+    {
+      "table": "orders",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "client_order_id": "42-row-9-existing-position-in-block-exit-0",
+        "intent_id": "42-row-9-existing-position-in-block-exit-intent-0",
+        "exchange_order_id": null,
+        "instId": "BTC-USDT",
+        "side": "sell",
+        "order_type": "market",
+        "state": "filled",
+        "price": null,
+        "quantity": "0.10000000",
+        "filled_quantity": "0.10000000",
+        "average_price": "99.70000000",
+        "fee_total": "0.00498500",
+        "currency": "USDT",
+        "reason_code": null,
+        "created_at": "2026-01-10T08:35:00Z",
+        "updated_at": "2026-01-10T08:35:00Z"
+      }
+    },
+    {
+      "table": "fills",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "fill_id": "seeded-existing-pos-entry-f001",
+        "client_order_id": "seeded-existing-pos-entry",
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "quantity": "0.10000000",
+        "price": "100.00000000",
+        "notional": "10.00000000",
+        "fee_rate": "0.00050000",
+        "fee_amount": "0.00500000",
+        "fee_currency": "USDT",
+        "liquidity": "taker",
+        "filled_at": "2026-01-10T08:00:00Z"
+      }
+    },
+    {
+      "table": "fills",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "fill_id": "42-row-9-existing-position-in-block-exit-0-f001",
+        "client_order_id": "42-row-9-existing-position-in-block-exit-0",
+        "instId": "BTC-USDT",
+        "side": "sell",
+        "quantity": "0.10000000",
+        "price": "99.70000000",
+        "notional": "9.97000000",
+        "fee_rate": "0.00050000",
+        "fee_amount": "0.00498500",
+        "fee_currency": "USDT",
+        "liquidity": "taker",
+        "filled_at": "2026-01-10T08:35:00Z"
+      }
+    },
+    {
+      "table": "positions",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "position_id": "pos-seeded-existing-pos-entry",
+        "instId": "BTC-USDT",
+        "base_ccy": "BTC",
+        "quote_ccy": "USDT",
+        "ownership": "strategy",
+        "direction": "long",
+        "state": "closed",
+        "quantity": "0.00000000",
+        "average_entry_price": "100.00000000",
+        "realized_pnl": "-0.03000000",
+        "margin": "0.00000000",
+        "leverage": "1.00000000",
+        "opened_at": "2026-01-10T08:00:00Z",
+        "updated_at": "2026-01-10T08:35:00Z"
+      }
+    },
+    {
+      "table": "protections",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "protection_id": "ed353d60a741cbbf52e81c54d773dee0",
+        "position_id": "pos-seeded-existing-pos-entry",
+        "kind": "stop_loss",
+        "state": "active",
+        "quantity": "0.10000000",
+        "trigger_price": "99.73000000",
+        "confirmation_source": "sandbox_sim",
+        "exchange_order_id": null,
+        "reason_code": null,
+        "created_at": "2026-01-10T08:00:00Z",
+        "updated_at": "2026-01-10T08:00:00Z"
+      }
+    },
+    {
+      "table": "ledger_entries",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "entry_id": "seeded-existing-pos-entry-f001-fee",
+        "entry_type": "fee",
+        "amount": "-0.00500000",
+        "currency": "USDT",
+        "instId": "BTC-USDT",
+        "reference_id": "seeded-existing-pos-entry-f001",
+        "occurred_at": "2026-01-10T08:00:00Z",
+        "created_at": "2026-01-10T08:00:00Z"
+      }
+    },
+    {
+      "table": "ledger_entries",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "entry_id": "42-row-9-existing-position-in-block-exit-0-f001-fee",
+        "entry_type": "fee",
+        "amount": "-0.00498500",
+        "currency": "USDT",
+        "instId": "BTC-USDT",
+        "reference_id": "42-row-9-existing-position-in-block-exit-0-f001",
+        "occurred_at": "2026-01-10T08:35:00Z",
+        "created_at": "2026-01-10T08:35:00Z"
+      }
+    },
+    {
+      "table": "ledger_entries",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "entry_id": "42-row-9-existing-position-in-block-exit-0-f001-pnl",
+        "entry_type": "realized_pnl",
+        "amount": "-0.03000000",
+        "currency": "USDT",
+        "instId": "BTC-USDT",
+        "reference_id": "42-row-9-existing-position-in-block-exit-0-f001",
+        "occurred_at": "2026-01-10T08:35:00Z",
+        "created_at": "2026-01-10T08:35:00Z"
+      }
+    },
+    {
+      "table": "risk_state",
+      "row": {
+        "mode": "sandbox",
+        "account_id": "acct_issue_42",
+        "base_equity": "1000.00000000",
+        "ratio": "1.00000000",
+        "total_equity": "1000.00000000",
+        "realized_pnl": "0.00000000",
+        "net_deposit": "1000.00000000",
+        "day_reserved": "0.00000000",
+        "swing_reserved": "0.00000000",
+        "day_anchor": "1000.00000000",
+        "week_anchor": "1000.00000000",
+        "high_water": "1000.00000000",
+        "halt_flags": "none",
+        "updated_at": "2026-01-10T00:00:00Z"
+      }
+    }
+  ]
+}
