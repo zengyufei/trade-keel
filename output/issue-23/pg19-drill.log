@@ -1,0 +1,4 @@
+drill verdict: pass
+drill exit status: 0
+source before/after snapshot diff: 0 (0 means identical)
+reconcile exit status: 0

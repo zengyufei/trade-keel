@@ -1,0 +1,16 @@
+== go test ==
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline	[no test files]
+?   	github.com/zengyufei/trade-keel/services/kline/cmd/kline-drill	[no test files]
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/cli	1.009s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/collect	2.759s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/config	0.334s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/drill	0.525s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/itest	0.318s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/migrate	0.296s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/okx	0.761s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/pgwire	0.351s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/realtime	1.143s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/store	0.276s
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/wsconn	0.326s
+?   	github.com/zengyufei/trade-keel/services/kline/internal/wstest	[no test files]
+test: exit 0

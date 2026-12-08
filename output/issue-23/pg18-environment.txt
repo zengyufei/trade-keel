@@ -1,0 +1,14 @@
+label: pg18
+source image: postgres:18
+source image digest: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+target image: postgres:18
+target image digest: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+source server: postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+target server: postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+source endpoint: <redacted>:32798
+target endpoint: <redacted>:32799
+source database: tk_test_issue23_pg18_source
+target database: tk_test_issue23_pg18_restore_target
+host: Darwin 27.0.0 arm64
+go: go version go1.27.4 darwin/arm64
+docker engine: 29.8.2

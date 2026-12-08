@@ -1,0 +1,5 @@
+command: GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...
+cross-build: exit 0 (compiled only, not run on a Linux host)
+command: GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o <tmp>/kline-drill ./cmd/kline-drill
+binary: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=QEEZcA2RsTk8-lFV92iJ/pa-vBNwr39j-krhSL1ph/nN-Mga1OufXmZjGYwLK7/UtbbnrmUhKkslLQyfuev, BuildID[sha1]=1678dd1e4386d6b0d110f0f94bdf2a9211a60422, with debug_info, not stripped
+sha256: e3fa52b416915785d22e83b9d70bd6dcb4cc80c8a12b71906c3f68c89d8fbb90

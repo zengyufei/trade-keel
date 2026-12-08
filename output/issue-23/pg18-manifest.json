@@ -1,0 +1,17 @@
+{
+  "artifact": "tk_test_issue23_pg18_source-20261208T105640Z.tkbk",
+  "artifact_sha256": "7fc58de92246faf327cbd568d159ea7c371d075a1b6cf9d7e66ec4b71a341a4c",
+  "artifact_bytes": 11022,
+  "plaintext_sha256": "b380d3cc287ef4d2dbae02fa8b012f29a9969e3fea0db6be3efd0497676b6ca8",
+  "plaintext_bytes": 10853,
+  "key_label": "k1-drill-pg18",
+  "key_derivation": "raw-aes-256",
+  "source_database": "tk_test_issue23_pg18_source",
+  "source_server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "source_database_bytes": 8287935,
+  "backup_elapsed_ms": 129,
+  "restore_target_database": "tk_test_issue23_pg18_restore_target",
+  "restore_target_server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+  "restore_elapsed_ms": 62,
+  "created_at": "2026-12-08T10:56:40Z"
+}

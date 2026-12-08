@@ -1,0 +1,103 @@
+{
+  "database": "tk_test_issue23_cross_restore_target",
+  "server_version": "19.0 (Debian 19.0-2.pgdg13+1)",
+  "database_bytes": 8280607,
+  "migrations": [
+    {
+      "version": 1,
+      "name": "k1_schema_v1",
+      "checksum_up": "6e2421e5e2b2d07c39d65e37a0e1b06272503a7e544315e50f9e7c62cabf97af",
+      "checksum_down": "600b5a460c11171633d77c2cc8ac66d5d5bc40855eac61dfffb1c49510d105e0"
+    }
+  ],
+  "candle_groups": [
+    {
+      "exchange": "okx",
+      "inst_id": "BTC-USDT",
+      "bar": "1h",
+      "rows": 24,
+      "min_open_time": "2026-01-01T00:00:00Z",
+      "max_open_time": "2026-01-01T23:00:00Z"
+    },
+    {
+      "exchange": "okx",
+      "inst_id": "BTC-USDT",
+      "bar": "5m",
+      "rows": 24,
+      "min_open_time": "2026-01-01T00:00:00Z",
+      "max_open_time": "2026-01-01T01:55:00Z"
+    },
+    {
+      "exchange": "okx",
+      "inst_id": "ETH-USDT",
+      "bar": "1h",
+      "rows": 24,
+      "min_open_time": "2026-01-01T00:00:00Z",
+      "max_open_time": "2026-01-01T23:00:00Z"
+    },
+    {
+      "exchange": "okx",
+      "inst_id": "ETH-USDT",
+      "bar": "5m",
+      "rows": 24,
+      "min_open_time": "2026-01-01T00:00:00Z",
+      "max_open_time": "2026-01-01T01:55:00Z"
+    }
+  ],
+  "candle_rows": 96,
+  "task_states": [
+    {
+      "state": "cancelled",
+      "rows": 1
+    },
+    {
+      "state": "failed",
+      "rows": 1
+    },
+    {
+      "state": "pending",
+      "rows": 1
+    },
+    {
+      "state": "running",
+      "rows": 1
+    },
+    {
+      "state": "succeeded",
+      "rows": 1
+    }
+  ],
+  "task_rows": 5,
+  "cursors": [
+    {
+      "inst_id": "BTC-USDT",
+      "bar": "1h",
+      "task_id": 2,
+      "last_confirmed_open_time": "2026-01-01T23:00:00Z"
+    },
+    {
+      "inst_id": "BTC-USDT",
+      "bar": "5m",
+      "task_id": 1,
+      "last_confirmed_open_time": "2026-01-01T01:55:00Z"
+    },
+    {
+      "inst_id": "ETH-USDT",
+      "bar": "1h",
+      "task_id": 4,
+      "last_confirmed_open_time": "2026-01-01T23:00:00Z"
+    },
+    {
+      "inst_id": "ETH-USDT",
+      "bar": "5m",
+      "task_id": 3,
+      "last_confirmed_open_time": "2026-01-01T01:55:00Z"
+    }
+  ],
+  "digests": {
+    "backfill_cursor": "6fb855e179f5a7171e80106a139b71792f77d1f6252aa1868ccef834c723e56c",
+    "candle": "1ca65639fe4913b4d6529ea24d6ec97d2654fdd637f7278815c0e2406dcbe667",
+    "collect_task": "d515bae7fd92a304ebde80223e525162a43934d3712064b31577d0518ec89bcc",
+    "schema_migration": "99a90939374f3e2ebee3993dd59e0973d2d8ee3dc79d99fda4dee10fb41f3604"
+  }
+}

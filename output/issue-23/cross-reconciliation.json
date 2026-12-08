@@ -1,0 +1,5 @@
+{
+  "source": "tk_test_issue23_cross_source",
+  "target": "tk_test_issue23_cross_restore_target",
+  "mismatches": []
+}
