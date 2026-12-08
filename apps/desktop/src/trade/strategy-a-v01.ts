@@ -341,9 +341,8 @@ function findCandidate(fixture: ReplayFixture): {
   const four = sorted(fixture.candles['4h']);
   const trace: string[] = [];
   let hasValidIndicatorWindow = false;
-  let sawPullback = false;
   let sawInvalidation = false;
-  let sawSetupExpired = false;
+  let lastSetupOutcome: 'none' | 'expired' | 'live' = 'none';
   let activeLockUntilMs: number | null = null;
 
   for (const oneCandle of one) {
@@ -399,7 +398,7 @@ function findCandidate(fixture: ReplayFixture): {
     if (!intersects || !sideOfBand) {
       continue;
     }
-    sawPullback = true;
+    lastSetupOutcome = 'live';
     const setupIntake = `intake:1h:${oneCandle.close_time}`;
     if (!trace.includes(setupIntake)) {
       trace.push(setupIntake);
@@ -484,7 +483,7 @@ function findCandidate(fixture: ReplayFixture): {
         // 锁只回到本 setup 的 t0，因此 setup 存续期内已纳入的 1h 收盘
         // 仍可作为下一个 setup 的起点（新 setup 必须来自新的 1h 收盘）。
         trace.push(`expired:${trigger.open_time}`);
-        sawSetupExpired = true;
+        lastSetupOutcome = 'expired';
         setupEndedMs = oneCloseMs;
         break;
       }
@@ -578,7 +577,7 @@ function findCandidate(fixture: ReplayFixture): {
   if (!hasValidIndicatorWindow) {
     return { signal: null, reason: 'observable_only', stateWhenNoSignal: 'waiting_pullback', trace };
   }
-  if (sawSetupExpired) {
+  if (lastSetupOutcome === 'expired') {
     return { signal: null, reason: 'setup_expired', stateWhenNoSignal: 'ended', trace };
   }
   return {

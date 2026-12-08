@@ -14,7 +14,7 @@
  */
 
 import { Decimal } from './decimal';
-import { roundStopPrice } from './rounding';
+import { roundInwardPrice } from './rounding';
 import { STOP_SLIPPAGE_RATE, type SizingProduct } from './sizing';
 
 /** §7.3 的方向口径（多头 `bid`、空头 `ask` 的可成交方向报价）。 */
@@ -174,7 +174,8 @@ export function quoteForTargetNet(
 
 /**
  * 契约 §7.3 的 `fee_breakeven_price`（扣费保本价，`net_gain_per_unit = 0` 的解）：
- * 按 tick 向「收紧」方向取整（多头向下、空头向上），**只收紧不放宽**。
+ * 按 tick 向**收紧**方向取整（多头向上、空头向下），取整后在该价位平仓的净收益 ≥ 0。
+ * **不得**沿用初始止损 `roundStopPrice` 的「向风险不利方向」，那对保本价正好是放宽。
  */
 export function feeBreakevenPrice(
   direction: RTradeDirection,
@@ -183,5 +184,5 @@ export function feeBreakevenPrice(
   tickSize: Decimal,
 ): Decimal {
   const raw = quoteForTargetNet(direction, actualAveragePrice, costs, Decimal.ZERO);
-  return roundStopPrice(raw, tickSize, direction);
+  return roundInwardPrice(raw, tickSize, direction);
 }
