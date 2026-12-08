@@ -1,4 +1,10 @@
-git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
-exit=0
-git diff --check 12d2449318086bb3b6443c5c1c0a3947bc237fa1..HEAD
-exit=0
+指定起点 12d2449318086bb3b6443c5c1c0a3947bc237fa1
+初次 fetch 对照 origin/main 12d2449318086bb3b6443c5c1c0a3947bc237fa1
+最终 fetch 对照 origin/main 12d2449318086bb3b6443c5c1c0a3947bc237fa1
+验证提交 341ef058dc59818cfc71eee01cd687e3d0bb4700（证据文件提交后在最终 PR head 再次复跑）
+
+$ git merge-tree --write-tree origin/main HEAD
+exit=0（无合并冲突）
+
+$ git diff --check origin/main...HEAD
+exit=0（无输出）
