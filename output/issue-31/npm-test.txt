@@ -1,0 +1,532 @@
+
+> trade-keel-desktop@0.1.0 test
+> npm run build && node --test test/*.test.mjs && npm run scan:ipc && npm run scan:storage && npm run scan:trade
+
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+(node:30530) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 默认服务图：required / optional 与依赖声明符合 ADR-0008 (2.775791ms)
+✔ 全部就绪：静态上下文与注入对象可用，能力位全为 false (7.49925ms)
+✔ 故障注入必需服务：隔离 + 反向停止 + 脱敏原因 (2.946542ms)
+✔ 故障注入可选服务：host_state=degraded，必需服务仍就绪 (2.198959ms)
+✔ 故障注入根上下文：下游全部 skipped，host_state=not_ready (0.305042ms)
+✔ 故障注入本机状态库：必需服务失败，宿主 fail fast 进入 not_ready (0.245958ms)
+✔ 全部就绪：host_state=ready，快照字段为 service_state / host_state (7.343291ms)
+✔ required 失败即 fail fast：不再启动后续服务，依赖方 skipped，已启动者反向停止 (0.826292ms)
+✔ optional 失败：不阻断其它服务，全部必需就绪时 host_state=degraded (1.138ms)
+✔ optional 失败 + required 失败：host_state 仍为 not_ready (0.192875ms)
+✔ required 失败即 fail fast：首个失败后不再尝试启动任何后续服务 (0.121833ms)
+✔ required 失败即 fail fast：传递依赖者 skipped，与失败服务无关者保持 stopped (0.130417ms)
+✔ 缺依赖：启动任何 host_service 之前失败，host_state=not_ready 且逐模块给出原因 (0.156834ms)
+✔ 循环依赖：启动任何 host_service 之前失败 (0.144959ms)
+✔ explicit_quit：按启动的严格反向顺序停止，host_state 走 stopping → stopped (0.21175ms)
+✔ 停止失败不阻断其它服务停止，并记录 stop_failed (0.189416ms)
+✔ 启动失败后再次 stop：不会重复停止已停止的服务 (0.128917ms)
+✔ 重复 start 不会重复启动；stop 后可重新启动 (0.143625ms)
+✔ 并发 start 只启动一次 (0.080458ms)
+✔ 订阅者抛错不影响宿主状态推进 (0.162208ms)
+✔ 启动前快照为 stopped / not_started (0.0605ms)
+✔ explicit_quit：先停止宿主（explicit_quit），再销毁窗口，最后退出应用 (0.6495ms)
+✔ explicit_quit 幂等：重复触发只停止一次、只退出一次 (0.144709ms)
+✔ 宿主停止抛错时仍销毁窗口并退出，避免退出路径卡死 (0.12775ms)
+✔ 关闭窗口：非退出态只隐藏，explicit_quit 发起后才允许真正关闭 (0.055833ms)
+✔ 拓扑排序：依赖先于被依赖方启动，同层保持声明顺序 (3.406166ms)
+✔ 拓扑排序：声明顺序稳定，可重复得到同一结果 (0.102041ms)
+✔ 缺依赖：抛 missing_dependency，且不返回任何启动顺序 (0.269791ms)
+✔ 循环依赖：抛 dependency_cycle 并给出环路径 (0.174083ms)
+✔ 自依赖：按循环依赖处理 (0.074ms)
+✔ 重复标识：抛 duplicate_service (0.059583ms)
+✔ 只注册清单里的 renderer 可调用通道；host:state 不注册到 ipcMain (10.161875ms)
+✔ 未知通道没有 handler，也不会误接到已有 handler (0.502833ms)
+✔ 允许的调用：快照 / 登录启动 / 显式退出 / 隐藏窗口 (0.706291ms)
+✔ 错误 sender：子 frame / 其他 webContents / null 一律 ipc_forbidden 且不执行动作 (0.807625ms)
+✔ 参数校验：无参通道收到任何参数即 ipc_bad_args (0.259792ms)
+✔ 拒绝只记一条日志：不重复、不回显来源信息 (0.2105ms)
+✔ 参数校验：launch-at-login:set 只接受恰好一个 boolean (0.303417ms)
+✔ 宿主内部异常只回稳定码，堆栈与内部细节不跨 IPC 边界 (0.245667ms)
+✔ 合成标记不得出现在快照、IPC 错误与日志里 (0.464375ms)
+✔ 快照载荷只含契约 §6 字段（跨 IPC 视角） (0.277084ms)
+✔ sender 校验：主窗口顶层 frame + 本应用 renderer 入口被接受 (0.432792ms)
+✔ sender 校验：子 frame / 其他 webContents / null / 缺失 frame 一律拒绝 (0.065541ms)
+✔ sender 校验：主窗口尚未建立时（mainFrame 为 null）一律拒绝 (0.05125ms)
+✔ sender 校验：file:// 形态必须解析后等于 renderer 入口 (0.0555ms)
+✔ sender 校验：dev server 形态必须是 localhost 且 origin 等于实际加载地址 (0.067333ms)
+✔ sender 校验：未配置 dev origin 时 http(s) 形态一律拒绝 (0.048958ms)
+✔ sender 校验：非法 URL 与非 http/file 协议一律拒绝 (0.05075ms)
+✔ 参数校验：无参通道收到任何参数即失败 (0.052375ms)
+✔ 参数校验：exact_boolean 只接受恰好一个 boolean (0.053917ms)
+✔ 边界错误：只有三个稳定码、固定短句，堆栈是固定串 (0.520958ms)
+✔ 快照白名单：只保留契约 §6 字段 (0.969667ms)
+✔ 快照白名单：startup_error 为 null 时保持 null (0.049459ms)
+✔ createSenderPolicy 归一化缺省值 (0.046667ms)
+✔ 清单通道集合与契约文档 §3 完全一致 (0.619125ms)
+✔ 方向与传输形态符合契约：host:state 只主进程 → 渲染进程 (0.074542ms)
+✔ 参数 schema 与返回类型符合契约 §3 / §5 (0.08425ms)
+✔ preload 方法名在清单内唯一，且 renderer 可调用集合与方法集合一一对应 (0.067209ms)
+✔ 错误码只有三个，message 是固定短句且以错误码开头 (0.077333ms)
+✔ readIpcErrorCode 能从 Electron 加前缀的跨进程错误里读出稳定码 (0.078917ms)
+✔ toRendererIpcError 只输出稳定码与固定短句 (0.075417ms)
+✔ 默认关闭：只读不写系统登录项 (1.238125ms)
+✔ 用户显式开启/关闭：写入登录项且不隐藏应用（静默到 Dock） (0.255375ms)
+✔ wasLaunchedAtLogin：登录项拉起或系统隐藏拉起都算登录启动 (0.123916ms)
+✔ 初始可见性：非登录启动一律显示主窗口 (0.113375ms)
+✔ 初始可见性：登录启动静默到 Dock，唯一例外是 host_state=not_ready (0.104583ms)
+✔ preload 暴露的方法集合与清单双向相等（无遗漏、无多余） (0.631708ms)
+✔ preload 方法集合与 renderer 可调用集合双向一致 (0.11275ms)
+✔ preload 不暴露 ipcRenderer 本体，也没有通用 invoke/send 逃生口 (0.068667ms)
+✔ 每个具名方法都路由到清单里对应的通道 (0.167ms)
+✔ host:state 只以回调形式暴露，不提供 send (0.069584ms)
+✔ invoke 的跨进程错误被归一成稳定码与固定短句 (0.246333ms)
+✔ invoke 的未知错误被归一成 ipc_internal，不泄露内部细节 (0.085875ms)
+✔ redact：键值形态的凭证被替换 (1.797166ms)
+✔ redact：非敏感键不得吞掉后面的凭证键值（回归） (0.149041ms)
+✔ redact：Authorization / Bearer、URL 凭证与私钥块 (0.092334ms)
+✔ redactFields：命中凭证键名整体替换，嵌套与数组递归脱敏 (0.794041ms)
+✔ describeError：只取 name 与 message，不带 stack (0.073ms)
+✔ createRedactingLogger：message 与字段都脱敏 (0.183917ms)
+✔ 宿主快照与日志都不含合成敏感标记（REQ-G-03） (1.350333ms)
+✔ 渲染进程产物能真实渲染快照（DOM 断言不是空断言） (3.78675ms)
+✔ DOM 文本不含合成标记；失败原因显示为已脱敏文本 (4.418083ms)
+✔ 渲染进程产物里没有 Node 能力入口（fs / process.env / require） (0.603042ms)
+✔ 已有实例：新实例立刻退出，不注册 second-instance，不创建第二个 desktop_host (1.929416ms)
+✔ 首个实例：持有锁并注册 second-instance，收到重复启动时聚焦已有窗口 (2.738917ms)
+(node:30542) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 崩溃恢复：SIGKILL 后已提交事务可见 (79.81425ms)
+✔ 崩溃恢复：SIGKILL 后未提交事务不可见 (118.902917ms)
+✔ 崩溃恢复：未提交事务的写锁在重开后已释放 (54.685125ms)
+✔ 并发写：多进程同时写，全部行都在且不丢写 (71.859167ms)
+(node:30543) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 建库：打开即建表 + WAL 生效 + 重开后数据可读回 (7.454292ms)
+✔ 打开参数：journal_mode=WAL、foreign_keys=ON、busy_timeout=5000、synchronous=FULL (2.755791ms)
+✔ 数据库路径：环境变量可覆盖，未覆盖时落在用户数据目录 (0.297791ms)
+✔ 迁移：schema_migrations 记账完整，up 幂等 (3.084958ms)
+✔ 迁移：down 可回退到指定版本，且保留 schema_migrations 记账 (5.10225ms)
+✔ 迁移：down 目标非法时明确报错 (2.882458ms)
+✔ 迁移：库里版本高于本 runner 认识的最高版本时拒绝继续 (4.140208ms)
+✔ 迁移：库里存在本 runner 不认识的版本时拒绝继续 (4.387125ms)
+✔ 迁移：已应用版本的校验和漂移时拒绝继续，不静默覆盖旧库 (5.735083ms)
+✔ 迁移：某个版本 DDL 失败时该版本事务回滚并报错，不留下半截 schema (2.353083ms)
+✔ 事务：多步写入在单事务里整体生效，中途抛错整体回滚 (5.419292ms)
+✔ 事务：嵌套事务被拒绝 (2.409667ms)
+✔ 事务：意图与审计事件在同一个事务里提交 (8.07675ms)
+✔ 隔离：跨模式读写互不可见 (2.778875ms)
+✔ 隔离：非法模式与非法 account_id 被拒绝 (2.341625ms)
+✔ 审计事件：追加写，UPDATE / DELETE 被数据库层拒绝 (4.311375ms)
+✔ 审计事件：五要素缺一不可写入 (2.896166ms)
+✔ 短缓存：到期即不可见，清理只删过期行 (2.881583ms)
+✔ 短缓存：TTL 非法时拒绝写入 (2.504417ms)
+✔ 敏感值：凭证类键名与已登记敏感值都拒绝入库，DB 字节里查无此值 (4.208792ms)
+✔ 敏感值：非敏感配置正常读写 (3.440583ms)
+✔ 静态扫描：渲染进程与 preload 无 fs / child_process / process.env / 通用 invoke (7.960833ms)
+✔ 静态扫描：注释里的能力描述不会被误判为真实调用 (0.1565ms)
+✔ 静态扫描：字符串字面量里的 require 不会被当成注释吃掉 (0.136375ms)
+✔ 静态扫描：src/trade 与 dist/trade 均无违规 (87.530458ms)
+✔ 静态扫描：注释里的能力描述不会被误判为真实调用 (0.150459ms)
+✔ 静态扫描：字符串字面量里的端点不会被当成注释吃掉 (0.08525ms)
+✔ 静态扫描：能抓到注入的违规样本 (0.731625ms)
+(node:30546) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 隔离库：版本 3 迁移后 risk_state 与 ledger_entries 可用（本票无新增迁移） (11.826917ms)
+✔ 固定账本样本：写入 ledger_entries 后读回的资金基数与公式一致 (8.441959ms)
+✔ P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读回 (12.997166ms)
+✔ P1 分批入金：隔离库重放入金后读回仍为负的 T (8.843ms)
+✔ 预算快照 → risk_state 行 → 读回，逐字段一致 (3.789292ms)
+✔ 配置审计使用既有追加表，按账户与模式读回请求及重算依据 (3.108125ms)
+✔ (mode, account_id) 隔离：预算与 risk_state 行互不覆盖 (2.990958ms)
+✔ Down 在有数据时拒绝回滚：本票没有引入不可回滚的结构变更 (4.810875ms)
+✔ AC1：沙盘初始本金默认 1000 USDT，且可配置 (22.971333ms)
+✔ AC1：T = T0 + 已实现盈亏 + 净入金 − 净出金 (0.345458ms)
+✔ AC1：已实现盈亏、入金、出金改变 T (4.106541ms)
+✔ AC1：未实现盈亏不改变 T (0.775875ms)
+✔ AC2：r 两端点与中间值，日内 / 波段预算与公式逐位一致 (3.880208ms)
+✔ AC2：r 越界被拒绝 (0.807166ms)
+✔ AC2：两个基础权重固定，释放的底牌按 35.7 : 31.4 整体重新分配 (5.856084ms)
+✔ AC3：底牌不进入自动交易，日内与波段不互借 (1.952667ms)
+✔ AC3：压缩底牌后释放的比例按固定权重分配到日内与波段 (0.170666ms)
+✔ AC3：区分预算基数、占用、余量与可用余额 (0.18575ms)
+✔ AC3：订单转持仓不重复计算占用本金 (1.945042ms)
+✔ AC3：可用余额不足时给出 risk_insufficient_balance (0.402083ms)
+✔ AC4：预算按模式 / 账户隔离 (0.338958ms)
+✔ AC4：非沙盘模式必须显式注入 T0（本票不连接真实余额） (0.822542ms)
+✔ AC4：配置变化与重算原因可解释并可供审计 (1.153541ms)
+✔ AC4：固定账本样本与公式结果一致 (0.452792ms)
+✔ 出金超过资金基数时失败关闭，不产生负预算 (2.124875ms)
+✔ P1：已记账 realized_pnl 耗尽本金后仍消费一次并关闭两桶准入 (0.737459ms)
+✔ P1：已记账 fee 耗尽本金后仍消费一次并关闭两桶准入 (0.295042ms)
+✔ P1：已记账 funding_fee 耗尽本金后仍消费一次并关闭两桶准入 (0.445583ms)
+✔ P1 分批入金：负 T 时入金留痕，补足后两桶恢复准入 (0.227583ms)
+✔ P1 分批入金：负 T 时提高本金与单独调整底牌均可留痕 (0.157084ms)
+✔ P1 分批入金：负 T 时拒绝出金和负金额入金，快照及留痕不变 (0.184875ms)
+✔ P1 分批入金：下调本金会使 T 转负时整次配置变更被拒绝 (0.277125ms)
+✔ P1：可用余额为零时两桶均返回余额不足，即使 T 为正 (0.122541ms)
+✔ risk_state 行只填本票负责的字段，风险字段由调用方提供 (0.320709ms)
+✔ 定点十进制：解析与对外字符串固定 8 位小数 (1.38975ms)
+✔ 定点十进制：非法字面量一律拒绝 (0.344208ms)
+✔ 定点十进制：加减乘除与比较全部精确 (0.208625ms)
+✔ 定点十进制：乘法不丢中间精度（16 位标度），对外再舍入到 8 位 (0.054459ms)
+✔ 定点十进制：除法舍入模式可显式指定 (0.070834ms)
+✔ 取整口径：数量向下取交易单位 (0.125083ms)
+✔ 取整口径：价格按 tick 按方向取整 (0.091375ms)
+✔ 取整口径：买入限价向下取 tick、卖开限价向上取 tick (0.067042ms)
+✔ 取整口径：止损向风险更不利方向取整，压力目标向上取 tick (0.063ms)
+✔ 取整口径：止损距离用取整后的止损校验，超限即弃单 (0.11725ms)
+(node:30550) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ first target is 50% of original Q0, floored to lot, and never re-halved (1.139375ms)
+✔ first target below minimum closes the whole tradable position instead of splitting dust (0.1155ms)
+✔ full exit floors to lot; sub-lot dust is separated and reduce-only close may go below min (0.122333ms)
+✔ fill plan is trimmed to the confirmed missing quantity of the same exit plan (0.416375ms)
+✔ exit plan reconciliation only counts fills whose order report is reconciled (0.229875ms)
+✔ missing half-exit quantity below minimum is recorded as dust, not sold (0.143167ms)
+✔ reduce-only executor rejects increasing or reversing exposure (12.582917ms)
+✔ close-position below minimum is allowed only as reduce-only whole-position close (7.147459ms)
+✔ full-exit plan is immutable and cancels any future first-target split (0.220125ms)
+✔ adopting a prior half exit keeps original Q0 and only fills the missing quantity (0.183542ms)
+✔ exit plan rows are scope-bound like every other trade entity (4.487417ms)
+✔ 固定样本：EMA20/EMA50/ATR14/ADX14 逐根与独立实现一致（相对容差 ≤ 1e-9） (6.829583ms)
+✔ 固定样本：computeAtTarget 与序列末项一致 (2.918375ms)
+✔ 手算表：EMA 首 N 个 close 的简单平均初始化，之后按 2/(N+1) 递推 (0.357708ms)
+✔ 手算表：TR 取三个候选的最大值，首根无前收时取 high−low (0.128667ms)
+✔ 手算表：ATR14 首 14 个 TR 均值初始化，之后 Wilder 递推 (0.314375ms)
+✔ 手算表：+DM/−DM 按「不大于则 0」规则，Wilder 平滑后 DI/DX/ADX 逐项对齐 (0.261041ms)
+✔ 平滑 TR 与 ATR 同口径（首 14 个均值 + Wilder 递推） (1.679708ms)
+✔ Wilder 平滑：首 period 个均值，之后 (prev×(period−1)+current)/period (0.085541ms)
+✔ 零分母：平滑 TR = 0 ⇒ DI 全 0；DI 分母 = 0 ⇒ DX = 0；ADX = 0 (0.391375ms)
+✔ 数据不足：目标及之前不足 200 根 → 只观察，不返回任何数值 (0.403375ms)
+✔ 目标为第一根：窗口只有 1 根 → 只观察 (1.11325ms)
+✔ 目标缺失：目标 K 线不在输入序列里 → 只观察 (0.828791ms)
+✔ 窗口内有缺口：相邻 K 线间隔大于一个周期 → 只观察 (0.722584ms)
+✔ 周期不对齐：起点不在 UTC 网格上 → 只观察 (0.582458ms)
+✔ 周期不匹配：收盘时间不等于起点加周期时长 → 只观察 (0.503125ms)
+✔ 未确认收盘：窗口内存在 provisional K 线 → 只观察 (0.867ms)
+✔ 时间安全：目标之后的 K 线不影响结果（截断后缀一致） (2.218416ms)
+✔ 时间安全：目标之后追加极端价格也不影响结果 (1.067083ms)
+✔ 时间安全：目标之后的坏数据（非法十进制）既不报错也不影响结果 (1.422667ms)
+✔ 时间安全：换一个更晚的目标，截断到该目标后的结果一致 (1.488917ms)
+✔ 重复回放：同一输入反复计算结果完全一致 (2.343916ms)
+✔ 输入契约：非法十进制、非 UTC 时间戳、重复 K 线、非法周期都抛输入错误 (0.870584ms)
+✔ 窗口只含已收盘 K 线：目标之后的 provisional 不影响结果 (1.087166ms)
+✔ 静态边界：指标模块不做 I/O、不碰存储层、不引入 Electron (0.6765ms)
+(node:30553) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 同名账户与订单：不同模式 / 账户互不可见 (8.0585ms)
+✔ 跨模式 / 跨账户读写一律拒绝（稳定错误码 trade_scope_violation） (3.303667ms)
+✔ 重启后隔离依然成立（恢复不串用） (13.030125ms)
+✔ account_id 必须是逻辑标识：路径 / 密钥形态一律拒绝 (0.167667ms)
+✔ 沙盘执行路径不产生任何交易所写请求（注入 transport spy） (4.309417ms)
+✔ demo / live 在本阶段不可执行（只允许禁用连接状态与合成数据） (3.340833ms)
+✔ 开仓：建立多头持仓，未实现盈亏现算且不入账 (0.633791ms)
+✔ 加仓：按名义额加权均价 (0.095167ms)
+✔ 平仓：结转已实现盈亏并把仓位置为 closed (0.096875ms)
+✔ 部分平仓：剩余数量保留，状态进入 closing (0.072958ms)
+✔ 反手：反向数量超过持仓时翻转为新方向仓位 (0.070708ms)
+✔ 账本：资金费、入金、出金与净额 (0.132166ms)
+✔ 账本：只追加，重复标识拒绝 (0.180791ms)
+(node:30556) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表 (1.180666ms)
+✔ Up：一次迁移到版本 3，8 张表全部 STRICT，主键与唯一键符合契约 (5.616792ms)
+✔ 唯一键：同名 (mode, account_id, instId, ownership) 冲突时拒绝 (4.328125ms)
+✔ 只追加触发器：fills / ledger_entries 的 UPDATE 与 DELETE 被拒绝 (3.630375ms)
+✔ Down：逆序回滚到版本 2，只删 T2 表；#20 的表保留 (5.359542ms)
+✔ Down 不静默丢数据：T2 表有数据时拒绝回滚（事务回滚后表仍在） (4.273208ms)
+✔ 超前版本 / 校验和漂移明确拒绝，不覆盖旧库 (3.254417ms)
+✔ 迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖旧库 (11.510041ms)
+✔ LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径也拒绝 (2.895666ms)
+(node:30557) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SHA-256 是标准实现（保护标识的确定性依赖它） (0.729291ms)
+✔ protection_id 生成规则写死为 sha256(mode|account_id|position_id|kind|epoch)[:32] (0.298792ms)
+✔ 开仓轮次序号可由成交回放重建 (0.850709ms)
+✔ 用例 1：3 张成交只覆盖 2 张 → uncovered_quantity 必须是 1，新增风险被拒 (10.495916ms)
+✔ 全平收尾时 pending 保护按 canceled 收尾，不伪造 active → triggered (8.343167ms)
+✔ 未对清的成交不计入覆盖数量 (3.515167ms)
+✔ 用例 2：崩溃在「成交已写库、保护尚未更新」之间 → 重启后识别未覆盖并停手 (4.72575ms)
+✔ 用例 4：幂等 —— 同一份成交证据重放两次得到同一个 id，库里只有一行 (4.289209ms)
+✔ 保护只按已成交量建立：未对清成交不计入保护数量 (2.891792ms)
+✔ 用例 5：逐方向收紧不等式表（每条各给正反用例） (0.217917ms)
+✔ 用例 5：拒绝放宽时保留原保护（不写库） (5.204375ms)
+✔ 用例 5：trailing 锚点跨到反侧被拒，原锚点保留 (3.232875ms)
+✔ 保护状态机：none → pending → active，pending/active → failed/canceled (4.1195ms)
+✔ confirmation_source 恒为 sandbox_sim（本机沙盘语义） (5.09575ms)
+✔ 保护管理器与对账读同一份证据 → 保护标识一致，对账能认出刚写的保护 (4.651625ms)
+✔ #145：BTC 和 ETH 同账户并存时，止损数量、开仓轮次与覆盖缺口互不影响 (7.197917ms)
+(node:30558) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 用例 3：重启恢复 —— 订单/成交/持仓/保护/预算占用与重启前一致 (47.776833ms)
+✔ 用例 3：恢复只读 —— 不改写订单、成交、持仓、保护、退出计划 (4.7535ms)
+✔ 用例 3：六条被破坏的不变量逐条标 unknown_state_reconcile_required (24.482625ms)
+✔ 正常中间态不是未知：部分成交待继续 / 保护 pending / 退出计划未完成 (3.755625ms)
+✔ new / open 订单尚无成交是正常态，不算未知 (2.437709ms)
+✔ 用例 4：幂等 —— 同一份证据重放两次得到相同报告，不产生重复保护 (3.380708ms)
+✔ 用例 6：重启后开仓权限仍关闭 —— 新增风险被拒，原因码 risk_trading_disarmed (5.007291ms)
+✔ 用例 6：未 arm 时减仓 / 撤单 / 保护维护 / 对账复核仍被允许 (2.962792ms)
+✔ 三个原因码不得互相顶替 (11.6715ms)
+✔ 命名空间隔离：别的账户的库对账结果互不可见 (3.559459ms)
+(node:30560) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ #44 生产入口不提供独立的自动下单或意图状态机 (0.944708ms)
+✔ #44 instId 推导基础币与产品：现货与永续同基础币共用一个占用键 (0.258375ms)
+✔ #44 AC1 永续策略持仓占用该基础币后，现货与永续的 A 入场都被拒绝 (7.519334ms)
+✔ #44 AC1 已有 A 多头持仓时不接受同基础币的空头候选（不对冲） (3.671959ms)
+✔ #44 AC1 未对清入场意图占用该基础币时，另一产品与本产品都不能再开新仓 (4.817584ms)
+✔ #44 AC1 不同基础币互不干扰 (4.78275ms)
+✔ #44 AC1 数据库唯一键已禁止同基础币出现两条策略持仓（现货 / 永续） (5.974791ms)
+✔ #44 AC1 已确认成交的入场意图不再重复占用，减仓意图也不占入场位 (43.93975ms)
+✔ #44 AC2 已有 v0.1 持仓时保留管理，v0.2 只展示不进场 (3.491875ms)
+✔ #44 AC2 无占用且 v0.2 已启用进入等待时，v0.1 待触发状态被作废 (0.170875ms)
+✔ #44 AC2 v0.2 结束后 v0.1 旧 setup 必须等新的 1h 回撤，不补旧信号 (0.169875ms)
+✔ #44 AC2 v0.2 未启用时不抢占 v0.1 的自动位 (0.079125ms)
+✔ #44 AC3 同刻同级做多：已授权现货胜出，败选的永续只展示且不换产品重试 (0.069875ms)
+✔ #44 AC3 现货未授权时永续胜出，未授权产品按契约领域码拒绝 (0.065458ms)
+✔ #44 AC3 做空只用永续，现货候选按 short_not_supported 拒绝 (0.052916ms)
+✔ #44 AC3 v0.2 等待期间 v0.1 触发也不放行：v0.2 持有自动位 (0.050042ms)
+✔ #44 AC4 占用与判断按模式 / 账户隔离 (3.855ms)
+✔ #44 AC4 每个候选都有可解释依据，领域码只取契约 §9.2 既有码 (0.112208ms)
+✔ #44 AC4 候选基础币与判定基础币不一致时直接拒绝（不跨币混判） (0.069916ms)
+✔ #44 判定是纯读：同一输入两次结果逐字节一致，且不写库 (4.537958ms)
+✔ #44 AC1/AC2 已成交策略版本占用同币，另一个产品与 setup 不得开仓或接管 (5.584667ms)
+✔ #44 AC1 部分成交且余量已对清的夹具中，仅成交仓位继续占用 (5.269667ms)
+✔ #44 AC3 同一触发只决定一次，胜出方预算拒绝也不回退败选产品 (2.89825ms)
+✔ #44 AC1 同币判定与跨币账户预留共用写锁，异常回滚且不写意图 (3.826708ms)
+✔ #44 AC1 沙盘手动仓从成交意图归属识别，库内 ownership=strategy 不等于 A (4.375875ms)
+✔ #44 AC1 外部仓与未决增加风险订单各有归属理由，部分成交不掩盖剩余风险 (3.419208ms)
+✔ #44 AC4 交叉传入账户快照或模式占用一律拒绝 (2.607834ms)
+✔ #44 同标的归属冲突时保留保护与仓位，不能继续自动管理 (3.189708ms)
+✔ #44 v0.1 回放输出的 setup 状态可直接喂给同币判定 (15.195375ms)
+✔ #44 v0.2 回放输出（等待回踩）接入后抢占 v0.1 待触发状态 (28.169542ms)
+✔ 固定样本 A：限价买入 + 两片部分成交，逐项复算 (7.530875ms)
+✔ 固定样本 B：市价卖出 + 滑点向下，逐项复算 (0.25925ms)
+✔ 固定样本 C：成交计划只覆盖一部分 → partially_filled，余量不补 (0.161208ms)
+✔ 固定样本 D：限价不足以覆盖含滑点市价 → 不成交，保持 open (0.251959ms)
+✔ 固定样本 E：卖单限价优于市价 → 按市价成交（价格改善） (1.056167ms)
+✔ 跳过不可成交片后，成交 ID 仍对应原计划片 (1.516542ms)
+✔ 均价可从各片舍入后的名义额复算 (0.574541ms)
+✔ 拒绝非 UTC 或日历时间无效的 matched_at (1.253916ms)
+✔ 有效的 UTC 小数秒时间原样进入撮合结果和成交 (0.113ms)
+✔ 缺省成交计划允许全额撮合，显式空计划拒绝撮合 (0.686291ms)
+✔ 撮合是纯函数：同一输入重复运行逐字节一致 (2.716125ms)
+✔ 撮合拒绝非法输入：数量低于最小量 / 计划超出 / 参数不完整 (1.0515ms)
+✔ AC1 止损距离硬上限：P=100/S=98.99 的 1.01% 直接拒绝，且不缩量放行 (3.574916ms)
+✔ AC1 止损距离边界：恰好 1.00% 接受，且数量大于最小量 (0.538709ms)
+✔ AC1 拒绝的唯一变量是距离：同一请求把 S 从 98.99 改为 99 即通过 (2.190292ms)
+✔ AC1 距离校验先于预算与取整：距离超限 + 低于最小量仍报距离原因 (0.087125ms)
+✔ AC1 距离校验先于预算：距离超限 + 子预算/可用余额为 0 仍报距离原因 (0.168375ms)
+✔ AC1 距离校验先于 tick 取整/合约完整性：距离超限 + 缺 tick 仍报距离原因 (0.110583ms)
+✔ AC1 止损方向错误：多头止损不低于计划价，直接拒绝 (0.063542ms)
+✔ AC2 每单位计划亏损 = 价差 + 双边吃单费 + 0.1%×S 滑点 (0.512417ms)
+✔ AC2 binding_constraint：单笔风险预算生效 (0.626542ms)
+✔ AC2 binding_constraint：总风险余量生效 (0.177959ms)
+✔ AC2 binding_constraint：子预算余量生效 (0.809792ms)
+✔ AC2 binding_constraint：用户名义额上限生效 (0.132625ms)
+✔ AC2 binding_constraint：用户数量上限生效 (0.113166ms)
+✔ AC2 binding_constraint：可用余额生效 (0.094ms)
+✔ AC2 现货子预算按全额名义额、可用余额再加双边费用 (0.629917ms)
+✔ AC3 现货换算：quantity 与 base_quantity 相同，contracts 为空 (0.951917ms)
+✔ AC3 永续换算：quantity 为张数，base_quantity = 张数 × contract_value (1.121417ms)
+✔ AC3 永续风险量不随杠杆放大：预算按 1x 保证金 + 费用 (0.073333ms)
+✔ AC3 lot 边界：数量向下取交易单位 (0.076333ms)
+✔ AC3 取整后为 0：不交易且没有 quantity 字段 (0.094375ms)
+✔ AC3 小于最小量：不交易且没有 quantity 字段 (0.14925ms)
+✔ AC3 缺 contract_value：instrument_incomplete (0.143083ms)
+✔ AC3 缺资金费对象 / 结算间隔：instrument_incomplete (0.267667ms)
+✔ AC3 缺 max_holding_hours：永续无法确定资金费次数，instrument_incomplete (0.108625ms)
+✔ AC3 缺费率 / tick / lot / min_qty：instrument_incomplete (2.198583ms)
+✔ AC3 负费率不可核实：instrument_incomplete (0.349ms)
+✔ AC3 调用方参数形态错误：trade_invalid_argument (0.233875ms)
+✔ AC4 资金费按持有期内可能的结算次数放大：8h 2 次，24h 4 次 (0.609083ms)
+✔ AC4 资金费单次按 max(0.01%, |最近已结算|, |当前预计|) 预留 (0.725791ms)
+✔ AC4 0.1%×S 滑点缓冲按 S 计，不按 P_plan 计 (0.066667ms)
+✔ AC4 杠杆 1/2/3：planned_risk 相同，只改变 margin_required (0.166417ms)
+✔ AC4 超过 3x：拒绝 (0.031ms)
+✔ AC4 现货不能加杠杆：leverage 2 拒绝 (0.033041ms)
+✔ AC4 现货不能做空：short_not_supported (0.031542ms)
+✔ AC4 永续做空路径：止损在计划价上方时正常反算 (0.074667ms)
+✔ AC4 单笔风险默认 0.5%×E，硬上限 1%×E (0.250958ms)
+✔ AC4 total_risk_remaining 按 1.5%×E 封顶，避免调用方超额 (0.282709ms)
+✔ AC4 零预算/零额度按对应原因拒绝 (0.138625ms)
+✔ AC4 同一输入两次调用逐字节一致 (0.234708ms)
+✔ AC4 拒绝明细不携带价格/数量原文 (0.980584ms)
+(node:30567) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ same fixture replay is byte-identical and preserves observable-only state (3.391584ms)
+✔ smoke test: fixed-sample SQLite replay produces byte-identical JSON and database_dump (58.040833ms)
+✔ row 5a: P_plan=100 / S=98.99 yields risk_stop_too_wide and rejection result has no quantity field (14.311125ms)
+✔ row 6: IOC partial fill + restart with uncovered stop protection yields protection_unconfirmed and adds no entry or risk intent (24.114875ms)
+▶ row 5b/9 compliance: injected block prevents new entry, represents cancel of open entry intent, allows exits/protection maintenance, and does not retry after unlock
+  ✔ row 5b: injected block blocks new entry, cancels open entry intent in output, and does not retry after unlock (15.228167ms)
+  ✔ row 9a: post-entry stop exit and +1R protection maintenance remain allowed during injected block (31.045667ms)
+  ✔ row 9b: pre-existing open position executes risk exit during injected block (15.523375ms)
+✔ row 5b/9 compliance: injected block prevents new entry, represents cancel of open entry intent, allows exits/protection maintenance, and does not retry after unlock (62.250375ms)
+✔ missing tradable-direction quote yields NOT RUN and no close-price fallback (25.171625ms)
+✔ row 1: 12th 5m valid crossing produces an entry opportunity; only 13th crossing expires with setup_expired and no entry (47.006875ms)
+✔ row 2: swing confirmed on right-side second bar at trigger moment is not used and confirmation time is not backfilled (26.057375ms)
+✔ derived §3.1.1: quote outside buy/sell limit band or quote age >2s submits no IOC; zero fill is not retried (50.381333ms)
+✔ derived §3.1.1: same-time 1h/4h/5m close yields unique conclusion following intake -> invalidation -> priority -> trigger (72.068834ms)
+✔ same-bar stop and +3R conflict is marked same_bar_stop_first and stop wins (27.237459ms)
+✔ row 8: first-target quantity below minimum closes full remaining position; direct +3R quote closes all without prior partial (27.187375ms)
+✔ §3.1.2 rule 5: first fill reaching 24h market-exits the remaining position with kind time_limit (15.713125ms)
+▶ §3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing price and covers the remaining quantity
+  ✔ swing-derived candidate tightens further and never loosens the stop (15.449792ms)
+  ✔ a looser swing candidate is rejected and never writes the stop back down (14.867417ms)
+✔ §3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing price and covers the remaining quantity (30.545666ms)
+▶ sample A: setup expiry ends only that setup; a later new 1h pullback is still scanned
+  ✔ A0: the only setup expires -> setup_expired + ended and no intent row (14.6915ms)
+  ✔ A1: new setup formed but data ends before its expiry -> waiting_pullback + null reason (16.12825ms)
+  ✔ A2: the second pullback triggers; the expired record survives in the same replay (18.206291ms)
+✔ sample A: setup expiry ends only that setup; a later new 1h pullback is still scanned (49.299041ms)
+▶ sample B: +nR is a fee-aware per-quote net-gain test, not a gross price distance
+  ✔ B1: gross distance already reaches 1R, but net gain under fees does not -> no +1R (13.089208ms)
+  ✔ B2: net gain reaches 1R at the higher quote -> +1R half exit fires there (14.121916ms)
+  ✔ B3: gross distance reaches 3R but net gain does not -> +3R withheld (only +1R) (16.141375ms)
+  ✔ B4: net gain reaches 3R -> full close at +3R (16.876584ms)
+✔ sample B: +nR is a fee-aware per-quote net-gain test, not a gross price distance (60.571709ms)
+✔ #148 §7.3: replay-reported +nR thresholds match the per-quote net-gain boundary (spot) (14.477125ms)
+✔ #154 §7.3: fee breakeven rounds inward so the pinned price has net gain >= 0 (0.11625ms)
+✔ #148 §7.3: perp with contract_value != 1 keeps R_trade and +nR on the per-underlying-unit basis (22.074625ms)
+✔ #46 v0.1: +1R halves original Q0 and +3R closes the remaining position (14.918292ms)
+✔ #46 v0.1: a partial first-target fill only refills the confirmed missing quantity (14.344292ms)
+✔ #46 v0.1: first target below minimum closes the whole tradable position (13.56675ms)
+✔ #46 v0.1: time-limit partial fill retries only the same plan missing quantity (15.537875ms)
+✔ #46 v0.1: sub-lot remainder is reported as dust and never as sold (13.592083ms)
+✔ #46 v0.1: same-bar stop and +1R adjudicate stop first regardless of quote order (26.772875ms)
+✔ #46 v0.1: restart after a confirmed half exit does not halve the remainder again (15.726458ms)
+✔ #46 v0.1: an unreconciled exit fill blocks further management after restart (13.175125ms)
+✔ #46 v0.1: an outstanding partial exit order blocks a resubmit after restart (13.361833ms)
+(node:30568) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ v0.2 replay is byte-identical across fresh databases and ignores candle input order (99.470167ms)
+✔ v0.2 without daily bars is NOT RUN and never fabricates a setup (2.983166ms)
+✔ v0.2 freezes the two anchors, A0/B, pullback zone, stop, plan and nearest target (26.404917ms)
+✔ v0.2 ignores an intrabar pierce and a second breakout day whose previous close is above H (89.175583ms)
+✔ v0.2 anchor rules: newest lower, day gap >= 5, and no skipping the newest swing (126.469125ms)
+✔ v0.2 requires a closed 1h with close > open AND close > B + 0.1*ATR(14,1h) (47.164083ms)
+✔ v0.2 cancels same-bar pullback+rally and pre-touch extension, but allows post-touch extension (107.276625ms)
+✔ v0.2 cancels on a daily close below the lower edge, including at the 1h trigger instant (89.703125ms)
+✔ v0.2 waiting window is fixed at 30 days from the breakout close and the touch does not extend it (112.925667ms)
+✔ v0.2 used anchor pairs cannot reopen the same setup (input ledger and in-run ledger) (120.903875ms)
+✔ v0.2 first target uses the nearest known swing above P_plan and never switches to a farther one (70.7645ms)
+✔ v0.2 rejects a missing or too-close first target without switching targets (45.899958ms)
+✔ v0.2 rejects a first target below 1.5x the worst-case planned risk and does not switch targets (22.61125ms)
+✔ v0.2 entry is explicit: plan/limit/quote are separate, and no fallback fill is invented (139.791959ms)
+✔ v0.2 +1R is a fee-aware per-quote gate that only raises the stop to fee breakeven (47.760042ms)
+✔ v0.2 first target reduces 50% and afterwards only tightens via confirmed 1h swing lows (48.604708ms)
+✔ v0.2 first-target quantity below the minimum closes the whole tradable remainder (24.363292ms)
+✔ v0.2 +3R before the first target exits everything immediately (47.127667ms)
+✔ v0.2 target then +3R closes 50% and then the remaining 50% (24.384417ms)
+✔ v0.2 stop, daily close below the lower edge and 72h each close the remaining position (69.437167ms)
+✔ v0.2 same-bar stop vs +1R/+3R/target marks same_bar_stop_first and stop wins (51.926708ms)
+✔ v0.2 priority: v0.1 pending is invalidated, v0.1 filled leaves v0.2 display-only (45.005ms)
+✔ v0.2 resolveSameCoinPriority covers waiting, ended and no-setup states (0.108916ms)
+✔ v0.2 output preserves rule version and params across different samples (46.750333ms)
+ℹ tests 390
+ℹ suites 0
+ℹ pass 390
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2043.550666
+
+> trade-keel-desktop@0.1.0 scan:ipc
+> node scripts/scan-ipc-boundary.mjs
+
+静态扫描目标（7）：
+  - src/renderer/renderer.ts
+  - src/renderer/index.html
+  - dist/renderer/renderer.js
+  - dist/renderer/index.html
+  - src/preload/preload.ts
+  - src/preload/host-api.ts
+  - dist/preload/preload.js
+静态扫描结果：0 违规
+
+> trade-keel-desktop@0.1.0 scan:storage
+> node scripts/scan-storage-boundary.mjs
+
+存储边界扫描目标（14）：
+  - apps/desktop/src/storage/database.ts
+  - apps/desktop/src/storage/driver.ts
+  - apps/desktop/src/storage/errors.ts
+  - apps/desktop/src/storage/index.ts
+  - apps/desktop/src/storage/migrations.ts
+  - apps/desktop/src/storage/migrator.ts
+  - apps/desktop/src/storage/paths.ts
+  - apps/desktop/src/storage/sensitive.ts
+  - apps/desktop/src/storage/store.ts
+  - apps/desktop/src/renderer/renderer.ts
+  - apps/desktop/src/preload/host-api.ts
+  - apps/desktop/src/preload/preload.ts
+  - apps/desktop/dist/renderer/renderer.js
+  - apps/desktop/dist/preload/preload.js
+存储边界扫描结果：0 违规
+
+> trade-keel-desktop@0.1.0 scan:trade
+> node scripts/scan-trade-boundary.mjs
+
+交易边界扫描目标（58）：
+  - src/trade/capital-budget.ts
+  - src/trade/decimal.ts
+  - src/trade/errors.ts
+  - src/trade/exit-plan.ts
+  - src/trade/index.ts
+  - src/trade/indicators/adx.ts
+  - src/trade/indicators/atr.ts
+  - src/trade/indicators/decimal.ts
+  - src/trade/indicators/ema.ts
+  - src/trade/indicators/errors.ts
+  - src/trade/indicators/index.ts
+  - src/trade/indicators/series.ts
+  - src/trade/indicators/types.ts
+  - src/trade/indicators/window.ts
+  - src/trade/ledger.ts
+  - src/trade/modes.ts
+  - src/trade/position-book.ts
+  - src/trade/protection.ts
+  - src/trade/r-trade.ts
+  - src/trade/recovery.ts
+  - src/trade/repository.ts
+  - src/trade/rounding.ts
+  - src/trade/same-coin-priority.ts
+  - src/trade/sandbox-executor.ts
+  - src/trade/sandbox-match.ts
+  - src/trade/sizing.ts
+  - src/trade/strategy-a-v01.ts
+  - src/trade/strategy-a-v02.ts
+  - src/trade/transport.ts
+  - dist/trade/capital-budget.js
+  - dist/trade/decimal.js
+  - dist/trade/errors.js
+  - dist/trade/exit-plan.js
+  - dist/trade/index.js
+  - dist/trade/indicators/adx.js
+  - dist/trade/indicators/atr.js
+  - dist/trade/indicators/decimal.js
+  - dist/trade/indicators/ema.js
+  - dist/trade/indicators/errors.js
+  - dist/trade/indicators/index.js
+  - dist/trade/indicators/series.js
+  - dist/trade/indicators/types.js
+  - dist/trade/indicators/window.js
+  - dist/trade/ledger.js
+  - dist/trade/modes.js
+  - dist/trade/position-book.js
+  - dist/trade/protection.js
+  - dist/trade/r-trade.js
+  - dist/trade/recovery.js
+  - dist/trade/repository.js
+  - dist/trade/rounding.js
+  - dist/trade/same-coin-priority.js
+  - dist/trade/sandbox-executor.js
+  - dist/trade/sandbox-match.js
+  - dist/trade/sizing.js
+  - dist/trade/strategy-a-v01.js
+  - dist/trade/strategy-a-v02.js
+  - dist/trade/transport.js
+交易边界扫描结果：0 违规

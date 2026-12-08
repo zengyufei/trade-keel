@@ -127,3 +127,15 @@
 | 策略归属未知 | `unknown_strategy_attribution` | 持仓无法确认是哪条策略下的单：`strategy_known=false` 且 `strategy_label` 为固定文案「归属未知（未标注策略）」 | 无策略、空归属、默认策略 | #30、REQ-T2-18 |
 | 保护状态三态 | `protection_status` | 持仓展示的保护状态：`confirmed`（交易所已确认）、`local_only`（仅本机在线有效）、`unknown`（未知或未受保护）；`unknown` 不得显示为已确认安全 | protected、safe、已保护 | #30、REQ-T2-18、契约 §7.1 |
 | 本地模拟执行入口 | `sandbox_local_execution` | 只在 `sandbox` 模式存在；`demo`/`live` 只有只读展示，不产生任何交易所写请求 | 虚拟盘已接入、实盘已接入、演示下单 | #30、REQ-T2-02/19 |
+
+---
+
+## 9. 资金与预算术语
+
+> 字段映射见 `docs/architecture/t2-execution-contract.md` §4.1。
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 当前资金基数 | `capital_base` | 当前作用域的 `T`，按初始本金、已实现盈亏及入出金计算 | `budget_base`、`initial_capital`、`available_balance` | #31、执行契约 §4 |
+| 日内与波段占用 | `day_occupied` / `swing_occupied` | 各桶由订单和持仓占用的资金，已成交部分从订单转入持仓时计一次 | `reserved`、`reserved_margin`、桶余量 | #31、执行契约 §4 |
+| 账户可用余额 | `available_balance` | 当前作用域可用于下单的账户余额，与各桶剩余额度分别检查 | `available`、`day_remaining`、`swing_remaining` | #31、执行契约 §4 |

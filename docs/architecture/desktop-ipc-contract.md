@@ -197,14 +197,14 @@ orders[]
   cancelable        boolean（new/open/partially_filled 为真）
 
 budget
-  base_equity     TEXT 十进制字符串
-  total_equity    TEXT 十进制字符串
-  net_deposit     TEXT 十进制字符串
-  day_reserved    TEXT 十进制字符串
-  swing_reserved  TEXT 十进制字符串
-  high_water      TEXT 十进制字符串
-  reserved_margin TEXT 十进制字符串
-  realized_pnl    TEXT 十进制字符串
+  initial_capital   TEXT 十进制字符串
+  capital_base      TEXT 十进制字符串
+  net_deposit       TEXT 十进制字符串
+  day_occupied      TEXT 十进制字符串
+  swing_occupied    TEXT 十进制字符串
+  high_water        TEXT 十进制字符串
+  reserved_margin   TEXT 十进制字符串
+  realized_pnl      TEXT 十进制字符串
 ```
 
 展示文案由 #30 UI 实现票确定。本契约固定字段、枚举与下列业务语义，另固定未知策略归属的文案。
@@ -212,7 +212,7 @@ budget
 - **持仓来源**：`manual_sandbox` 是沙盘手动模拟单，`strategy` 是策略 A 成交，`external` 是外部登记仓位，`unknown` 是无法归属。归属未知时 `strategy_known=false` 且 `strategy_label` 必须是固定文案，不用空值或推测值。
 - **保护状态三态**：`confirmed` = 交易所已确认保护；`local_only` = 仅本机在线有效（沙盘 `sandbox_sim` 属此态）；`unknown` = 未知或未受保护。`unknown` 的 label/detail 不得含「已确认」「安全」「受保护」等会误导的文字。
 - **自动管理**：`auto_managed` 是该持仓是否由自动策略管理，与来源独立；手动模拟仓恒为 `false`，外部/未知归属也不得显示为自动管理开启。
-- **预算与占用**：`reserved_margin` 是未平仓持仓保证金合计；已占用本金只扣一次，不与 `day_reserved` / `swing_reserved` 重复计。
+- **预算与占用**按 `t2-execution-contract.md` §4.1 映射。`reserved_margin` 仅展示未平仓持仓保证金合计，两桶预算以 `day_occupied` 和 `swing_occupied` 各自计入一次。
 - **快照只读**：`trade:snapshot` 不改任何状态；`consistency_ok=false` 时仍返回完整字段，但 `consistency_issues` 要列出不一致项，不把展示视为实盘或虚拟盘已接入。
 
 ### 10.3 请求载荷白名单

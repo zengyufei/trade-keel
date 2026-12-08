@@ -1,0 +1,64 @@
+(node:24813) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ P1 分批入金：隔离库重放入金后读回仍为负的 T (5.603667ms)
+✖ P1 分批入金：负 T 时入金留痕，补足后两桶恢复准入 (1.067917ms)
+✖ P1 分批入金：负 T 时提高本金与单独调整底牌均可留痕 (0.26925ms)
+✔ P1 分批入金：负 T 时拒绝出金和负金额入金，快照及留痕不变 (0.654792ms)
+✔ P1 分批入金：下调本金会使 T 转负时整次配置变更被拒绝 (0.186208ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 53.059917
+
+✖ failing tests:
+
+test at test/trade-capital-budget-store.test.mjs:195:1
+✖ P1 分批入金：隔离库重放入金后读回仍为负的 T (5.603667ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:376:19)
+      at CapitalBudgetBook.applyDeposit (<desktop>/dist/trade/capital-budget.js:503:14)
+      at CapitalBudgetBook.applyLedgerEntry (<desktop>/dist/trade/capital-budget.js:352:20)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget-store.test.mjs:205:27)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+test at test/trade-capital-budget.test.mjs:760:1
+✖ P1 分批入金：负 T 时入金留痕，补足后两桶恢复准入 (1.067917ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:376:19)
+      at CapitalBudgetBook.applyDeposit (<desktop>/dist/trade/capital-budget.js:503:14)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:763:24)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+test at test/trade-capital-budget.test.mjs:784:1
+✖ P1 分批入金：负 T 时提高本金与单独调整底牌均可留痕 (0.26925ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:376:19)
+      at CapitalBudgetBook.configure (<desktop>/dist/trade/capital-budget.js:456:14)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:787:25)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+exit 1
