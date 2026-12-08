@@ -1289,11 +1289,27 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     (sum, fill) => sum.add(Decimal.parse(fill.quantity)),
     Decimal.ZERO,
   );
+  const reduceSide = currentPosition?.direction === 'short' ? 'buy' : 'sell';
+  const outstandingExitOrders =
+    activePositionOpen && currentPosition !== undefined
+      ? instrumentOrders.filter(
+          order =>
+            order.side === reduceSide &&
+            (order.state === 'new' ||
+              order.state === 'open' ||
+              order.state === 'partially_filled'),
+        )
+      : [];
   const reconciliationBlocked =
-    activePositionOpen && unreconciledQuantity.isPositive();
-  if (reconciliationBlocked) {
+    activePositionOpen &&
+    (unreconciledQuantity.isPositive() || outstandingExitOrders.length > 0);
+  if (activePositionOpen && unreconciledQuantity.isPositive()) {
     notRunReasons.push(`成交回报未对清:${fixture.instrument.instId}`);
     traceWithSignal.push(`exit_unreconciled_setup:${fixture.instrument.instId}`);
+  }
+  if (outstandingExitOrders.length > 0) {
+    notRunReasons.push(`存在未完成退出订单:${fixture.instrument.instId}`);
+    traceWithSignal.push(`exit_order_open_setup:${fixture.instrument.instId}`);
   }
   const reconciledFillReplay = replayFills(instrumentReconciliation.reconciled);
 

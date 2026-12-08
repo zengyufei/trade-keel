@@ -28,6 +28,7 @@
   - 全平/风险退出按交易单位向下取整；低于交易单位的零头单列，不发单。
   - `reconcile` 只把已与订单回报对清的成交计入确认量；未对清量 > 0 时回放停止继续补量。
   - 回放开始前对当前品种做订单/成交对账；任何未对清成交都会阻止退出管理，而不是把成交当成已确认。
+  - 同样在回放开始前拦截仍处于 `new` / `open` / `partially_filled` 的减仓侧订单，避免失联后重复提交退出单。
   - 退出计划账本只有一个首次分批与一个全平计划；全平意图一旦存在，不再新建分批或替换全平计划。
   - 重启承接已确认的 `+1R` 分批量，原始 Q0 由成交回放给出。
 - `strategy-a-v01.ts`：
@@ -57,12 +58,13 @@
 | 同根止损 vs `+1R` | 止损先、报价顺序不影响结果 |
 | 重启已有半仓 | 原始 Q0 `0.149`、半仓确认 `0.074` 完成，直接 `+3R` 卖 `0.075`，不再 `+1R` 减半 |
 | 未对清退出成交 | 订单回报回退为 `new` 时结论 `NOT RUN`，0 笔新退出，`exit_plan=null`，trace 含 `exit_unreconciled_setup` |
+| 未完成退出订单 | 启动时已有 `partially_filled` 减仓单时结论 `NOT RUN`，0 笔新退出，trace 含 `exit_order_open_setup` |
 
 ## 门禁结果
 
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 全量测试 | `cd apps/desktop && npm test` | 301/301 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规 |
+| 全量测试 | `cd apps/desktop && npm test` | 302/302 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规 |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0 |
 | IPC 扫描 | `npm run scan:ipc` | 7 个目标，0 违规 |
 | 存储边界 | `npm run scan:storage` | 14 个目标，0 违规 |

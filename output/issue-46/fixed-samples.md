@@ -35,6 +35,7 @@ write requests are made.
 | 6 | Same timestamp quotes `99.70` and `100.70` | Stop wins; one `stop_loss` exit; `same_bar_stop_first=true`; both quote orders byte-identical |
 | 7 | Seeded entry `0.149`, prior half sell `0.074`, protection `0.075` | No new `+1R`; one `+3R` planned/filled `0.075`; original Q0 `0.149`; half confirmed `0.074` completed; final flat |
 | 8 | Exit order with a recorded `0.074` fill but order state reset to `new` | Replay blocks management: conclusion `NOT RUN`, 0 exits, `exit_plan=null`, `rule_trace` contains `exit_unreconciled_setup:BTC-USDT`; no new exit order |
+| 9 | Pre-existing `partially_filled` reduce order for `0.074` (filled `0.030`) | Replay blocks management: conclusion `NOT RUN`, 0 exits, `exit_plan=null`, `rule_trace` contains `exit_order_open_setup:BTC-USDT`; no new exit order |
 
 ## D. Unit-level quantity/reconciliation assertions
 

@@ -2717,3 +2717,80 @@ test('#46 v0.1: an unreconciled exit fill blocks further management after restar
     },
   );
 });
+
+test('#46 v0.1: an outstanding partial exit order blocks a resubmit after restart', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const executor = new SandboxExecutor(repository);
+        const entry = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_open_exit_entry',
+          client_order_id: '46-open-exit-entry',
+          instrument,
+          request: {
+            client_order_id: '46-open-exit-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.14900000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(entry.position, null);
+        const partialExit = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_open_exit_half',
+          client_order_id: '46-open-exit-half',
+          instrument,
+          request: {
+            client_order_id: '46-open-exit-half',
+            instId: instrument.instId,
+            side: 'sell',
+            order_type: 'market',
+            quantity: '0.07400000',
+            reference_price: '100.50000000',
+            matched_at: '2026-01-10T08:05:00Z',
+            reduce_only: true,
+            liquidity: 'taker',
+            fill_plan: [{ quantity: '0.03000000' }],
+          },
+        });
+        assert.equal(partialExit.position?.quantity, '0.11900000');
+        assert.equal(partialExit.order.state, 'partially_filled');
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: partialExit.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:06:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-open-exit-restart',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'NOT RUN');
+      assert.equal(output.exits.length, 0);
+      assert.equal(output.exit_plan, null);
+      assert.ok(output.not_run_reasons.includes('存在未完成退出订单:BTC-USDT'));
+      assert.ok(output.rule_trace.includes('exit_order_open_setup:BTC-USDT'));
+      const newExitOrders = dumpRowsForTable(output, 'orders').filter(
+        row => row.client_order_id.startsWith('46-open-exit-restart-exit-'),
+      );
+      assert.equal(newExitOrders.length, 0);
+    },
+  );
+});
