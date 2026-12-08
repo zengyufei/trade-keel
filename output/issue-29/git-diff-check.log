@@ -1,2 +1,8 @@
-$ git diff --check ae4523df..HEAD
+$ git diff --check 42266311..HEAD
 [exit 0]
+
+# 更正记录：QABot 独立验收（msg_48e3429a2e9c）指出本文件此前把基线误记为 ae4523df。
+# ae4523df 是 PR #168 真实基线 42266311fec405ae0e4d69375dd62a48ef7ac489 的祖先旧提交，
+# 已按真实基线重录如上。两种基线复跑结果一致，均无空白问题：
+#   git diff --check 42266311..HEAD  -> exit 0
+#   git diff --check ae4523df..HEAD  -> exit 0

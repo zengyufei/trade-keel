@@ -14,10 +14,12 @@
 sh output/issue-29/run-integration.sh 18
 sh output/issue-29/run-integration.sh 19
 (cd services/kline && go build ./... && go test ./... && gofmt -l . && go vet ./...)
-git diff --check ae4523df..HEAD
+git diff --check 42266311..HEAD
 ```
 
 `TestRestHistoryQueryIntegration` 创建 `tk_test_*_rest` 库，运行 `kline migrate up`，写入七条合成行情，以 `TRADE_KEEL_HTTP_PORT=0` 启动编译后的 `kline serve` 并走真实 HTTP 查询。复核步骤见测试的子用例，覆盖率预期为 `2/3`，缺口为查询区间中的第二小时，切换 `only_closed=false` 后返回该小时的未收盘条目。发送 `X-Contract-Version: kline.contract/v2` 得到 `409 contract_version_unsupported`。
+
+`git-diff-check.log` 中的 diff-check 基线此前误记为 `ae4523df`，已更正为 PR #168 的真实基线 `42266311fec405ae0e4d69375dd62a48ef7ac489`；`ae4523df` 是该基线的祖先旧提交。两种基线复跑 `git diff --check` 退出码一致，均为 0，无空白问题。
 
 ## 版本与兼容
 
