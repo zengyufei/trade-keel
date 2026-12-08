@@ -10,6 +10,7 @@ import { buildBuyLimitPrice, buildSellLimitPrice, roundStopPrice } from './round
 import {
   ProtectionManager,
   createSqlProtectionEvidence,
+  reconcileFills,
   replayFills,
   type ProtectionKind,
 } from './protection';
@@ -189,10 +190,12 @@ export interface ReplayExitPlanSummary {
   readonly q0: string;
   readonly half_target_quantity: string;
   readonly half_confirmed_quantity: string;
+  readonly half_unreconciled_quantity: string;
   readonly half_state: string | null;
   readonly full_exit_kind: string | null;
   readonly full_target_quantity: string;
   readonly full_confirmed_quantity: string;
+  readonly full_unreconciled_quantity: string;
   readonly full_state: string | null;
 }
 
@@ -1274,17 +1277,37 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
             currentPosition,
             fixture.protection_unconfirmed === true,
           ).protection;
+  const exitEvidence = createSqlProtectionEvidence(fixture.database);
+  const instrumentFills = exitEvidence
+    .listFills(fixture.scope)
+    .filter(fill => fill.instId === fixture.instrument.instId);
+  const instrumentOrders = exitEvidence
+    .listOrders(fixture.scope)
+    .filter(order => order.instId === fixture.instrument.instId);
+  const instrumentReconciliation = reconcileFills(instrumentFills, instrumentOrders);
+  const unreconciledQuantity = instrumentReconciliation.unreconciled.reduce(
+    (sum, fill) => sum.add(Decimal.parse(fill.quantity)),
+    Decimal.ZERO,
+  );
+  const reconciliationBlocked =
+    activePositionOpen && unreconciledQuantity.isPositive();
+  if (reconciliationBlocked) {
+    notRunReasons.push(`成交回报未对清:${fixture.instrument.instId}`);
+    traceWithSignal.push(`exit_unreconciled_setup:${fixture.instrument.instId}`);
+  }
+  const reconciledFillReplay = replayFills(instrumentReconciliation.reconciled);
 
   if (
     activePositionOpen &&
     currentPosition !== undefined &&
     activeProtection !== null &&
-    activeProtection.uncovered_quantity === '0.00000000'
+    activeProtection.uncovered_quantity === '0.00000000' &&
+    !reconciliationBlocked
   ) {
     managedPosition = true;
     const positionDirection: ReplayDirection =
       currentPosition.direction === 'short' ? 'short' : 'long';
-    const evidence = createSqlProtectionEvidence(fixture.database);
+    const evidence = exitEvidence;
     const manager = new ProtectionManager(repository, evidence);
     const stopAssessment = manager.assess(
       fixture.scope,
@@ -1362,11 +1385,7 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     const openedAtMs = toEpochMs(currentPosition.opened_at);
     const expiryMs = openedAtMs + 24 * 60 * 60 * 1000;
     const expiryAt = new Date(expiryMs).toISOString();
-    const instFills = evidence
-      .listFills(fixture.scope)
-      .filter(fill => fill.instId === fixture.instrument.instId);
-    const fillReplay = replayFills(instFills);
-    const q0FromFills = Decimal.parse(fillReplay.entry_quantity);
+    const q0FromFills = Decimal.parse(reconciledFillReplay.entry_quantity);
     const q0 =
       newEntryExecuted && entryQuantity !== null
         ? Decimal.parse(entryQuantity)
@@ -1375,7 +1394,7 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
           : Decimal.parse(currentPosition.quantity);
     const priorClosed = newEntryExecuted
       ? Decimal.ZERO
-      : Decimal.parse(fillReplay.closed_quantity);
+      : Decimal.parse(reconciledFillReplay.closed_quantity);
     const exitBook = new ExitPlanBook({
       q0,
       lot_size: fixture.instrument.lot_size,
@@ -1416,8 +1435,8 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     };
     writeExitPlanRow('draft', signal.submit_time);
     let lastFillPrice =
-      fillReplay.last_fill_price !== null
-        ? Decimal.parse(fillReplay.last_fill_price)
+      reconciledFillReplay.last_fill_price !== null
+        ? Decimal.parse(reconciledFillReplay.last_fill_price)
         : actualAveragePrice;
 
     const reconcileExitBook = (): void => {
@@ -1928,12 +1947,16 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
               halfRecord?.target_quantity ?? Decimal.ZERO.toString(),
             half_confirmed_quantity:
               halfRecord?.confirmed_filled_quantity ?? Decimal.ZERO.toString(),
+            half_unreconciled_quantity:
+              halfRecord?.unreconciled_quantity ?? Decimal.ZERO.toString(),
             half_state: halfRecord?.state ?? null,
             full_exit_kind: fullRecord?.kind ?? null,
             full_target_quantity:
               fullRecord?.target_quantity ?? Decimal.ZERO.toString(),
             full_confirmed_quantity:
               fullRecord?.confirmed_filled_quantity ?? Decimal.ZERO.toString(),
+            full_unreconciled_quantity:
+              fullRecord?.unreconciled_quantity ?? Decimal.ZERO.toString(),
             full_state: fullRecord?.state ?? null,
           };
     dustReport = buildDustReport({

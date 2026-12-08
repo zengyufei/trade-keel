@@ -2194,10 +2194,12 @@ test('#46 v0.1: +1R halves original Q0 and +3R closes the remaining position', (
     assert.equal(output.exit_plan?.q0, '0.14900000');
     assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
     assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
     assert.equal(output.exit_plan?.half_state, 'completed');
     assert.equal(output.exit_plan?.full_exit_kind, 'plus_3R');
     assert.equal(output.exit_plan?.full_target_quantity, '0.07500000');
     assert.equal(output.exit_plan?.full_confirmed_quantity, '0.07500000');
+    assert.equal(output.exit_plan?.full_unreconciled_quantity, '0.00000000');
     assert.equal(output.exit_plan?.full_state, 'completed');
 
     assert.deepEqual(
@@ -2266,6 +2268,7 @@ test('#46 v0.1: a partial first-target fill only refills the confirmed missing q
     );
     assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
     assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
     assert.equal(output.exit_plan?.half_state, 'completed');
     assert.equal(output.exit_plan?.full_state, null);
 
@@ -2613,9 +2616,11 @@ test('#46 v0.1: restart after a confirmed half exit does not halve the remainder
       assert.equal(output.exit_plan?.q0, '0.14900000');
       assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
       assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+      assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
       assert.equal(output.exit_plan?.half_state, 'completed');
       assert.equal(output.exit_plan?.full_target_quantity, '0.07500000');
       assert.equal(output.exit_plan?.full_confirmed_quantity, '0.07500000');
+      assert.equal(output.exit_plan?.full_unreconciled_quantity, '0.00000000');
       assert.equal(output.exit_plan?.full_state, 'completed');
       assert.equal(output.dust.sold_quantity, '0.14900000');
       assert.equal(output.dust.remaining_quantity, '0.00000000');
@@ -2623,6 +2628,92 @@ test('#46 v0.1: restart after a confirmed half exit does not halve the remainder
       assert.ok(
         output.rule_trace.some(item => item.startsWith('exit_adopt_half:0.07400000:completed')),
       );
+    },
+  );
+});
+
+test('#46 v0.1: an unreconciled exit fill blocks further management after restart', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const executor = new SandboxExecutor(repository);
+        const entry = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_unreconciled_entry',
+          client_order_id: '46-unreconciled-entry',
+          instrument,
+          request: {
+            client_order_id: '46-unreconciled-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.14900000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(entry.position, null);
+        const partialExit = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_unreconciled_half',
+          client_order_id: '46-unreconciled-half',
+          instrument,
+          request: {
+            client_order_id: '46-unreconciled-half',
+            instId: instrument.instId,
+            side: 'sell',
+            order_type: 'market',
+            quantity: '0.07400000',
+            reference_price: '100.50000000',
+            matched_at: '2026-01-10T08:05:00Z',
+            reduce_only: true,
+            liquidity: 'taker',
+          },
+        });
+        assert.equal(partialExit.position?.quantity, '0.07500000');
+        const exitOrder = repository.getOrder(scope, '46-unreconciled-half');
+        assert.ok(exitOrder);
+        repository.updateOrder(scope, {
+          ...exitOrder,
+          state: 'new',
+          filled_quantity: '0.00000000',
+          average_price: null,
+          updated_at: '2026-01-10T08:05:00Z',
+        });
+        // 订单回报未对清时，保护仍按已对清的 0.149 建立，因此覆盖缺口为 0；
+        // 退出管理必须由成交对账闸门而不是保护缺口拦住。
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: partialExit.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:06:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-unreconciled-exit-restart',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'NOT RUN');
+      assert.equal(output.exits.length, 0);
+      assert.equal(output.exit_plan, null);
+      assert.ok(output.not_run_reasons.includes('成交回报未对清:BTC-USDT'));
+      assert.ok(output.rule_trace.includes('exit_unreconciled_setup:BTC-USDT'));
+      const exitOrders = dumpRowsForTable(output, 'orders').filter(
+        row => row.client_order_id.startsWith('46-unreconciled-exit-restart-exit-'),
+      );
+      assert.equal(exitOrders.length, 0);
     },
   );
 });
