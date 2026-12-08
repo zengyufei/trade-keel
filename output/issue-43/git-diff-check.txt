@@ -1,0 +1,3 @@
+Command: git diff --check 4886196e..HEAD
+Output: (none)
+Exit code: 0
