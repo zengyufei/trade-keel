@@ -1,6 +1,4 @@
-# 命令：git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
-# 基线：origin/main ae4523dfdc701222e58eeff478cbeba43564c6cd
-# 采集时间（UTC）：2026-12-08T10:01:54Z
-
-
+git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
+exit=0
+git diff --check 12d2449318086bb3b6443c5c1c0a3947bc237fa1..HEAD
 exit=0

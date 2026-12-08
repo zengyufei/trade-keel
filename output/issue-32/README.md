@@ -4,7 +4,7 @@
 
 - 票号：#32（[T2] 订单意图幂等与超时查单，REQ-T2-08）
 - 分支：`zengyufei/ae-issue32-order-intent`
-- 基线：`origin/main` `ae4523dfdc701222e58eeff478cbeba43564c6cd`
+- 基线：`origin/main` `12d2449318086bb3b6443c5c1c0a3947bc237fa1`（#159）
 - 代码范围：`apps/desktop/src/trade/order-intent.ts`（新增）、
   `apps/desktop/src/trade/index.ts`（仅追加导出）、
   `apps/desktop/test/trade-order-intent.test.mjs`（新增）
@@ -49,10 +49,9 @@
 
 ### 实现口径说明（与契约 §6 的关系）
 
-- §6 的链 `acknowledged → partially_filled → filled` 是**典型路径**。
-  本实现额外允许 `submitted → filled` 与 `acknowledged → filled` 两条边，
-  用于「一笔从未出现部分成交的直接全成」——避免在状态历史里凭空记下
-  不存在的 `partially_filled`。**其余迁移边与 §6 逐条一致**。
+- 一次全成按 #159 的 §6 走 `submitted → filled` 或 `acknowledged → filled`。两条路径均按作用域和意图查询订单和成交。落库订单须为 `filled`，原订单量、订单累计成交量和按 `fill_id` 去重后的成交量须完全一致。证据缺失或不一致时保留占用，并记录原因。
+- 部分成交按同一订单单位精确计算余量，原始预留风险乘余量比例，仅在最终金额向上取整到 8 位。已对清成交移交持仓，最后一次对清结果随意图持久化。证据不足时保留尚未移交的预留，确认余量终结并对清后释放。
+- 调用提交端口前持久化 `submitted`。订单写入与回报处理之间中断时，重开 SQLite 后意图仍需对账，原有占用保留。`port_called` 只记录是否调用过提交端口，落库拒单对账使用 `exchange_rejected`。
 - `unknown` **不可** `expired`：§6 给 `unknown` 的后继只有三个 `reconciled_*`，
   且「状态不明时保持占用」要求占用不能因超时被无声释放。
 - 时间入参一律 `assertTimestamp` 校验：非法时间直接拒绝，避免 `Date.parse` 得到 `NaN` 后
@@ -129,6 +128,7 @@ node output/issue-32/demo/run-demo.mjs
 
 # 空白检查
 git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
+git diff --check 12d2449318086bb3b6443c5c1c0a3947bc237fa1..HEAD
 ```
 
 > 环境说明：本机默认 `node`（Homebrew 25.2.1）因缺 `libsimdjson` 动态库不可用，
@@ -177,7 +177,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 - 延迟回报：`applyReport` 推进状态；迟到旧回报 `changed=false`，状态不倒退。
 - 重复回报：同一 `report_id` 第二次 → `duplicate_report`，状态不变、成交 / 账本行数不变。
 - 失败注入：提交端口抛错 → 意图转 `unknown`、占用保留、不重发。
-- 断言位置：「AC2 …」六条用例 + 演示场景 B、C、E。
+- 断言位置：「AC2 …」用例、两条全成路径的证据矩阵及演示场景 B、C、E。证据矩阵覆盖缺失、不一致、超量和一致。重复回报断言累计成交量与账本行数不变。
 
 ### AC3 — 重启后识别已有意图及已确认结果；同一意图不重复下单/记账；状态不明时保持占用与可解释状态
 
@@ -192,18 +192,18 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 - 占用保留：意图停在 `unknown` 时 `occupied_risk` 保持原值、
   `occupancy_retained=true`；`summarizeIntentOccupancy` 给出
   `occupied_by_unknown_risk='1.00000000'`、`unknown_intent_count=1`。
-- 断言位置：「AC3 …」两条用例 + 演示场景 D、E。
+- 「AC3 …」覆盖订单已落库而回报处理被中断的关库注入，重开后待对账、零重发、订单/成交/账本各 1 行。部分成交重启后，`3.00000000` 的预留由持仓已接收的 `1.00000000` 和订单余量 `2.00000000` 组成。另一用例验证 `1 ÷ 3` 向上取整至 `0.33333334`，证据不一致时保留该值，终结对清后归零。
 
 ### AC4 — 上述场景有持久化重启和失败注入测试，输出保留关联标识但不含敏感值
 
-- 持久化重启测试：见「AC3」两条用例（真实 SQLite 文件，关闭后重新打开）。
+- 持久化重启测试使用隔离 SQLite 文件，关闭后重新打开。
 - 失败注入测试：提交端口抛错（撮合进程崩溃）、回报丢失、请求未送达、
   迟到回报、重复回报。
 - 关联标识保留：`request_id='req-alpha-0001'`、`client_intent_id`、
   `report_id` 都留在意图明细与演示输出里。
 - 不含敏感值：意图明细**字段白名单**断言（`applied_reports` / `client_order_id` /
   `deadline_at` / `history` / `instId` / `limit_price` / `order_type` / `quantity` /
-  `reduce_only` / `request_id` / `reserved_risk` / `side` / `source` /
+  `reconciled_order` / `reduce_only` / `request_id` / `reserved_risk` / `side` / `source` /
   `strategy_version` / `trigger_close_at`，一个不多一个不少），
   并断言序列化文本里没有 `api_key` / `passphrase` / `secret` / `token` / `cookie`、
   没有绝对路径、没有 URL。
@@ -215,7 +215,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 | 约束 | 落实 |
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际运行命令、迁移与配置说明、演示步骤、测试摘要、已知问题、本版不做清单、NOT VERIFIED |
-| 真实自动化断言 | 19 条用例全部有实质断言，无 `.skip`、无空断言；`npm test` 345/345 通过、0 skipped |
+| 真实自动化断言 | 本票 32 条用例，`npm test` 358/358 通过，0 skipped |
 | 数据库变更附 Up/Down | **本票无数据库变更**（复用 #20 的 `order_intents`，不新增列、不新增表）；既有迁移的 Up/Down 验证由 #27 票的 `trade-migration.test.mjs` 覆盖，本票未改动 |
 | 端口支持环境变量 | 本模块与本票测试**不监听任何端口**；临时库路径由 `os.tmpdir()` 给出 |
 | 不读 / 输出真实凭证 | 全部使用合成数据；字段白名单断言 + spy 通道 0 调用；`marker-check.mjs` 脱敏链路仍成立 |
@@ -227,7 +227,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 全量测试 | `cd apps/desktop && npm test` | 345/345 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规（原始日志 `npm-test.txt`） |
+| 全量测试 | `cd apps/desktop && npm test` | 358/358 通过，0 失败，0 跳过。构建成功，三项扫描均 0 违规（`npm-test.txt`） |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0（`typecheck.txt`） |
 | 构建 | `cd apps/desktop && npm run build` | exit 0（`build.txt`） |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规（`scan-ipc.txt`） |
@@ -248,10 +248,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 2. **`unknown` 不允许 `expired`**：这是刻意收窄（§6 给 `unknown` 的后继只有
    `reconciled_*`，且状态不明时占用不能被无声释放）。若后续 ArchBot 认为
    `unknown` 也需要一条到期出口，需要先改契约 §6 的迁移图。
-3. **`submitted → filled` / `acknowledged → filled` 两条边**：为避免状态历史里
-   出现不存在的 `partially_filled` 而加的**实现口径**，与 §6 的典型链不冲突，
-   但确实是 §6 文字之外的两条边，已在上一节显式说明，便于复核。
-4. **占用口径落在意图行，不写 `risk_state`**：`risk_state.day_reserved` /
+3. **占用口径落在意图行**：`risk_state.day_reserved` /
    `swing_reserved` 的预算口径归 `sizing.ts` / `recovery.ts`（#37 / #40），
    本票不重复计算，避免与 #40 的恢复预算报告重复计入。
    意图层面的占用通过 `intentOccupancy` / `summarizeIntentOccupancy` 读出。

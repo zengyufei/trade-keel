@@ -11,13 +11,13 @@
       "first_submit": {
         "outcome": "created",
         "state": "filled",
-        "submitted": true
+        "port_called": true
       },
       "second_submit": {
         "outcome": "duplicate",
         "reason_code": "duplicate_intent",
         "state": "filled",
-        "submitted": false
+        "port_called": false
       },
       "submit_port_calls": 1,
       "order_rows": 1,
@@ -83,7 +83,7 @@
       "submit_after_restart": {
         "outcome": "duplicate",
         "reason_code": "duplicate_intent",
-        "submitted": false
+        "port_called": false
       },
       "submit_port_calls_after_restart": 0,
       "order_rows": 1,
@@ -106,7 +106,7 @@
       "submit_again": {
         "outcome": "duplicate",
         "reason_code": "duplicate_intent",
-        "submitted": false
+        "port_called": false
       },
       "occupancy_summary": {
         "occupied_risk": "1.00000000",
