@@ -1,0 +1,34 @@
+(node:40524) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ v0.2 replay is byte-identical across fresh databases and ignores candle input order (106.971208ms)
+✔ v0.2 without daily bars is NOT RUN and never fabricates a setup (3.305875ms)
+✔ v0.2 freezes the two anchors, A0/B, pullback zone, stop, plan and nearest target (27.782291ms)
+✔ v0.2 ignores an intrabar pierce and a second breakout day whose previous close is above H (114.151792ms)
+✔ v0.2 anchor rules: newest lower, day gap >= 5, and no skipping the newest swing (146.160125ms)
+✔ v0.2 requires a closed 1h with close > open AND close > B + 0.1*ATR(14,1h) (60.084125ms)
+✔ v0.2 cancels same-bar pullback+rally and pre-touch extension, but allows post-touch extension (117.049083ms)
+✔ v0.2 cancels on a daily close below the lower edge, including at the 1h trigger instant (92.600625ms)
+✔ v0.2 waiting window is fixed at 30 days from the breakout close and the touch does not extend it (123.883417ms)
+✔ v0.2 used anchor pairs cannot reopen the same setup (input ledger and in-run ledger) (125.514709ms)
+✔ v0.2 first target uses the nearest known swing above P_plan and never switches to a farther one (75.662833ms)
+✔ v0.2 rejects a missing or too-close first target without switching targets (50.217625ms)
+✔ v0.2 rejects a first target below 1.5x the worst-case planned risk and does not switch targets (24.402083ms)
+✔ v0.2 entry is explicit: plan/limit/quote are separate, and no fallback fill is invented (174.471666ms)
+✔ v0.2 +1R is a fee-aware per-quote gate that only raises the stop to fee breakeven (50.650708ms)
+✔ v0.2 first target reduces 50% and afterwards only tightens via confirmed 1h swing lows (48.621042ms)
+✔ v0.2 first-target quantity below the minimum closes the whole tradable remainder (24.285334ms)
+✔ v0.2 +3R before the first target exits everything immediately (47.558916ms)
+✔ v0.2 target then +3R closes 50% and then the remaining 50% (24.040041ms)
+✔ v0.2 stop, daily close below the lower edge and 72h each close the remaining position (72.048208ms)
+✔ v0.2 same-bar stop vs +1R/+3R/target marks same_bar_stop_first and stop wins (46.811792ms)
+✔ v0.2 priority: v0.1 pending is invalidated, v0.1 filled leaves v0.2 display-only (45.545625ms)
+✔ v0.2 resolveSameCoinPriority covers waiting, ended and no-setup states (0.103167ms)
+✔ v0.2 output preserves rule version and params across different samples (45.472292ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1704.637625
