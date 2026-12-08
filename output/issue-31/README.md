@@ -35,7 +35,8 @@ Electron / Node API，无时钟、无随机、无 I/O）：
   （三者合计与 `T` 的差）。可交易额度向下取 8 位，余数不分配，避免多分底牌。
 - `BudgetOccupancyLedger`：以 `commitment_id` 去重，**订单转持仓不重复计算**。
 - `CapitalBudgetBook` 按 `(mode, account_id)` 绑定。主动出金导致 `T` 为负时拒绝，
-  已记账损益和费用则保留真实 `T` 和重算记录。
+  已记账损益和费用保留真实 `T` 和重算记录。`T` 为负时仍可分批入金、提高非负初始本金或单独调整底牌比例。
+  下调初始本金且候选 `T` 为负时拒绝整次变更。
 - `checkBudgetAvailability`：只查指定桶的余量 + 账户可用余额；原因码复用
   §9.2 已有的 `risk_budget_exhausted` / `risk_insufficient_balance`。
 - `BudgetRecomputeRecord`：每次重算记录原因、说明、前后状态与逐字段差异；
@@ -106,7 +107,7 @@ Up/Down 迁移；`trade-capital-budget-store.test.mjs` 在隔离临时库上验�
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际命令 `commands.txt`、演示 `demo.mjs` + `demo-output.txt`、测试摘要、已知问题、本版不做清单、`NOT-VERIFIED.md` |
 | 配置迁移 | **不适用**：无 schema 变更，复用 #27 版本 3 的 `risk_state`；已用隔离库验证往返与 Down |
-| 真实自动化断言 | 新增 29 条测试全部有断言，无 `.skip`、无空断言 |
+| 真实自动化断言 | 新增 34 条测试全部有断言，无 `.skip`、无空断言 |
 | 动态端口 | 不适用：本模块无监听端口、无网络 I/O |
 | 不读真实凭证 | 全部合成数值；日志只输出十进制与计数 |
 | 共享契约 / 术语 / 架构文件 | 未改动 `docs/architecture/**`、`GLOSSARY.md`、`contracts/**`、`docs/requirements/**`、`交易策略与产品方案.md`、`AGENTS.md` |
@@ -121,15 +122,20 @@ PR #160 的 P1 回归以 `16254a1b` 为基线。修复前定向测试 1 通过�
 两桶准入均返回 `risk_insufficient_balance`。隔离 SQLite 测试验证 `total_equity = -0.01000000`
 原样写入和读回。详见 [修复前](p1-before.txt) 和 [修复后](p1-after.txt) 的输出。
 
+分批入金回归以 `4fdbaa35` 为基线，修复前 2 通过、3 失败，修复后 5 项通过。
+两笔入金将 `T` 从 `-1` 依次变为 `-0.5` 和 `0.1`，两桶仅在补足后允许样本申请。
+领域测试还验证负 `T` 时的配置留痕、拒绝出金与下调本金的原子性，隔离库测试读回 `T = -0.5` 和净入金 `0.5`。
+见 [修复前](p1-installment-before.txt) 和 [修复后](p1-installment-after.txt) 的输出。
+
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 依赖 | `cd apps/desktop && npm ci` | 286 包，exit 0 |
-| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **355/355 pass，0 fail，0 skipped**，构建成功，三项扫描均 0 违规 |
+| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **360/360 pass，0 fail，0 skipped**，构建成功，三项扫描均 0 违规 |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0 |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规 |
 | 存储边界 | `npm run scan:storage` | 0 违规 |
 | 交易边界 | `npm run scan:trade` | 0 违规 |
-| 空白检查 | `git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD` | exit 0 |
+| 空白检查 | `git diff --check origin/main...HEAD` | exit 0 |
 
 原始日志：`npm-test.txt`、`typecheck.txt`、`scan-ipc.txt`、`scan-storage.txt`、
 `scan-trade.txt`、`git-diff-check.txt`、`demo-output.txt`。
@@ -168,9 +174,9 @@ node output/issue-31/demo.mjs
 
 | 测试文件 | 条数 | 覆盖 |
 | :--- | ---: | :--- |
-| `test/trade-capital-budget.test.mjs` | 22 | 资金基数、固定权重、预算隔离、审计与出金保护，含 P1 亏损和费用耗尽本金、余额为零的准入回归 |
-| `test/trade-capital-budget-store.test.mjs` | 7 | 隔离库的账本重放、负 `T` 持久化、重开读回、配置审计、命名空间隔离及 Down 保护 |
-| 全量 | 355 | 既有 326 条 + 本票 29 条，0 fail / 0 skipped |
+| `test/trade-capital-budget.test.mjs` | 26 | 资金基数、固定权重、预算隔离、审计、分批入金、配置和出金保护 |
+| `test/trade-capital-budget-store.test.mjs` | 8 | 隔离库的账本重放、分批入金后的负 `T` 持久化、重开读回、配置审计、命名空间隔离及 Down 保护 |
+| 全量 | 360 | 既有 326 条 + 本票 34 条，0 fail / 0 skipped |
 
 ## 8. 已知问题
 

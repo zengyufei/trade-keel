@@ -757,6 +757,72 @@ for (const [entryType, amount, expectedTotal] of [
   });
 }
 
+test('P1 分批入金：负 T 时入金留痕，补足后两桶恢复准入', () => {
+  const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+  book.applyRealizedPnl(SANDBOX, { ...CTX, amount: '-2' });
+  const partial = book.applyDeposit(SANDBOX, { ...CTX, amount: '0.5' });
+  assert.equal(partial.capital_base.total.toString(), '-0.50000000');
+  assert.equal(partial.recompute_reason, 'deposit');
+  assert.equal(partial.last_record?.before_state.capital_base, '-1.00000000');
+  assert.equal(partial.last_record?.after_state.capital_base, '-0.50000000');
+  assert.equal(book.history().length, 2);
+  for (const bucket of ['day', 'swing']) {
+    const decision = checkBudgetAvailability(partial, { bucket, amount: '0.01' });
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.reason_code, 'risk_insufficient_balance');
+  }
+
+  const funded = book.applyDeposit(SANDBOX, { ...CTX, amount: '0.6' });
+  assert.equal(funded.capital_base.total.toString(), '0.10000000');
+  assert.equal(funded.available_balance.toString(), '0.10000000');
+  assert.equal(book.history().length, 3);
+  for (const bucket of ['day', 'swing']) {
+    assert.equal(checkBudgetAvailability(funded, { bucket, amount: '0.01' }).allowed, true);
+  }
+});
+
+test('P1 分批入金：负 T 时提高本金与单独调整底牌均可留痕', () => {
+  const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+  book.applyRealizedPnl(SANDBOX, { ...CTX, amount: '-2' });
+  const adjusted = book.configure(SANDBOX, { ...CTX, reserve_ratio: '0.2' });
+  assert.equal(adjusted.capital_base.total.toString(), '-1.00000000');
+  assert.equal(adjusted.allocation.reserve_ratio.toString(), '0.20000000');
+  assert.equal(adjusted.last_record?.recompute_reason, 'reserve_ratio_changed');
+  assert.equal(adjusted.last_record?.audit_action, 'config.change');
+
+  const increased = book.configure(SANDBOX, { ...CTX, initial_capital: '1.5' });
+  assert.equal(increased.capital_base.initial_capital.toString(), '1.50000000');
+  assert.equal(increased.capital_base.total.toString(), '-0.50000000');
+  assert.equal(increased.last_record?.recompute_reason, 'initial_capital_changed');
+  assert.equal(increased.last_record?.after_state.capital_base, '-0.50000000');
+  assert.equal(book.history().length, 3);
+});
+
+test('P1 分批入金：负 T 时拒绝出金和负金额入金，快照及留痕不变', () => {
+  const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+  const snapshot = book.applyRealizedPnl(SANDBOX, { ...CTX, amount: '-2' });
+  const history = book.history();
+  assert.throws(() => book.applyWithdrawal(SANDBOX, { ...CTX, amount: '0.1' }), {
+    code: 'trade_invalid_argument',
+  });
+  assert.throws(() => book.applyDeposit(SANDBOX, { ...CTX, amount: '-0.1' }), {
+    code: 'trade_invalid_argument',
+  });
+  assert.deepEqual(book.snapshot(SANDBOX), snapshot);
+  assert.deepEqual(book.history(), history);
+});
+
+test('P1 分批入金：下调本金会使 T 转负时整次配置变更被拒绝', () => {
+  const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+  const snapshot = book.applyRealizedPnl(SANDBOX, { ...CTX, amount: '-0.9' });
+  const history = book.history();
+  assert.throws(() => book.configure(SANDBOX, { ...CTX, initial_capital: '0.8', reserve_ratio: '0.2' }), {
+    code: 'trade_invalid_argument',
+  });
+  assert.deepEqual(book.snapshot(SANDBOX), snapshot);
+  assert.deepEqual(book.history(), history);
+});
+
 test('P1：可用余额为零时两桶均返回余额不足，即使 T 为正', () => {
   const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1', available_balance_source: 'external' });
   const snapshot = book.setAvailableBalance(SANDBOX, { ...CTX, amount: '0' });

@@ -1,0 +1,17 @@
+(node:25068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ P1 分批入金：隔离库重放入金后读回仍为负的 T (6.366333ms)
+✔ P1 分批入金：负 T 时入金留痕，补足后两桶恢复准入 (1.286666ms)
+✔ P1 分批入金：负 T 时提高本金与单独调整底牌均可留痕 (0.311416ms)
+✔ P1 分批入金：负 T 时拒绝出金和负金额入金，快照及留痕不变 (0.644416ms)
+✔ P1 分批入金：下调本金会使 T 转负时整次配置变更被拒绝 (0.189416ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 54.577792
+
+exit 0

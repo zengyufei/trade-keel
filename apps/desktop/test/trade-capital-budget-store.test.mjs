@@ -192,6 +192,29 @@ test('P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读
   }
 });
 
+test('P1 分批入金：隔离库重放入金后读回仍为负的 T', () => {
+  const { driver } = openDatabase();
+  try {
+    const repository = new TradeRepository(driver, SANDBOX);
+    const loss = ledgerRow(SANDBOX, 'led-loss', 'realized_pnl', '-2');
+    const deposit = ledgerRow(SANDBOX, 'led-partial-deposit', 'deposit', '0.5');
+    repository.appendLedgerEntry(SANDBOX, loss);
+    repository.appendLedgerEntry(SANDBOX, deposit);
+    const book = new CapitalBudgetBook(SANDBOX, { initial_capital: '1' });
+    book.applyLedgerEntry(SANDBOX, repository.getLedgerEntry(SANDBOX, loss.entry_id), CTX);
+    const snapshot = book.applyLedgerEntry(SANDBOX, repository.getLedgerEntry(SANDBOX, deposit.entry_id), CTX);
+    repository.upsertRiskState(SANDBOX, toRiskStateRow(SANDBOX, snapshot, {
+      day_anchor: '0', week_anchor: '0', high_water: '1', halt_flags: '0', updated_at: CTX.occurred_at,
+    }));
+    const stored = repository.getRiskState(SANDBOX);
+    assert.equal(stored.total_equity, '-0.50000000');
+    assert.equal(stored.net_deposit, '0.50000000');
+    assert.equal(snapshot.last_record?.ledger_reference, deposit.entry_id);
+  } finally {
+    driver.close();
+  }
+});
+
 test('预算快照 → risk_state 行 → 读回，逐字段一致', () => {
   const { driver, filePath } = openDatabase();
   const repository = new TradeRepository(driver, SANDBOX);

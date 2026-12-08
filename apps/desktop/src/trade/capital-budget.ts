@@ -622,16 +622,14 @@ export class CapitalBudgetBook {
     });
   }
 
-  /** 配置及模拟出入金先校验候选资金基数。已发生的盈亏与费用直接记账。 */
-  private candidateCapitalBase(overrides: {
+  private assertCapitalAfterDebit(overrides: {
     readonly initial_capital?: Decimal;
-    readonly net_deposit?: Decimal;
     readonly net_withdrawal?: Decimal;
-  }): CapitalBase {
+  }): void {
     const candidate = computeCapitalBase({
       initial_capital: (overrides.initial_capital ?? this.initialCapital).toString(),
       realized_pnl: this.realizedPnl.toString(),
-      net_deposit: (overrides.net_deposit ?? this.netDeposit).toString(),
+      net_deposit: this.netDeposit.toString(),
       net_withdrawal: (overrides.net_withdrawal ?? this.netWithdrawal).toString(),
     });
     if (candidate.total.isNegative()) {
@@ -639,7 +637,6 @@ export class CapitalBudgetBook {
         field: 'capital_base',
       });
     }
-    return candidate;
   }
 
   private currentAllocation(): BudgetAllocation {
@@ -734,7 +731,9 @@ export class CapitalBudgetBook {
     const nextCapital = input.initial_capital === undefined
       ? this.initialCapital
       : requireNonNegative(toDecimal(input.initial_capital), 'initial_capital');
-    this.candidateCapitalBase({ initial_capital: nextCapital });
+    if (nextCapital.compare(this.initialCapital) < 0) {
+      this.assertCapitalAfterDebit({ initial_capital: nextCapital });
+    }
 
     let reason: BudgetRecomputeReason = 'manual_refresh';
     let detail = '手动刷新预算';
@@ -799,7 +798,6 @@ export class CapitalBudgetBook {
     this.assertScope(scope);
     const before = this.currentDigest();
     const amount = requireNonNegative(toDecimal(input.amount), 'amount');
-    this.candidateCapitalBase({ net_deposit: this.netDeposit.add(amount) });
     this.netDeposit = this.netDeposit.add(amount);
     const detail = `入金 ${amount.toString()}`;
     return this.recompute(
@@ -817,8 +815,9 @@ export class CapitalBudgetBook {
     this.assertScope(scope);
     const before = this.currentDigest();
     const amount = requireNonNegative(toDecimal(input.amount), 'amount');
-    this.candidateCapitalBase({ net_withdrawal: this.netWithdrawal.add(amount) });
-    this.netWithdrawal = this.netWithdrawal.add(amount);
+    const nextWithdrawal = this.netWithdrawal.add(amount);
+    this.assertCapitalAfterDebit({ net_withdrawal: nextWithdrawal });
+    this.netWithdrawal = nextWithdrawal;
     const detail = `出金 ${amount.toString()}`;
     return this.recompute(
       input,

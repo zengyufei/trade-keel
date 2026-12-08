@@ -22,6 +22,10 @@ node --test test/trade-capital-budget*.test.mjs
 npm run build
 node --test --test-name-pattern='P1|出金超过资金基数' test/trade-capital-budget*.test.mjs
 
+# 分批入金补丁前后分别构建并复跑
+npm run build
+node --test --test-name-pattern='P1 分批入金' test/trade-capital-budget*.test.mjs
+
 # 5. 三项扫描单独留证
 npm run scan:ipc
 npm run scan:storage
@@ -29,7 +33,7 @@ npm run scan:trade
 
 # 6. 空白检查（提交之后执行）
 cd ../..
-git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
+git diff --check origin/main...HEAD
 
 # 7. 固定样本演示（把固定账本样本跑一遍，打印 T 与预算）
 node output/issue-31/demo.mjs
