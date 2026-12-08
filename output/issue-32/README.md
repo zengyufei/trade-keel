@@ -4,7 +4,8 @@
 
 - 票号：#32（[T2] 订单意图幂等与超时查单，REQ-T2-08）
 - 分支：`feat/be-32-order-intent-continuation`，接续已关闭且熔断的 #158。
-- 指定起点与初次 `git fetch origin main` 结果均为 `12d2449318086bb3b6443c5c1c0a3947bc237fa1`（#159）。最终对照基线见 `git-diff-check.txt`。
+- 指定起点与初次 `git fetch origin main` 结果均为 `12d2449318086bb3b6443c5c1c0a3947bc237fa1`（#159）。最新对照基线为 `7850255d63c7f857960fafa4f730181a85ec8c29`（#160），通过合并提交保留远端历史。
+- 与 #160 的冲突只涉及交易入口。沿用现有分区，完整保留 `capital-budget`、`order-intent`、`r-trade` 和 `same-coin-priority` 导出。订单意图实现与回归仍与已通过语义复核的 `2def1a9f7fda92497c39e350363a3eda088f4e8f` 一致。
 - 复用 #158 旧 head `497999fab45b26a4b9897910dab6b428fcc0b5cb` 相对指定起点的实现与回归。#158 和原分支保持原状。
 - 代码范围：`apps/desktop/src/trade/order-intent.ts`（新增）、
   `apps/desktop/src/trade/index.ts`（仅追加导出）、
@@ -136,6 +137,7 @@ node output/issue-32/demo/run-demo.mjs
 git fetch origin main
 git rev-parse origin/main
 git diff --check origin/main...HEAD
+git diff --name-only origin/main...HEAD
 ```
 
 > 本次取证使用 Node `v24.11.1`（内置 `node:sqlite`）和 npm `11.6.2`。命令从仓库根目录分别执行。
@@ -222,7 +224,7 @@ git diff --check origin/main...HEAD
 | 约束 | 落实 |
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际运行命令、迁移与配置说明、演示步骤、测试摘要、已知问题、本版不做清单、NOT VERIFIED |
-| 真实自动化断言 | 本票 34/34 通过，全量 `npm test` 360/360 通过，0 跳过 |
+| 真实自动化断言 | 本票新增 34 条，34/34 通过。全量 `npm test` 424/424 通过，0 跳过 |
 | 数据库变更附 Up/Down | **本票无数据库变更**（复用 #20 的 `order_intents`，不新增列、不新增表）；既有迁移的 Up/Down 验证由 #27 票的 `trade-migration.test.mjs` 覆盖，本票未改动 |
 | 端口支持环境变量 | 本模块与本票测试**不监听任何端口**；临时库路径由 `os.tmpdir()` 给出 |
 | 不读 / 输出真实凭证 | 全部使用合成数据；字段白名单断言 + spy 通道 0 调用；`marker-check.mjs` 脱敏链路仍成立 |
@@ -234,7 +236,7 @@ git diff --check origin/main...HEAD
 
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 全量测试 | `cd apps/desktop && npm test` | exit 0，360/360 通过，0 失败，0 跳过（`npm-test.txt`） |
+| 全量测试 | `cd apps/desktop && npm test` | exit 0，424/424 通过，0 失败，0 跳过（`npm-test.txt`） |
 | 订单意图测试 | `node --test test/trade-order-intent.test.mjs` | exit 0，34/34 通过，0 失败，0 跳过（`order-intent-test.txt`） |
 | 聚焦回归 | 使用上面的 `--test-name-pattern` | 修复前 exit 1，6 通过、5 失败，原因为确认缺失或旧留痕文案（`regression-red.txt`）。修复后 exit 0，11/11 通过（`regression-green.txt`） |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0（`typecheck.txt`） |
@@ -244,6 +246,7 @@ git diff --check origin/main...HEAD
 | 交易边界 | `npm run scan:trade` | exit 0，0 违规（`scan-trade.txt`） |
 | 脱敏链路 | `npm run evidence:marker` | exit 0，合成标记未出现在快照 / IPC 错误 / 主进程日志 / 渲染进程 DOM（`marker-check.txt`） |
 | 空白检查 | `git diff --check origin/main...HEAD` | exit 0，无输出（`git-diff-check.txt`） |
+| 文件清单 | `git diff --name-only origin/main...HEAD` | exit 0，18 个文件（`git-diff-check.txt`） |
 
 原始日志：`npm-test.txt`、`typecheck.txt`、`build.txt`、`scan-ipc.txt`、
 `scan-storage.txt`、`scan-trade.txt`、`git-diff-check.txt`；

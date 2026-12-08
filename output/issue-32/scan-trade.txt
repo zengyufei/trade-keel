@@ -2,7 +2,8 @@
 > trade-keel-desktop@0.1.0 scan:trade
 > node scripts/scan-trade-boundary.mjs
 
-交易边界扫描目标（56）：
+交易边界扫描目标（60）：
+  - src/trade/capital-budget.ts
   - src/trade/decimal.ts
   - src/trade/errors.ts
   - src/trade/exit-plan.ts
@@ -25,12 +26,14 @@
   - src/trade/recovery.ts
   - src/trade/repository.ts
   - src/trade/rounding.ts
+  - src/trade/same-coin-priority.ts
   - src/trade/sandbox-executor.ts
   - src/trade/sandbox-match.ts
   - src/trade/sizing.ts
   - src/trade/strategy-a-v01.ts
   - src/trade/strategy-a-v02.ts
   - src/trade/transport.ts
+  - dist/trade/capital-budget.js
   - dist/trade/decimal.js
   - dist/trade/errors.js
   - dist/trade/exit-plan.js
@@ -53,6 +56,7 @@
   - dist/trade/recovery.js
   - dist/trade/repository.js
   - dist/trade/rounding.js
+  - dist/trade/same-coin-priority.js
   - dist/trade/sandbox-executor.js
   - dist/trade/sandbox-match.js
   - dist/trade/sizing.js
