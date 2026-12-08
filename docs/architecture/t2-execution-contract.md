@@ -66,6 +66,8 @@
 ```text
 draft → risk_rejected
 draft → awaiting_submit → submitted → acknowledged → partially_filled → filled
+acknowledged → filled
+submitted → filled
 submitted | acknowledged → unknown → reconciled_filled | reconciled_canceled | reconciled_partial
 awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 任何未入场状态 → expired
@@ -74,7 +76,9 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - 一次触发只产生一次自动入场机会；触发收盘到提交必须 `< 30 秒`，超时即 `expired`，不补单。
 - 回报未知先查单/查成交，风险继续占用，不发第二笔。
+- 一次撮合全成可走 `acknowledged → filled`。提交回报本身确认全成时，可直接走 `submitted → filled`，并保留实际收到的确认回报。两条路径都须查库核对：同作用域、同意图关联的落库订单为 `filled`，且原订单量、订单累计成交量与去重后的落库成交量合计完全一致，才推进到 `filled`。没有发生部分成交时不得补写 `partially_filled`。
 - 部分成交只管理已成交量，余量不补；`Q0` 在全部入场回报对账后锁定。
+- 部分成交后，只要余量仍可成交或尚未确认终结，就继续保留其风险占用。用原订单量减去已对清的累计成交量，两者采用同一订单单位及十进制精度，差值不再按手数向下取整。按 `原始预留风险 × 未成交量 ÷ 原订单量` 计算余量占用，仅在最终写入时按金额精度向上取整。已对清成交部分转入持仓占用，避免重复计入。证据不足以安全拆分时保留尚未移交的预留，确认余量终结并对清后才释放。
 - **「`expired`」只属于 intent 行**：§10.4 的 setup 到期发生在**还没有 intent 之前**（未触发即无 intent），不写 `order_intents`、不产生任何 intent 状态，用独立原因码 `setup_expired`（§9.2）。本节的 `expired` 与 §9.2 的 `intent_expired` **只指「触发收盘到提交 ≥ 30 秒」这一种超时**，两种到期不得互相顶替。
 
 ## 7. 订单 / 成交 / 持仓 / 保护 / 退出计划
@@ -219,7 +223,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_trading_disarmed`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
 | 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
 | 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap`、`instrument_incomplete` |
-| 执行 | `duplicate_intent`、`intent_expired`、`setup_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
+| 执行 | `duplicate_intent`、`intent_expired`、`setup_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected`、`trade_state_conflict`、`trade_position_conflict` |
 
 原因码是领域码，与 IPC 的 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal` 不同层，不得混用。
 
@@ -242,6 +246,11 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 只有用户显式 arm 才解除该闸门；arm 不由对账结果自动触发，不随跨日或时间推进自动解除。
 - arm 之前允许的动作：平仓、减仓、撤单、保护维护与对账复核；禁止任何新增风险。
 - 调用方参数形态错误仍按 §9.2.1 走参数层码 `trade_invalid_argument`；本闸门不得用参数层码表达。
+
+### 9.2.3 手动交易台的两个状态类码（#30）
+
+- `trade_state_conflict`：目标实体存在，但**当前状态不允许该动作**——撤销已成交/已撤/已拒委托、对已平仓持仓再平仓、对不可减仓状态发起减仓等。与 `trade_entity_not_found`（实体不存在）和 `trade_invalid_argument`（入参形态错误）三者分工明确，不得互相顶替。
+- `trade_position_conflict`：同一作用域同一品种/基础币存在**归属不同**的持仓或未对清的增风险订单，本次操作会与之叠加或对冲——手动单撞策略 A 持仓、策略 A 入场撞手动/外部持仓等。拒绝理由必须能指出冲突来源（手动 / 外部 / 策略），不能只报「已占用」。
 
 ### 9.3 过程追踪 `rule_trace`（非领域码）
 
@@ -324,12 +333,20 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 通道 | 方向 | 参数 | 返回 |
 | :--- | :--- | :--- | :--- |
 | `trade:snapshot` | renderer → main | 无 | 当前模式的账户/持仓/订单/预算/停机状态快照（只读、字段白名单） |
-| `trade:intent-submit` | renderer → main | 一个 `TradeIntentRequest`（mode/account 取自当前会话，不从渲染进程传入） | `{client_intent_id, state}` |
-| `trade:intent-cancel` | renderer → main | `{client_intent_id}` | `{state}` |
-| `trade:position-close` | renderer → main | `{position_id, fraction?}` | `{state}` |
+| `trade:intent-submit` | renderer → main | 一个 `TradeIntentRequest`（`mode` / `account_id` 仅供一致性校验） | `{client_intent_id, state, message}` |
+| `trade:intent-cancel` | renderer → main | `{client_intent_id}` | `{state, message}` |
+| `trade:position-close` | renderer → main | `{position_id, fraction?}` | `{state, message}` |
 
-- 渲染进程不得传 `mode`/`account_id` 以外的凭证；模式与账户由主进程当前上下文决定，参数里的 mode/account 只用于一致性校验。
+- 主进程当前会话是模式与账户的权限来源。渲染进程传入的 `mode` / `account_id` 是供一致性校验的逻辑标识。请求载荷禁止携带凭证。
 - 所有新通道同样做 sender/参数校验、错误只回稳定码、快照字段白名单。
+
+### 12.1 字段白名单的展开与展示口径（#30）
+
+- `docs/architecture/desktop-ipc-contract.md` §10 是上述四通道的字段展开（请求、返回与快照白名单）与展示冻结口径，属本契约的配套规范；实现检查以该节字段表为准。
+- 持仓展示来源枚举固定为 `manual_sandbox` / `strategy` / `external` / `unknown`；保护状态枚举固定为 `confirmed` / `local_only` / `unknown`。`unknown` 必须明确标注，不得显示为已确认安全。
+- 沙盘手动单属于**本地模拟账本**，不是外部仓位，也不是策略 A 成交；展示层的 `manual_sandbox` 必须由本地台账登记推导，不能只靠库内 `ownership` 二值猜测。若持久化层需要区分手动模拟仓与策略仓，须另开票先改 §8 表结构与迁移口径，不得在 #30 里私自加列或扩 CHECK 约束。
+- 只有 `sandbox` 有本地模拟执行入口；`demo` / `live` 的四通道只能读快照，写通道返回 `trade_mode_not_executable`，不得静默回退。
+- 手动委托不并进策略 A 持仓：同一账户同一基础币的自动交易占用判定（§11）不得把沙盘手动单当成策略 A 持仓，也不得让手动单绕过同币互斥。
 
 ## 13. 非目标
 
