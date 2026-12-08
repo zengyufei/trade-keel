@@ -1,0 +1,158 @@
+(node:12810) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ §6 submitted → filled 按落库证据裁决：missing (6.449583ms)
+✔ §6 submitted → filled 按落库证据裁决：inconsistent (4.220209ms)
+✔ §6 submitted → filled 按落库证据裁决：overfilled (4.123375ms)
+✔ §6 submitted → filled 按落库证据裁决：consistent (3.624666ms)
+✔ §6 submitted → filled 按落库证据裁决：state_mismatch (3.292ms)
+✔ §6 submitted → filled 按落库证据裁决：quantity_mismatch (10.124209ms)
+✖ §6 acknowledged → filled 按落库证据裁决：missing (5.148084ms)
+✖ §6 acknowledged → filled 按落库证据裁决：inconsistent (4.874708ms)
+✖ §6 acknowledged → filled 按落库证据裁决：overfilled (4.547542ms)
+✖ §6 acknowledged → filled 按落库证据裁决：consistent (3.766958ms)
+✖ AC3 重启后识别已有意图及已确认结果；同一意图不重复下单也不重复记账 (3.986416ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 6
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 106.201
+
+✖ failing tests:
+
+test at test/trade-order-intent.test.mjs:481:5
+✖ §6 acknowledged → filled 按落库证据裁决：missing (5.148084ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - {
+  -   exchange_order_id: null,
+  -   filled_quantity: '0.00000000',
+  -   order_state: 'open'
+  - }
+
+      at TestContext.<anonymous> (<worktree>/apps/desktop/test/trade-order-intent.test.mjs:540:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { order_state: 'open', filled_quantity: '0.00000000', exchange_order_id: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-order-intent.test.mjs:481:5
+✖ §6 acknowledged → filled 按落库证据裁决：inconsistent (4.874708ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - {
+  -   exchange_order_id: null,
+  -   filled_quantity: '0.00000000',
+  -   order_state: 'open'
+  - }
+
+      at TestContext.<anonymous> (<worktree>/apps/desktop/test/trade-order-intent.test.mjs:540:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { order_state: 'open', filled_quantity: '0.00000000', exchange_order_id: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-order-intent.test.mjs:481:5
+✖ §6 acknowledged → filled 按落库证据裁决：overfilled (4.547542ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - {
+  -   exchange_order_id: null,
+  -   filled_quantity: '0.00000000',
+  -   order_state: 'open'
+  - }
+
+      at TestContext.<anonymous> (<worktree>/apps/desktop/test/trade-order-intent.test.mjs:540:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { order_state: 'open', filled_quantity: '0.00000000', exchange_order_id: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-order-intent.test.mjs:481:5
+✖ §6 acknowledged → filled 按落库证据裁决：consistent (3.766958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + undefined
+  - {
+  -   exchange_order_id: null,
+  -   filled_quantity: '0.00000000',
+  -   order_state: 'open'
+  - }
+
+      at TestContext.<anonymous> (<worktree>/apps/desktop/test/trade-order-intent.test.mjs:540:16)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { order_state: 'open', filled_quantity: '0.00000000', exchange_order_id: null },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-order-intent.test.mjs:689:1
+✖ AC3 重启后识别已有意图及已确认结果；同一意图不重复下单也不重复记账 (3.986416ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + '受理回报：filled'
+  - '提交回报核对通过'
+
+      at TestContext.<anonymous> (<worktree>/apps/desktop/test/trade-order-intent.test.mjs:716:14)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at node:internal/test_runner/test:1040:31
+      at node:internal/process/task_queues:149:7
+      at AsyncResource.runInAsyncScope (node:async_hooks:214:14)
+      at AsyncResource.runMicrotask (node:internal/process/task_queues:146:8) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '受理回报：filled',
+    expected: '提交回报核对通过',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+exit=1

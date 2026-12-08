@@ -1,0 +1,28 @@
+指定起点 12d2449318086bb3b6443c5c1c0a3947bc237fa1
+当前 origin/main 7850255d63c7f857960fafa4f730181a85ec8c29
+门禁验证提交 d1753693c9499afe403c0345525b3ea31701c6e1
+合并提交保留原远端历史，随后仅更新本票验收证据。
+
+$ git diff --check origin/main...HEAD
+exit=0（无输出）
+
+$ git diff --name-only origin/main...HEAD
+apps/desktop/src/trade/index.ts
+apps/desktop/src/trade/order-intent.ts
+apps/desktop/test/trade-order-intent.test.mjs
+output/issue-32/NOT-VERIFIED.md
+output/issue-32/README.md
+output/issue-32/build.txt
+output/issue-32/demo/demo-output.json
+output/issue-32/demo/run-demo.mjs
+output/issue-32/git-diff-check.txt
+output/issue-32/marker-check.txt
+output/issue-32/npm-test.txt
+output/issue-32/order-intent-test.txt
+output/issue-32/regression-green.txt
+output/issue-32/regression-red.txt
+output/issue-32/scan-ipc.txt
+output/issue-32/scan-storage.txt
+output/issue-32/scan-trade.txt
+output/issue-32/typecheck.txt
+exit=0
