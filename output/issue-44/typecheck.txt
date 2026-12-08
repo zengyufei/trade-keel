@@ -1,0 +1,5 @@
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+退出码：0

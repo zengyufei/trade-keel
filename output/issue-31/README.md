@@ -3,7 +3,8 @@
 ## 1. 范围与基线
 
 - 分支：`zengyufei/ae-issue31-capital-budget`
-- 基线：`origin/main` `ae4523dfdc701222e58eeff478cbeba43564c6cd`
+- 复测基线：`origin/main` `5d079fe9dabd15f60dc06bd37641155977e48ae7`
+- `index.ts` 保留 #161 的 `same-coin-priority` 和本票的 `capital-budget` 导出。#32 接续 PR #164 尚未合入此基线。
 - 代码范围：`apps/desktop/src/trade/`（新增模块 + `index.ts` 追加导出）、`apps/desktop/test/`
 - 本目录：`output/issue-31/`
 - 运行模式：**仅本机 `sandbox` 本地模拟**。没有向 OKX 实盘或虚拟盘发送任何写请求，
@@ -18,6 +19,7 @@
   `day = (1 − r) × T × 35.7 / 67.1`、`swing = (1 − r) × T × 31.4 / 67.1`、
   `reserve = r × T`。
 - 底牌不进入自动交易；日内与波段不互借；占用只扣一次。
+- 按 ArchBot 批准的 §4.2 口径，分配额度以 `max(0, T)` 为基数，账本依然保留实际 `T`。
 
 **不涉及契约 §7.3**：本票没有 `R_trade` / `+nR` / 扣费保本价的计算，因此
 **没有 import 也没有复制** `r-trade.ts` 的任何公式。任何下游票若要用这三条判定，
@@ -130,7 +132,7 @@ PR #160 的 P1 回归以 `16254a1b` 为基线。修复前定向测试 1 通过�
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 依赖 | `cd apps/desktop && npm ci` | 286 包，exit 0 |
-| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **360/360 pass，0 fail，0 skipped**，构建成功，三项扫描均 0 违规 |
+| 全量测试（含构建 + node --test + 三项扫描） | `cd apps/desktop && npm test` | **390/390 pass，0 fail，0 skipped**，构建成功，三项扫描均 0 违规 |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0 |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规 |
 | 存储边界 | `npm run scan:storage` | 0 违规 |
@@ -176,7 +178,7 @@ node output/issue-31/demo.mjs
 | :--- | ---: | :--- |
 | `test/trade-capital-budget.test.mjs` | 26 | 资金基数、固定权重、预算隔离、审计、分批入金、配置和出金保护 |
 | `test/trade-capital-budget-store.test.mjs` | 8 | 隔离库的账本重放、分批入金后的负 `T` 持久化、重开读回、配置审计、命名空间隔离及 Down 保护 |
-| 全量 | 360 | 既有 326 条 + 本票 34 条，0 fail / 0 skipped |
+| 全量 | 390 | 基线 356 条 + 本票 34 条，0 fail / 0 skipped |
 
 ## 8. 已知问题
 

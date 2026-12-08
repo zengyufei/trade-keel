@@ -112,3 +112,18 @@
 | 扣费保本价 | `fee_breakeven_price` | 同一净收益公式在 `n=0` 的解（净收益为 0 的报价），按 tick 取整、只收紧不放宽；不再使用 `entry × (1 ± 2×fee)` 的简化式 | 保本价、零成本价、盈亏平衡价 | #148、契约 §7.3 |
 | 到期继续扫描 | `expired_rescan` | setup 在 `t0` 后第 13 根 5m 未触发即到期结束：原因码 `setup_expired`，落在回放输出的 `rejection_reason` 与 `rule_trace` 的 `expired:<bar>` 上；不写 `order_intents` 行、不写任何 intent 状态，也不占用 §9.2 执行组的 `intent_expired`（该码只表示 §6 的 30 秒提交超时）；到期结束的是该 setup 不是本轮扫描，后续新的 1h 收盘可形成新 setup，一轮回放最多产生一次自动入场机会 | 过期终止、重开一轮、回测重启 | #148、契约 §9.2、§10.4 |
 | 过程追踪 | `rule_trace` | 策略 A 扫描与结算的过程留痕，落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`，元素形如 `<动词>:<参数>`，如 `expired:<bar>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）；**不是** SQLite 表（§8 表数量固定），**不是** §9.2 领域码，不得写入 `reason_code` | 审计事件、领域码、拒绝原因、拒绝码、reason_code | #148、契约 §9.3 |
+
+---
+
+## 8. 交易 IPC 与持仓展示术语
+
+> **唯一事实源**：`docs/architecture/desktop-ipc-contract.md` §10、`docs/architecture/t2-execution-contract.md` §12。本表只固定代码标识与展示文案，不复制字段表。
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 交易快照 | `trade_snapshot` | 当前交易会话的只读快照：模式/账户/持仓/委托/预算/停机状态；只在主进程组装，经 IPC 白名单传给渲染进程 | 账户快照、持仓列表、host:snapshot | #30、契约 §12、desktop-ipc-contract §10.2 |
+| 交易会话命名空间 | `trade_scope` | 当前模式与逻辑账户 `(mode, account_id)`；由主进程持有，渲染进程传值只做一致性校验 | 会话、workspace、user | 契约 §3、§12、#30 |
+| 手动模拟持仓来源 | `manual_sandbox` | 沙盘本地模拟台账成交产生的持仓展示来源；必须由本地台账登记推导，不能只靠库内 `ownership` 二值猜测 | 手动仓、外部仓位、策略成交 | #30、契约 §12.1 |
+| 策略归属未知 | `unknown_strategy_attribution` | 持仓无法确认是哪条策略下的单：`strategy_known=false` 且 `strategy_label` 为固定文案「归属未知（未标注策略）」 | 无策略、空归属、默认策略 | #30、REQ-T2-18 |
+| 保护状态三态 | `protection_status` | 持仓展示的保护状态：`confirmed`（交易所已确认）、`local_only`（仅本机在线有效）、`unknown`（未知或未受保护）；`unknown` 不得显示为已确认安全 | protected、safe、已保护 | #30、REQ-T2-18、契约 §7.1 |
+| 本地模拟执行入口 | `sandbox_local_execution` | 只在 `sandbox` 模式存在；`demo`/`live` 只有只读展示，不产生任何交易所写请求 | 虚拟盘已接入、实盘已接入、演示下单 | #30、REQ-T2-02/19 |

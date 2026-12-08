@@ -236,16 +236,6 @@ export {
   type V02V01State,
 } from './strategy-a-v02';
 export {
-  computeRTrade,
-  feeBreakevenPrice,
-  netGainPerUnit,
-  quoteForTargetNet,
-  type RTradeBreakdown,
-  type RTradeCosts,
-  type RTradeDirection,
-  type RTradeInput,
-} from './r-trade';
-export {
   BUDGET_BASE_WEIGHTS,
   BudgetOccupancyLedger,
   CapitalBudgetBook,
@@ -287,3 +277,41 @@ export {
   type RiskStateRiskFields,
   type SetAvailableBalanceInput,
 } from './capital-budget';
+export {
+  computeRTrade,
+  feeBreakevenPrice,
+  netGainPerUnit,
+  quoteForTargetNet,
+  type RTradeBreakdown,
+  type RTradeCosts,
+  type RTradeDirection,
+  type RTradeInput,
+} from './r-trade';
+export {
+  checkSameCoinExitAttribution,
+  decideSameCoinSlot,
+  deriveBaseCcy,
+  deriveProduct,
+  emptySameCoinSlotSnapshot,
+  readSameCoinOccupancy,
+  readV01SetupState,
+  readV02SetupState,
+  type SameCoinAttribution,
+  type SameCoinAttributionPort,
+  type SameCoinCandidate,
+  type SameCoinCandidateOutcome,
+  type SameCoinDecision,
+  type SameCoinDecisionInput,
+  type SameCoinDecisionReason,
+  type SameCoinDomainCode,
+  type SameCoinOccupancy,
+  type SameCoinOccupant,
+  type SameCoinOccupiedIntent,
+  type SameCoinOccupiedPosition,
+  type SameCoinPositionSource,
+  type SameCoinProduct,
+  type SameCoinSetup,
+  type SameCoinSetupReading,
+  type SameCoinSetupState,
+  type SameCoinSlotSnapshot,
+} from './same-coin-priority';

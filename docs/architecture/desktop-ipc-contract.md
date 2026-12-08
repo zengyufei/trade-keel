@@ -2,6 +2,7 @@
 
 > 关联：ADR-0008 §3/§6、REQ-T1-04、REQ-G-03、`docs/architecture/boundary-map.md`
 > 状态：**已确认**。#14 已落地最小白名单（`apps/desktop/src/main/host-ipc.ts`）；本文冻结 #16 要补齐的审计口径，实现不得自行增删通道。
+> #30 交易通道：§3 的六通道仍是宿主最小集；交易四通道由 `docs/architecture/t2-execution-contract.md` §12 定义，参数与快照字段以 **§10** 为唯一事实源。
 > 平台：macOS 首发（Apple Silicon 实测）；Intel macOS 与 Linux 未验证。
 
 ## 1. 三分标注
@@ -32,10 +33,15 @@
 | `window:hide` | renderer → main | `send` | 无 | 无 | 隐藏主窗口（不退出进程） |
 | `launch-at-login:get` | renderer → main | `invoke` | 无 | `boolean` | 读取当前登录启动开关（默认 `false`） |
 | `launch-at-login:set` | renderer → main | `invoke` | 恰好一个 `boolean` | `boolean` | 设置登录启动开关，返回生效值 |
+| `trade:snapshot` | renderer → main | `invoke` | 无 | `TradeSnapshot`（§10.2） | 只读当前交易会话快照；会话未就绪回 `ipc_internal` |
+| `trade:intent-submit` | renderer → main | `invoke` | 恰好一个 `TradeIntentRequest`（§10.3） | `{client_intent_id, state, message}` | 提交一笔本地模拟委托；模式/账户由主进程会话决定 |
+| `trade:intent-cancel` | renderer → main | `invoke` | 恰好一个 `{client_intent_id}`（§10.3） | `{state, message}` | 撤销未成交完的委托；未知意图不重复发单 |
+| `trade:position-close` | renderer → main | `invoke` | 恰好一个 `TradePositionCloseRequest`（§10.3） | `{state, message}` | 减仓/平仓；只允许 sandbox，且只针对已登记归属的持仓 |
 
 约束：
 
 - 上表之外不存在任何通道。新增通道必须先改本文并另立票，不得在实现里临时注册。
+- `trade:*` 四通道虽然不是宿主状态机的一部分，但同样受§1–§5、§7 的 sender 校验、参数白名单、错误码与脱敏约束；它们的方向、参数与返回在 t2-execution-contract §12 首版最小集内冻结，本文 §10 只展开字段，不新增通道。
 - preload 暴露的方法集合必须与「renderer 可调用」集合**双向相等**（无遗漏、无多余）。`host:state` 只以回调形式暴露，不暴露 `send`。
 - 所有载荷字段名为 `snake_case`（`service_state` / `host_state`），与 GLOSSARY §5、ADR-0008 一致。
 
@@ -60,9 +66,14 @@
 | `window:hide` | 不接受任何参数 | `ipc_bad_args` |
 | `launch-at-login:get` | 不接受任何参数 | `ipc_bad_args` |
 | `launch-at-login:set` | 恰好一个参数，且 `typeof === 'boolean'` | `ipc_bad_args` |
+| `trade:snapshot` | 不接受任何参数 | `ipc_bad_args` |
+| `trade:intent-submit` | 恰好一个参数，字段严格等于 §10.3 `TradeIntentRequest` 白名单；未知字段/类型不符/数量或价格不是十进制字符串 | `ipc_bad_args` |
+| `trade:intent-cancel` | 恰好一个参数，字段严格等于 `{client_intent_id}` | `ipc_bad_args` |
+| `trade:position-close` | 恰好一个参数，字段严格等于 `TradePositionCloseRequest` 白名单；`fraction` 是 `(0,1]` 的十进制字符串 | `ipc_bad_args` |
 
 - 错误不得引用被拒参数的值（避免把凭证或路径带进 UI/日志）。
 - 未注册通道不得被误接到已有 handler；用 fake `ipcMain` 断言「未注册即无 handler」。
+- 交易载荷中的 `mode` / `account_id` 只做一致性校验，**不是权限来源**；与当前会话不符按 `trade_scope_violation`（§10.4）返回，不回退到别的命名空间。
 
 ## 6. 快照字段白名单
 
@@ -98,10 +109,12 @@ services[]
 - 所有可能进入渲染进程或日志的文本（错误、快照中的 `reason`、诊断串）必须先过 `apps/desktop/src/host/redact.ts`。
 - 断言脱敏链路：注入合成标记（如 `TK_TEST_SECRET_MARKER`）到进程环境，快照、IPC 错误、日志与 DOM 文本均不得包含该值；文本中不得出现 `/Users/`、真实 home 路径或环境变量值。
 - 堆栈不得穿过 IPC 边界；主进程内部记录完整错误，对外只给稳定码。
+- 交易通道禁止回传数据库路径、连接串与凭证。展示字段遵循 §10.2，并经过脱敏。
 
 ## 8. 非目标
 
 - 不新增行情、交易、凭证加载等业务通道（归后续票）。
+- 本节的历史口径已被 t2-execution-contract §12 与 #30 更新；`trade:*` 四通道是 protocol extension，不是通用行情/凭证/下单到交易所的通道。它们只在主进程本地模拟账本上执行，不产生任何交易所写请求。
 - 不做通用文件选择器或任意文件读写。
 - 不实现模型 Provider。
 - 不改变 #14 的 `service_state` / `host_state` 状态机与启动/停止顺序语义。
@@ -112,3 +125,126 @@ services[]
 - `ipc-manifest.ts` 为唯一事实源，preload 方法集合与 manifest 双向一致（单测）。
 - sender 拒绝、参数拒绝、未知通道、快照字段白名单、合成标记不泄露、静态扫描（renderer/preload 无 `fs` / `child_process` / `process.env` / 通用 `invoke`）各有测试。
 - `npm run typecheck`、`npm run build:app`、`npm test` 全绿；证据落 `output/issue-16/`，含命令、计数、扫描结果与未验证项。
+
+## 10. #30 交易通道字段与载荷
+
+> 通道语义来源：`docs/architecture/t2-execution-contract.md` §12。本节只固定跨 IPC 的白名单字段；领域含义与禁止混用口径见 `GLOSSARY.md` §7/§8。任何新增字段都要同时改契约、manifest、白名单测试与本文。
+
+### 10.1 会话上下文与权限
+
+- 当前模式与账户由主进程交易会话绑定，取 `TRADEKEEL_TRADE_MODE` / `TRADEKEEL_TRADE_ACCOUNT`（逻辑标识，不是 API key、UID 明文或路径），非法值回退到该模式默认账户并记脱敏日志。
+- 三种模式 `sandbox` / `demo` / `live` 的展示必须不同；`demo` / `live` 只有只读快照，`trade:intent-submit` / `trade:intent-cancel` / `trade:position-close` 一律回领域码 `trade_mode_not_executable`，不得静默回退到 sandbox。
+- 四个通道都按 `(mode, account_id)` 命名空间隔离；切换模式/账户必须重新读取对应命名空间，不残留上一模式的数据。
+- 跨 IPC 只用逻辑 id：`client_intent_id`、`client_order_id`、`position_id` 不含路径、凭证或交易所账号。
+
+### 10.2 `TradeSnapshot` 字段白名单
+
+```text
+TradeSnapshot
+  mode                 sandbox | demo | live
+  mode_label           string
+  mode_description     string（说明是否已接入交易所）
+  account_id           acct_<字母数字下划线连字符> 逻辑标识
+  account_display_name string
+  venue                string
+  connection_state     string（离线样本/不可交易连接状态枚举）
+  connection_label     string
+  executable           boolean（只有 sandbox 为真）
+  execution_label      string
+  namespace            string（由 mode/account_id 派生的展示标识）
+  updated_at           ISO-8601 UTC 字符串
+  positions[]          见下
+  orders[]             见下
+  budget               见下
+  halted               boolean
+  halt_flags           string（冻结枚举；无停机为 none）
+  ledger_entry_count   number
+  consistency_ok       boolean
+  consistency_issues[] string[]（只含问题类型与简短说明，不含被拒值）
+
+positions[]
+  position_id            string
+  instId                 string
+  direction              long | short
+  state                  opening | open | closing | closed | external
+  quantity               TEXT 十进制字符串（非负，方向由 direction 表达）
+  average_entry_price    TEXT 十进制字符串
+  margin                 TEXT 十进制字符串
+  source                 manual_sandbox | strategy | external | unknown
+  source_label           string
+  strategy_known         boolean
+  strategy_id            string | null（未登记为 null）
+  strategy_label         string（未登记固定为「归属未知（未标注策略）」，不许空值）
+  auto_managed           boolean
+  auto_managed_label     string
+  protection_status      confirmed | local_only | unknown
+  protection_label       string
+  protection_detail      string
+
+orders[]
+  client_order_id   string
+  client_intent_id  string
+  instId            string
+  side              buy | sell
+  order_type        limit | market
+  state             new | open | partially_filled | filled | canceled | rejected
+  price             TEXT 十进制字符串 | null
+  quantity          TEXT 十进制字符串
+  filled_quantity   TEXT 十进制字符串
+  average_price     TEXT 十进制字符串 | null
+  fee_total         TEXT 十进制字符串
+  currency          string
+  cancelable        boolean（new/open/partially_filled 为真）
+
+budget
+  base_equity     TEXT 十进制字符串
+  total_equity    TEXT 十进制字符串
+  net_deposit     TEXT 十进制字符串
+  day_reserved    TEXT 十进制字符串
+  swing_reserved  TEXT 十进制字符串
+  high_water      TEXT 十进制字符串
+  reserved_margin TEXT 十进制字符串
+  realized_pnl    TEXT 十进制字符串
+```
+
+展示文案由 #30 UI 实现票确定。本契约固定字段、枚举与下列业务语义，另固定未知策略归属的文案。
+
+- **持仓来源**：`manual_sandbox` 是沙盘手动模拟单，`strategy` 是策略 A 成交，`external` 是外部登记仓位，`unknown` 是无法归属。归属未知时 `strategy_known=false` 且 `strategy_label` 必须是固定文案，不用空值或推测值。
+- **保护状态三态**：`confirmed` = 交易所已确认保护；`local_only` = 仅本机在线有效（沙盘 `sandbox_sim` 属此态）；`unknown` = 未知或未受保护。`unknown` 的 label/detail 不得含「已确认」「安全」「受保护」等会误导的文字。
+- **自动管理**：`auto_managed` 是该持仓是否由自动策略管理，与来源独立；手动模拟仓恒为 `false`，外部/未知归属也不得显示为自动管理开启。
+- **预算与占用**：`reserved_margin` 是未平仓持仓保证金合计；已占用本金只扣一次，不与 `day_reserved` / `swing_reserved` 重复计。
+- **快照只读**：`trade:snapshot` 不改任何状态；`consistency_ok=false` 时仍返回完整字段，但 `consistency_issues` 要列出不一致项，不把展示视为实盘或虚拟盘已接入。
+
+### 10.3 请求载荷白名单
+
+```text
+TradeIntentRequest
+  mode              string（只做与当前会话一致性校验）
+  account_id        string（只做与当前会话一致性校验）
+  instId            string
+  side              buy | sell
+  order_type        limit | market
+  limit_price?      TEXT 十进制字符串（limit 必填，market 禁填）
+  quantity          TEXT 十进制字符串
+  slippage_rate?    TEXT 十进制字符串
+
+TradeIntentCancelRequest
+  client_intent_id  string
+
+TradePositionCloseRequest
+  position_id       string
+  fraction?         TEXT 十进制字符串，落在 (0, 1]；缺省为全平
+```
+
+- 字段白名单是**精确集合**：未知字段一律 `ipc_bad_args`；数量、价格与比例只接受非负十进制字符串，不接受科学计数法、符号、千分位。
+- `client_intent_id` **不由渲染进程传入**，由主进程按 `intent_<mode>_<account_id>_<序号/ulid>` 生成并随结果返回；客户端幂等键语义归 REQ-T2-08（#32），#32 落地后在同一通道上扩展，不得新增平行通道或让渲染进程自造标识。
+- `instId` / `position_id` / `client_intent_id` 只接受短逻辑标识；出现路径形态、凭证形态或超长串一律 `ipc_bad_args`。
+- 模式/账户与会话不一致时回 `trade_scope_violation`，不回退到当前会话的账户替渲染进程下单。
+- `fraction` 经过交易单位向下取整后低于最小量回 `trade_below_min_qty`；零头不伪装为已卖出。
+
+### 10.4 返回与领域码边界
+
+- 提交返回 `{client_intent_id, state, message}`；撤单与平仓返回 `{state, message}`。`message` 是固定短句，可含委托 id 与状态，不含路径、凭证、账户内容或被拒参数值。
+- IPC 层稳定码只有 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；领域错误走领域码（如 `trade_mode_not_executable`、`trade_scope_violation`、`trade_entity_not_found`、`trade_below_min_qty`），两者不得混写。
+- 不把「未知委托状态」洗成成功：超时、回报延迟、重复回报只查单/查成交对账，不盲目重发；字段 `state` 保持可解释状态。
+- 本版所有四通道只在本地模拟账本执行；`demo` / `live` 的展示不代表已接入 OKX 虚拟盘或实盘。
