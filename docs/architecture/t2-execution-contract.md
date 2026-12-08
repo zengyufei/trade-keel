@@ -67,6 +67,7 @@
 draft → risk_rejected
 draft → awaiting_submit → submitted → acknowledged → partially_filled → filled
 acknowledged → filled
+submitted → filled
 submitted | acknowledged → unknown → reconciled_filled | reconciled_canceled | reconciled_partial
 awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 任何未入场状态 → expired
@@ -75,7 +76,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - 一次触发只产生一次自动入场机会；触发收盘到提交必须 `< 30 秒`，超时即 `expired`，不补单。
 - 回报未知先查单/查成交，风险继续占用，不发第二笔。
-- 一次撮合全成可走 `acknowledged → filled`。保留真实的确认记录。仅当同作用域、同意图关联的落库订单为 `filled`，且原订单量、订单累计成交量与去重后的落库成交量合计完全一致时，才推进到 `filled`。没有发生部分成交时不得补写 `partially_filled`。
+- 一次撮合全成可走 `acknowledged → filled`。提交回报本身确认全成时，可直接走 `submitted → filled`，并保留实际收到的确认回报。两条路径都须查库核对：同作用域、同意图关联的落库订单为 `filled`，且原订单量、订单累计成交量与去重后的落库成交量合计完全一致，才推进到 `filled`。没有发生部分成交时不得补写 `partially_filled`。
 - 部分成交只管理已成交量，余量不补；`Q0` 在全部入场回报对账后锁定。
 - 部分成交后，只要余量仍可成交或尚未确认终结，就继续保留其风险占用。用原订单量减去已对清的累计成交量，两者采用同一订单单位及十进制精度，差值不再按手数向下取整。按 `原始预留风险 × 未成交量 ÷ 原订单量` 计算余量占用，仅在最终写入时按金额精度向上取整。已对清成交部分转入持仓占用，避免重复计入。证据不足以安全拆分时保留尚未移交的预留，确认余量终结并对清后才释放。
 - **「`expired`」只属于 intent 行**：§10.4 的 setup 到期发生在**还没有 intent 之前**（未触发即无 intent），不写 `order_intents`、不产生任何 intent 状态，用独立原因码 `setup_expired`（§9.2）。本节的 `expired` 与 §9.2 的 `intent_expired` **只指「触发收盘到提交 ≥ 30 秒」这一种超时**，两种到期不得互相顶替。
