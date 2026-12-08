@@ -29,8 +29,7 @@
 import { Decimal } from './decimal';
 import { TradeError } from './errors';
 import { assertScope, scopeLabel, type TradeScope } from './modes';
-import { TradeRepository, type TradeSqlPort, type TradeTransactionalPort } from './repository';
-import { SandboxExecutor, type SandboxExecutionInput, type SandboxExecutionResult } from './sandbox-executor';
+import type { TradeSqlPort } from './repository';
 import type { ReplayOutput } from './strategy-a-v01';
 import {
   resolveSameCoinPriority,
@@ -323,7 +322,7 @@ function productOfStoredInstrument(instId: string | null): SameCoinProduct | nul
  * `unknown` 并按占用处理。
  */
 export function readSameCoinOccupancy(
-  port: TradeSqlPort,
+  port: Pick<TradeSqlPort, 'all'>,
   scope: TradeScope,
   baseCcy: string,
   attributionPort?: SameCoinAttributionPort,
@@ -898,93 +897,6 @@ function pickProductWinner(eligible: readonly SameCoinCandidate[]): SameCoinCand
     return perp;
   }
   return null;
-}
-
-export interface SameCoinEntryInput extends Omit<SameCoinDecisionInput, 'occupancy'> {
-  readonly attribution?: SameCoinAttributionPort;
-  /** 仅为本时刻胜出的候选组装报价、尺寸和模拟委托。 */
-  readonly execution: SandboxExecutionInput;
-  /** 在同一写事务内检查账户最新余额/风险并预留，拒绝时不得写入。 */
-  readonly reserve: (repository: TradeRepository, candidate: SameCoinCandidate) => boolean;
-}
-
-export type SameCoinEntryResult =
-  | { readonly kind: 'blocked'; readonly decision: SameCoinDecision }
-  | { readonly kind: 'duplicate'; readonly decision: SameCoinDecision; readonly reason: 'duplicate_intent' }
-  | { readonly kind: 'budget_rejected'; readonly decision: SameCoinDecision }
-  | { readonly kind: 'executed'; readonly decision: SameCoinDecision; readonly result: SandboxExecutionResult };
-
-/** 一次沙盘自动入场。持锁重读占用，串行预留，再用既有执行器撮合。 */
-export function executeSameCoinEntry(db: TradeTransactionalPort, input: SameCoinEntryInput): SameCoinEntryResult {
-  const { scope, execution } = input;
-  assertScope(execution.scope, scope);
-  if (scope.mode !== 'sandbox') {
-    throw new TradeError('trade_mode_not_executable', '本阶段只允许 sandbox 模式执行', { mode: scope.mode });
-  }
-  return db.writeTransaction(() => {
-    const occupancy = readSameCoinOccupancy(db, scope, input.base_ccy, input.attribution);
-    const decision = decideSameCoinSlot({ ...input, occupancy });
-    const winner = decision.slot_holder;
-    if (!decision.entry_allowed || winner === null) return { kind: 'blocked', decision };
-
-    const { request, instrument } = execution;
-    if (request.instId !== winner.inst_id || instrument.instId !== winner.inst_id ||
-        instrument.base_ccy.toUpperCase() !== decision.base_ccy || request.reduce_only === true ||
-        request.side !== (winner.direction === 'long' ? 'buy' : 'sell') ||
-        execution.client_order_id !== request.client_order_id) {
-      throw new TradeError('trade_invalid_argument', '模拟委托必须对应本时刻胜出的入场候选');
-    }
-
-    const sideEffects = {
-      run: db.run.bind(db),
-      get: db.get.bind(db),
-      all: db.all.bind(db),
-    } satisfies TradeSqlPort;
-    const repository = new TradeRepository(sideEffects, scope);
-    const params = [scope.mode, scope.account_id];
-    const previous = db.all<IntentRow>(
-      `SELECT client_intent_id, state, payload FROM order_intents WHERE mode = ? AND account_id = ?`, params,
-    );
-    const attempted = previous.some(row => {
-      if (row.client_intent_id === execution.intent_id) return true;
-      const data = parsePayload(row.payload);
-      return data.base_ccy === decision.base_ccy && data.strategy_version === `A-${winner.setup}` &&
-        Array.isArray(data.competed_setup_ids) && data.competed_setup_ids.includes(winner.setup_id);
-    });
-    if (attempted) return { kind: 'duplicate', decision, reason: 'duplicate_intent' };
-
-    const competedSetupIds = input.candidates.filter(candidate =>
-      candidate.setup === winner.setup && candidate.state === 'triggered',
-    ).map(candidate => candidate.setup_id);
-    const payload = JSON.stringify({
-      source: 'strategy',
-      strategy_version: `A-${winner.setup}`,
-      instId: winner.inst_id,
-      base_ccy: decision.base_ccy,
-      side: request.side,
-      order_type: request.order_type,
-      competed_setup_ids: competedSetupIds,
-    });
-    const reserved = input.reserve(repository, winner);
-    repository.ensureOrderIntent(scope, execution.intent_id, payload, request.matched_at);
-    const finish = (state: string) => db.run(
-      `UPDATE order_intents SET state = ?, updated_at = ? WHERE mode = ? AND account_id = ? AND client_intent_id = ?`,
-      [state, request.matched_at, ...params, execution.intent_id],
-    );
-    if (!reserved) {
-      finish('risk_rejected');
-      return { kind: 'budget_rejected', decision };
-    }
-    const result = new SandboxExecutor(repository).execute(execution);
-    if (result.order.state === 'filled') {
-      finish('filled');
-      return { kind: 'executed', decision, result };
-    }
-    const order = { ...result.order, state: 'canceled' };
-    repository.updateOrder(scope, order);
-    finish(result.fills.length > 0 ? 'reconciled_partial' : 'canceled');
-    return { kind: 'executed', decision, result: { ...result, order } };
-  });
 }
 
 interface CandidateContext {

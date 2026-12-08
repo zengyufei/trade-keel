@@ -11,7 +11,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { Decimal, SandboxExecutor, checkSameCoinExitAttribution, decideSameCoinSlot, deriveBaseCcy, deriveProduct, emptySameCoinSlotSnapshot, executeSameCoinEntry, makeScope, readSameCoinOccupancy, readV01SetupState, readV02SetupState, replayStrategyAV01, replayStrategyAV02 } from '../dist/trade/index.js';
+import * as trade from '../dist/trade/index.js';
+import { SqliteDriver } from '../dist/storage/index.js';
+import { Decimal, SandboxExecutor, checkSameCoinExitAttribution, decideSameCoinSlot, deriveBaseCcy, deriveProduct, emptySameCoinSlotSnapshot, makeScope, readSameCoinOccupancy, readV01SetupState, readV02SetupState, replayStrategyAV01, replayStrategyAV02 } from '../dist/trade/index.js';
 import { DEFAULT_REPLAY_INSTRUMENT, buildFixedSmokeCandles, cleanupReplayDatabases, withReplayDatabase } from './replay-helpers.mjs';
 import { buildV02Candles, buildV02Fixture } from './trade-strategy-a-v02-fixtures.mjs';
 
@@ -31,6 +33,11 @@ const strategyPosition = {
 
 test.after(() => {
   cleanupReplayDatabases();
+});
+
+test('#44 生产入口不提供独立的自动下单或意图状态机', () => {
+  assert.equal(Object.hasOwn(trade, 'executeSameCoinEntry'), false);
+  assert.equal(Object.hasOwn(trade, 'executeSameCoinEntryForEvidence'), false);
 });
 
 function candidate(overrides = {}) {
@@ -639,42 +646,71 @@ function execution(instId = SPOT, id = 'spot', overrides = {}) {
   };
 }
 
-function enter(driver, candidates, order, reserve, scope = SCOPE) {
-  return executeSameCoinEntry(driver, {
-    scope,
-    base_ccy: order.instrument.base_ccy,
-    candidates,
-    snapshot: emptySameCoinSlotSnapshot(scope, order.instrument.base_ccy),
-    v02_had_confirmed_breakout: false,
-    execution: order,
-    reserve,
-  });
+function accountDecisionForEvidence(driver, repository) {
+  const decided = new Set();
+  const scope = repository.scope;
+  return (baseCcy, candidates, reserve) => {
+    const decisionKey = candidate => JSON.stringify([baseCcy, candidate.setup, candidate.setup_id]);
+    const result = driver.writeTransaction(() => {
+      const fresh = candidates.filter(candidate => !decided.has(decisionKey(candidate)));
+      if (fresh.length === 0) return { kind: 'already_decided' };
+      const decision = decide({
+        scope,
+        base_ccy: baseCcy,
+        candidates: fresh,
+        occupancy: readSameCoinOccupancy(driver, scope, baseCcy),
+      });
+      const winner = decision.slot_holder;
+      if (!decision.entry_allowed || winner === null) return { kind: 'blocked', decision };
+      return { kind: reserve(repository, winner) ? 'reserved' : 'budget_rejected', decision };
+    });
+    if (result.kind !== 'already_decided') {
+      for (const candidate of candidates.filter(item => item.state === 'triggered')) {
+        decided.add(decisionKey(candidate));
+      }
+    }
+    return result;
+  };
 }
 
-test('#44 AC1/AC2 实际撮合写入策略版本，另一个产品与 setup 不得开仓或接管', () => {
+function seedStrategyFillForEvidence(driver, repository, order, { reconciledPartial = false } = {}) {
+  seedIntent(repository, repository.scope, order.intent_id, {
+    source: 'strategy', strategy_version: 'A-v0.1', instId: order.instrument.instId, side: order.request.side,
+  });
+  const result = new SandboxExecutor(repository).execute(order);
+  if (reconciledPartial) {
+    repository.updateOrder(repository.scope, { ...result.order, state: 'canceled' });
+    driver.run("UPDATE order_intents SET state = 'reconciled_partial' WHERE mode = ? AND account_id = ? AND client_intent_id = ?",
+      [repository.scope.mode, repository.scope.account_id, order.intent_id]);
+  }
+  return result;
+}
+
+test('#44 AC1/AC2 已成交策略版本占用同币，另一个产品与 setup 不得开仓或接管', () => {
   withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
-    const entered = enter(driver, [candidate()], execution(), () => true);
-    assert.equal(entered.kind, 'executed');
-    assert.equal(entered.result.order.state, 'filled');
-    const attempt = enter(driver, [candidate({ setup: 'v0.2', product: 'perp', setup_id: 'new-v02' })],
-      execution(PERP, 'perp'), () => assert.fail('被占用时不得预留'));
+    const entered = seedStrategyFillForEvidence(driver, repository, execution());
+    assert.equal(entered.order.state, 'filled');
+    const before = driver.all('SELECT * FROM order_intents');
+    const decideUnderLock = accountDecisionForEvidence(driver, repository);
+    const attempt = decideUnderLock('BTC', [candidate({ setup: 'v0.2', product: 'perp', setup_id: 'new-v02' })],
+      () => assert.fail('被占用时不得预留'));
     assert.equal(attempt.kind, 'blocked');
     assert.equal(attempt.decision.manage_setup, 'v0.1');
     assert.equal(attempt.decision.occupant.attribution, 'strategy_a');
     assert.equal(repository.listPositions(SCOPE).length, 1);
     assert.equal(repository.listOrders(SCOPE).length, 1);
     assert.equal(readSameCoinOccupancy(driver, SCOPE, 'BTC').intents.length, 0);
+    assert.deepEqual(driver.all('SELECT * FROM order_intents'), before);
   });
 });
 
-test('#44 AC1/AC3 部分成交取消余量且不补单，成交量继续占位', () => {
-  withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver }) => {
-    const entered = enter(driver, [candidate()], execution(SPOT, 'partial', {
+test('#44 AC1 部分成交且余量已对清的夹具中，仅成交仓位继续占用', () => {
+  withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
+    const entered = seedStrategyFillForEvidence(driver, repository, execution(SPOT, 'partial', {
       fill_plan: [{ quantity: '0.004' }],
-    }), () => true);
-    assert.equal(entered.kind, 'executed');
-    assert.equal(entered.result.order.state, 'canceled');
-    assert.equal(entered.result.order.filled_quantity, '0.00400000');
+    }), { reconciledPartial: true });
+    assert.equal(entered.order.filled_quantity, '0.00400000');
+    assert.equal(repository.listOrders(SCOPE)[0].state, 'canceled');
     const occupancy = readSameCoinOccupancy(driver, SCOPE, 'BTC');
     assert.equal(occupancy.positions[0].quantity, '0.00400000');
     assert.equal(occupancy.intents.length, 0);
@@ -682,38 +718,72 @@ test('#44 AC1/AC3 部分成交取消余量且不补单，成交量继续占位',
   });
 });
 
-test('#44 AC3 现货 IOC 未成交后，永续败选候选用不同意图 ID 重试也不会下单', () => {
+test('#44 AC3 同一触发只决定一次，胜出方预算拒绝也不回退败选产品', () => {
   withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
     const spot = candidate({ setup_id: 'spot-pullback' });
     const perp = candidate({ product: 'perp', setup_id: 'perp-pullback' });
-    const result = enter(driver, [perp, spot], execution(SPOT, 'ioc', { limit_price: '99' }), () => true);
-    assert.equal(result.kind, 'executed');
-    assert.equal(result.result.order.state, 'canceled');
-    assert.equal(result.result.fills.length, 0);
-    const retry = enter(driver, [perp], execution(PERP, 'retry'), () => assert.fail('败选重试不得预留'));
-    assert.equal(retry.kind, 'duplicate');
-    assert.equal(repository.listOrders(SCOPE).length, 1);
+    const decideUnderLock = accountDecisionForEvidence(driver, repository);
+    const requestedProducts = [];
+    const result = decideUnderLock('BTC', [perp, spot], (_ledger, winner) => {
+      requestedProducts.push(winner.inst_id);
+      return false;
+    });
+    assert.equal(result.kind, 'budget_rejected');
+    assert.deepEqual(requestedProducts, [SPOT]);
+    assert.equal(result.decision.outcomes.filter(item => item.may_open_entry).length, 1);
+    assert.equal(outcomeFor(result.decision, PERP).retry_other_product_allowed, false);
+    assert.equal(decideUnderLock('BTC', [spot], () => assert.fail('同一触发不得再次预留')).kind, 'already_decided');
+    assert.equal(decideUnderLock('BTC', [perp], () => assert.fail('败选重试不得预留')).kind, 'already_decided');
+    assert.equal(repository.listOrders(SCOPE).length, 0);
+    assert.equal(driver.all('SELECT * FROM order_intents').length, 0);
     assert.equal(readSameCoinOccupancy(driver, SCOPE, 'BTC').occupied, false);
   });
 });
 
-test('#44 AC1 不同币共享账户预留，后续入场读到已占用额度且撮合异常回滚', () => {
-  withReplayDatabase({ scope: SCOPE, tradingAccount: true, riskState: true }, ({ driver, repository }) => {
+test('#44 AC1 同币判定与跨币账户预留共用写锁，异常回滚且不写意图', () => {
+  withReplayDatabase({ scope: SCOPE, tradingAccount: true, riskState: true }, ({ driver, repository, filePath }) => {
+    seedIntent(repository, SCOPE, 'existing-sol', { instId: 'SOL-USDT', strategy_version: 'A-v0.1' });
+    const before = driver.all('SELECT * FROM order_intents');
+    const decideUnderLock = accountDecisionForEvidence(driver, repository);
+    const otherConnection = new SqliteDriver({ filePath, busyTimeoutMs: 0 });
+    const assertWriteLocked = () => {
+      assert.throws(() => otherConnection.writeTransaction(() => assert.fail('另一个连接不得拿到写锁')),
+        error => error.code === 'storage_sql_error' && /locked/.test(error.detail.reason));
+    };
     const reserve = (ledger) => {
+      assertWriteLocked();
       const risk = ledger.getRiskState(SCOPE);
       const next = Decimal.parse(risk.day_reserved).add(Decimal.parse('6'));
       if (next.compare(Decimal.parse('10')) > 0) return false;
       ledger.upsertRiskState(SCOPE, { ...risk, day_reserved: next.toString() });
       return true;
     };
-    assert.throws(() => enter(driver, [candidate()], execution(SPOT, 'invalid', { quantity: '0' }), reserve));
-    assert.equal(Decimal.parse(repository.getRiskState(SCOPE).day_reserved).isZero(), true);
-    assert.equal(driver.all('SELECT * FROM order_intents').length, 0);
-    assert.equal(enter(driver, [candidate()], execution(), reserve).kind, 'executed');
-    const eth = candidate({ inst_id: ETH_SPOT, base_ccy: 'ETH' });
-    assert.equal(enter(driver, [eth], execution(ETH_SPOT, 'eth'), reserve).kind, 'budget_rejected');
-    assert.equal(repository.getRiskState(SCOPE).day_reserved, '6.00000000');
-    assert.deepEqual(repository.listOrders(SCOPE).map(order => order.instId), [SPOT]);
+    try {
+      otherConnection.open();
+      const failure = new Error('测试预留异常');
+      assert.throws(() => decideUnderLock('BTC', [candidate()], ledger => {
+        assert.equal(reserve(ledger), true);
+        throw failure;
+      }), error => error === failure);
+      assert.equal(Decimal.parse(repository.getRiskState(SCOPE).day_reserved).isZero(), true);
+      assert.deepEqual(driver.all('SELECT * FROM order_intents'), before);
+      const driverWithLockProbe = {
+        writeTransaction: body => driver.writeTransaction(body),
+        all: (...args) => {
+          assertWriteLocked();
+          return driver.all(...args);
+        },
+      };
+      assert.equal(accountDecisionForEvidence(driverWithLockProbe, repository)('BTC', [candidate()], reserve).kind, 'reserved');
+      assert.deepEqual(driver.all('SELECT * FROM order_intents'), before);
+      const eth = candidate({ inst_id: ETH_SPOT, base_ccy: 'ETH' });
+      assert.equal(decideUnderLock('ETH', [eth], reserve).kind, 'budget_rejected');
+      assert.equal(repository.getRiskState(SCOPE).day_reserved, '6.00000000');
+      assert.deepEqual(driver.all('SELECT * FROM order_intents'), before);
+      assert.equal(repository.listOrders(SCOPE).length, 0);
+    } finally {
+      otherConnection.close();
+    }
   });
 });
 
@@ -754,22 +824,20 @@ test('#44 AC1 外部仓与未决增加风险订单各有归属理由，部分成
   });
 });
 
-test('#44 AC4 交叉传入账户快照或模式占用一律拒绝，非沙盘无法执行', () => {
+test('#44 AC4 交叉传入账户快照或模式占用一律拒绝', () => {
   withReplayDatabase({ scope: SCOPE }, ({ driver }) => {
     assert.throws(() => decide({ snapshot: emptySameCoinSlotSnapshot(OTHER_ACCOUNT, 'BTC') }),
       error => error.code === 'trade_scope_violation');
     assert.throws(() => decide({ occupancy: readSameCoinOccupancy(driver, OTHER_MODE, 'BTC') }),
       error => error.code === 'trade_scope_violation');
-    assert.throws(() => enter(driver, [candidate()], { ...execution(), scope: OTHER_MODE }, () => true, OTHER_MODE),
-      error => error.code === 'trade_mode_not_executable');
     assert.equal(driver.all('SELECT * FROM order_intents').length, 0);
   });
 });
 
 test('#44 同标的归属冲突时保留保护与仓位，不能继续自动管理', () => {
   withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
-    const entered = enter(driver, [candidate()], execution(), () => true);
-    const positionId = entered.result.position.position_id;
+    const entered = seedStrategyFillForEvidence(driver, repository, execution());
+    const positionId = entered.position.position_id;
     const before = readSameCoinOccupancy(driver, SCOPE, 'BTC');
     assert.equal(checkSameCoinExitAttribution(before, positionId, 'v0.1').allowed, true);
     assert.equal(checkSameCoinExitAttribution(before, positionId, 'v0.2').allowed, false);
