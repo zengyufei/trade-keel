@@ -1,0 +1,15 @@
+export PATH=/Users/Zhuanz1/.nvm/versions/node/v24.11.1/bin:$PATH
+
+cd /Users/Zhuanz1/orca/wt-arch-46/apps/desktop
+npm test
+npm run typecheck
+npm run scan:ipc
+npm run scan:storage
+npm run scan:trade
+
+cd /Users/Zhuanz1/orca/wt-arch-46
+git diff --check 4886196e7176ef3b4316965d334dd974c857d4bc..HEAD
+
+# After commit:
+git push -u origin zengyufei/ae-issue46-partial-exit
+gh pr create --base main --head zengyufei/ae-issue46-partial-exit

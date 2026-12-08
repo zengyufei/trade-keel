@@ -672,6 +672,22 @@ export interface ProtectionTransitionRequest {
   readonly now: string;
 }
 
+export interface ProtectionRetireRequest {
+  readonly scope: TradeScope;
+  readonly position_id: string;
+  readonly kind: ProtectionKind;
+  /** 风险退出用 `triggered`；普通全平/撤单用 `canceled`。 */
+  readonly to: 'triggered' | 'canceled';
+  readonly now: string;
+}
+
+export interface ProtectionRetireOutcome {
+  readonly applied: boolean;
+  readonly protection_id: string | null;
+  readonly previous_state: ProtectionState | null;
+  readonly state: ProtectionState | null;
+}
+
 /**
  * 本地沙盘语义下的保护单管理。
  *
@@ -912,6 +928,94 @@ export class ProtectionManager {
     const updated: ProtectionRow = { ...existing, state: request.to, updated_at: request.now };
     this.repository.upsertProtection(scope, updated);
     return updated;
+  }
+
+  /**
+   * 全平/风险退出后收尾：把当前轮次的止损保护置为 `triggered` 或 `canceled`，
+   * 并把覆盖数量归零。
+   *
+   * 不这样做会留下「保护数量 > 持仓数量（0）」的残行，恢复对账会按规则 3
+   * 判成 `unknown_state_reconcile_required`。已处于终态的保护行原样保留。
+   */
+  retire(request: ProtectionRetireRequest): ProtectionRetireOutcome {
+    const { scope } = request;
+    this.repository.assertScope(scope);
+    const position = this.repository.getPosition(scope, request.position_id);
+    if (position === undefined) {
+      return {
+        applied: false,
+        protection_id: null,
+        previous_state: null,
+        state: null,
+      };
+    }
+    const evidence = this.readEvidence(scope, position);
+    const epoch = replayFills(evidence.fills).epoch;
+    const protectionId = computeProtectionId({
+      mode: scope.mode,
+      account_id: scope.account_id,
+      position_id: request.position_id,
+      kind: request.kind,
+      epoch,
+    });
+    const existing = evidence.protections.find(row => row.protection_id === protectionId);
+    if (existing === undefined) {
+      return {
+        applied: false,
+        protection_id: protectionId,
+        previous_state: null,
+        state: null,
+      };
+    }
+    const previousState = existing.state as ProtectionState;
+    if (isTerminalProtectionState(previousState)) {
+      return {
+        applied: false,
+        protection_id: protectionId,
+        previous_state: previousState,
+        state: previousState,
+      };
+    }
+    let targetState: 'triggered' | 'canceled' = request.to;
+    try {
+      assertProtectionTransition(previousState, targetState);
+    } catch {
+      if (targetState === 'triggered') {
+        // `pending → triggered` 不是合法迁移；风险退出已让仓位归零，
+        // 这笔尚未确认的保护只能按 `canceled` 收尾。
+        targetState = 'canceled';
+        try {
+          assertProtectionTransition(previousState, targetState);
+        } catch {
+          return {
+            applied: false,
+            protection_id: protectionId,
+            previous_state: previousState,
+            state: previousState,
+          };
+        }
+      } else {
+        return {
+          applied: false,
+          protection_id: protectionId,
+          previous_state: previousState,
+          state: previousState,
+        };
+      }
+    }
+    const updated: ProtectionRow = {
+      ...existing,
+      state: targetState,
+      quantity: Decimal.ZERO.toString(),
+      updated_at: request.now,
+    };
+    this.repository.upsertProtection(scope, updated);
+    return {
+      applied: true,
+      protection_id: protectionId,
+      previous_state: previousState,
+      state: targetState,
+    };
   }
 
   private readEvidence(

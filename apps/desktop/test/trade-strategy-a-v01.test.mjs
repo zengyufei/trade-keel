@@ -5,6 +5,7 @@ import {
   Decimal,
   ProtectionManager,
   SandboxExecutor,
+  TradeRepository,
   buildBuyLimitPrice,
   buildSellLimitPrice,
   ceilToGrid,
@@ -269,7 +270,7 @@ test('smoke test: fixed-sample SQLite replay produces byte-identical JSON and da
   const dumpedTables = new Set(firstRun.output.database_dump.map(entry => entry.table));
   assert.deepEqual(
     [...dumpedTables],
-    ['orders', 'fills', 'positions', 'protections', 'ledger_entries', 'risk_state'],
+    ['orders', 'fills', 'positions', 'protections', 'exit_plans', 'ledger_entries', 'risk_state'],
   );
 
   assert.deepEqual(firstRun.output, secondRun.output);
@@ -1616,7 +1617,7 @@ test('§3.1.2 rule 5: after +1R the stop only tightens to the breakeven/swing pr
       });
 
       assert.equal(tightenedOutput.conclusion, 'PASS');
-      assert.equal(tightenedOutput.state, 'completed');
+      assert.equal(tightenedOutput.state, 'managing_position');
       assert.equal(tightenedOutput.exits.length, 1);
       assert.equal(tightenedOutput.exits[0].kind, 'plus_1R');
       assert.equal(tightenedOutput.exits[0].result, 'executed');
@@ -2140,4 +2141,656 @@ test('#148 §7.3: perp with contract_value != 1 keeps R_trade and +nR on the per
     assert.equal(plusOne.length, 1);
     assert.equal(plusOne[0].order.average_price, perBaseTrigger.toString());
   });
+});
+
+// ---------------------------------------------------------------------------
+// #46: v0.1 分批退出、移动保护与零头对账（REQ-T2-17 / 产品 §3.1.2）
+// ---------------------------------------------------------------------------
+
+function plannedQuoteAt(eventTime, bid, quantities) {
+  return {
+    event_time: eventTime,
+    bid,
+    ask: Decimal.parse(bid).add(ONE_TICK).toString(),
+    reference_price: bid,
+    fill_plan: quantities.map(quantity => ({ quantity })),
+    source: `fixture:${eventTime}:planned`,
+  };
+}
+
+test('#46 v0.1: +1R halves original Q0 and +3R closes the remaining position', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+    const output = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '46-plus-1r-then-plus-3r',
+      quotes: [
+        entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+        directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+        directionQuoteAt('2026-01-10T08:45:00Z', '101.80'),
+      ],
+    });
+
+    assert.equal(output.conclusion, 'PASS');
+    assert.equal(output.state, 'completed');
+    assert.equal(output.entry.quantity, '0.14900000');
+    assert.equal(output.exits.length, 2);
+    assert.deepEqual(
+      output.exits.map(exit => exit.kind),
+      ['plus_1R', 'plus_3R'],
+    );
+    assert.deepEqual(
+      output.exits.map(exit => exit.planned_quantity),
+      ['0.07400000', '0.07500000'],
+    );
+    assert.deepEqual(
+      output.exits.map(exit => exit.order?.filled_quantity),
+      ['0.07400000', '0.07500000'],
+    );
+    assert.equal(output.exits[0].reduce_only, true);
+    assert.equal(output.exits[0].close_position, false);
+    assert.equal(output.exits[1].close_position, true);
+
+    assert.equal(output.exit_plan?.state, 'completed');
+    assert.equal(output.exit_plan?.q0, '0.14900000');
+    assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
+    assert.equal(output.exit_plan?.half_state, 'completed');
+    assert.equal(output.exit_plan?.full_exit_kind, 'plus_3R');
+    assert.equal(output.exit_plan?.full_target_quantity, '0.07500000');
+    assert.equal(output.exit_plan?.full_confirmed_quantity, '0.07500000');
+    assert.equal(output.exit_plan?.full_unreconciled_quantity, '0.00000000');
+    assert.equal(output.exit_plan?.full_state, 'completed');
+
+    assert.deepEqual(
+      {
+        q0: output.dust.q0,
+        sold: output.dust.sold_quantity,
+        remaining: output.dust.remaining_quantity,
+        dust: output.dust.dust_quantity,
+        unfilled: output.dust.unfilled_exit_quantity,
+        reconciled: output.dust.reconciled,
+      },
+      {
+        q0: '0.14900000',
+        sold: '0.14900000',
+        remaining: '0.00000000',
+        dust: '0.00000000',
+        unfilled: '0.00000000',
+        reconciled: true,
+      },
+    );
+    assert.equal(output.dust.entries.length, 0);
+
+    const protections = dumpRowsForTable(output, 'protections');
+    assert.equal(protections.length, 1);
+    assert.equal(protections[0].state, 'canceled');
+    assert.equal(protections[0].quantity, '0.00000000');
+    assert.equal(recoverAfterRestart(driver, scope).unknown_state, false);
+
+    for (const table of ['exit_plans', 'orders', 'positions']) {
+      const otherAccountRows = driver.all(
+        `SELECT 1 AS present FROM ${table} WHERE mode = ? AND account_id = ?`,
+        [scope.mode, 'acct_other'],
+      );
+      assert.equal(otherAccountRows.length, 0, `${table} must not leak across accounts`);
+    }
+  });
+});
+
+test('#46 v0.1: a partial first-target fill only refills the confirmed missing quantity', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const output = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '46-plus-1r-partial-refill',
+      quotes: [
+        entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+        plannedQuoteAt('2026-01-10T08:40:00Z', '100.70', ['0.030']),
+        plannedQuoteAt('2026-01-10T08:45:00Z', '100.70', ['0.044']),
+      ],
+    });
+
+    assert.equal(output.conclusion, 'PASS');
+    assert.equal(output.state, 'managing_position');
+    assert.equal(output.entry.quantity, '0.14900000');
+    assert.equal(output.exits.length, 2);
+    assert.deepEqual(
+      output.exits.map(exit => exit.kind),
+      ['plus_1R', 'plus_1R'],
+    );
+    assert.deepEqual(
+      output.exits.map(exit => exit.planned_quantity),
+      ['0.07400000', '0.04400000'],
+    );
+    assert.deepEqual(
+      output.exits.map(exit => exit.order?.filled_quantity),
+      ['0.03000000', '0.04400000'],
+    );
+    assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+    assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
+    assert.equal(output.exit_plan?.half_state, 'completed');
+    assert.equal(output.exit_plan?.full_state, null);
+
+    const positions = dumpRowsForTable(output, 'positions');
+    const protections = dumpRowsForTable(output, 'protections');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].quantity, '0.07500000');
+    assert.equal(protections.length, 1);
+    assert.equal(protections[0].quantity, '0.07500000');
+    assert.ok(
+      Decimal.parse(protections[0].trigger_price).compare(Decimal.parse('100.16')) >= 0,
+    );
+
+    assert.equal(output.dust.q0, '0.14900000');
+    assert.equal(output.dust.sold_quantity, '0.07400000');
+    assert.equal(output.dust.remaining_quantity, '0.07500000');
+    assert.equal(output.dust.dust_quantity, '0.00000000');
+    assert.equal(output.dust.unfilled_exit_quantity, '0.07500000');
+    assert.equal(output.dust.reconciled, true);
+  });
+});
+
+test('#46 v0.1: first target below minimum closes the whole tradable position', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) => {
+    const baseFixture = buildFixedSmokeReplayFixture(driver);
+    const minQtyInstrument = { ...instrument, min_qty: '0.005' };
+    const output = replayStrategyAV01({
+      ...baseFixture,
+      sample_id: '46-first-target-below-min',
+      instrument: minQtyInstrument,
+      sizing: {
+        ...baseFixture.sizing,
+        user_limits: {
+          max_quantity: '0.006',
+        },
+      },
+      quotes: [
+        entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+        directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+      ],
+    });
+
+    assert.equal(output.conclusion, 'PASS');
+    assert.equal(output.state, 'completed');
+    assert.equal(output.entry.quantity, '0.00600000');
+    assert.equal(output.exits.length, 1);
+    assert.equal(output.exits[0].kind, 'plus_1R');
+    assert.equal(output.exits[0].planned_quantity, '0.00600000');
+    assert.equal(output.exits[0].order?.filled_quantity, '0.00600000');
+    assert.equal(output.exits[0].close_position, true);
+    assert.equal(output.exit_plan?.half_target_quantity, '0.00600000');
+    assert.equal(output.exit_plan?.half_state, 'completed');
+    assert.equal(output.exit_plan?.full_state, null);
+
+    const positions = dumpRowsForTable(output, 'positions');
+    assert.equal(positions.length, 1);
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+    assert.equal(output.dust.sold_quantity, '0.00600000');
+    assert.equal(output.dust.remaining_quantity, '0.00000000');
+    assert.equal(output.dust.dust_quantity, '0.00000000');
+    assert.equal(output.dust.reconciled, true);
+  });
+});
+
+test('#46 v0.1: time-limit partial fill retries only the same plan missing quantity', () => {
+  withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver, scope }) => {
+    const output = replayStrategyAV01({
+      ...buildFixedSmokeReplayFixture(driver),
+      sample_id: '46-time-limit-partial-refill',
+      candles: buildExpiryCandles(),
+      quotes: [
+        entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+        plannedQuoteAt('2026-01-10T08:40:00Z', '100.70', ['0.030']),
+        plannedQuoteAt('2026-01-11T08:40:00Z', '100.02', ['0.050']),
+        plannedQuoteAt('2026-01-11T08:45:00Z', '100.02', ['0.069']),
+      ],
+    });
+
+    assert.equal(output.conclusion, 'PASS');
+    assert.equal(output.state, 'completed');
+    assert.deepEqual(
+      output.exits.map(exit => [exit.kind, exit.planned_quantity, exit.order?.filled_quantity]),
+      [
+        ['plus_1R', '0.07400000', '0.03000000'],
+        ['time_limit', '0.11900000', '0.05000000'],
+        ['time_limit', '0.06900000', '0.06900000'],
+      ],
+    );
+    assert.equal(output.exit_plan?.full_exit_kind, 'time_limit');
+    assert.equal(output.exit_plan?.full_target_quantity, '0.11900000');
+    assert.equal(output.exit_plan?.full_confirmed_quantity, '0.11900000');
+    assert.equal(output.exit_plan?.full_state, 'completed');
+    assert.equal(output.dust.sold_quantity, '0.14900000');
+    assert.equal(output.dust.remaining_quantity, '0.00000000');
+    assert.equal(output.dust.dust_quantity, '0.00000000');
+    assert.equal(output.dust.reconciled, true);
+
+    const positions = dumpRowsForTable(output, 'positions');
+    assert.equal(positions[0].state, 'closed');
+    assert.equal(positions[0].quantity, '0.00000000');
+    assert.equal(recoverAfterRestart(driver, scope).unknown_state, false);
+  });
+});
+
+test('#46 v0.1: sub-lot remainder is reported as dust and never as sold', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        repository.upsertPosition(scope, {
+          mode: scope.mode,
+          account_id: scope.account_id,
+          position_id: 'pos-46-sub-lot-dust',
+          instId: instrument.instId,
+          base_ccy: instrument.base_ccy,
+          quote_ccy: instrument.quote_ccy,
+          ownership: 'strategy',
+          direction: 'long',
+          state: 'open',
+          quantity: '0.10050000',
+          average_entry_price: '100.00000000',
+          realized_pnl: '0.00000000',
+          margin: '10.05000000',
+          leverage: '1.00000000',
+          opened_at: '2026-01-10T08:00:00Z',
+          updated_at: '2026-01-10T08:00:00Z',
+        });
+        repository.ensureOrderIntent(
+          scope,
+          'intent_seed_46_sub_lot_entry',
+          JSON.stringify({
+            source: 'sandbox_sim',
+            client_order_id: 'seed-46-sub-lot-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+          }),
+          '2026-01-10T08:00:00Z',
+        );
+        repository.insertOrder(scope, {
+          mode: scope.mode,
+          account_id: scope.account_id,
+          client_order_id: 'seed-46-sub-lot-entry',
+          intent_id: 'intent_seed_46_sub_lot_entry',
+          exchange_order_id: null,
+          instId: instrument.instId,
+          side: 'buy',
+          order_type: 'limit',
+          state: 'filled',
+          price: '100.00000000',
+          quantity: '0.10050000',
+          filled_quantity: '0.10050000',
+          average_price: '100.00000000',
+          fee_total: '0.00502500',
+          currency: instrument.quote_ccy,
+          reason_code: null,
+          created_at: '2026-01-10T08:00:00Z',
+          updated_at: '2026-01-10T08:00:00Z',
+        });
+        repository.appendFill(scope, {
+          mode: scope.mode,
+          account_id: scope.account_id,
+          fill_id: 'seed-46-sub-lot-entry-fill',
+          client_order_id: 'seed-46-sub-lot-entry',
+          instId: instrument.instId,
+          side: 'buy',
+          quantity: '0.10050000',
+          price: '100.00000000',
+          notional: '10.05000000',
+          fee_rate: '0.0005',
+          fee_amount: '0.00502500',
+          fee_currency: instrument.quote_ccy,
+          liquidity: 'taker',
+          filled_at: '2026-01-10T08:00:00Z',
+        });
+        repository.appendLedgerEntry(scope, {
+          mode: scope.mode,
+          account_id: scope.account_id,
+          entry_id: 'seed-46-sub-lot-entry-fee',
+          entry_type: 'fee',
+          amount: '-0.00502500',
+          currency: instrument.quote_ccy,
+          instId: instrument.instId,
+          reference_id: 'seed-46-sub-lot-entry',
+          occurred_at: '2026-01-10T08:00:00Z',
+          created_at: '2026-01-10T08:00:00Z',
+        });
+        const seededPosition = repository.getPosition(scope, 'pos-46-sub-lot-dust');
+        assert.ok(seededPosition);
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: seededPosition,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:00:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-sub-lot-dust',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '99.70'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'managing_position');
+      assert.equal(output.exits.length, 1);
+      assert.equal(output.exits[0].kind, 'stop_loss');
+      assert.equal(output.exits[0].planned_quantity, '0.10000000');
+      assert.equal(output.exits[0].order?.filled_quantity, '0.10000000');
+      assert.equal(output.exits[0].close_position, true);
+      assert.equal(output.exit_plan?.full_target_quantity, '0.10000000');
+      assert.equal(output.exit_plan?.full_confirmed_quantity, '0.10000000');
+      assert.equal(output.exit_plan?.full_state, 'completed');
+
+      assert.equal(output.dust.q0, '0.10050000');
+      assert.equal(output.dust.sold_quantity, '0.10000000');
+      assert.equal(output.dust.remaining_quantity, '0.00050000');
+      assert.equal(output.dust.dust_quantity, '0.00050000');
+      assert.equal(output.dust.unfilled_exit_quantity, '0.00000000');
+      assert.equal(output.dust.reconciled, true);
+      assert.deepEqual(
+        output.dust.entries.map(entry => [entry.reason, entry.quantity]),
+        [['sub_lot_remainder', '0.00050000']],
+      );
+
+      const positions = dumpRowsForTable(output, 'positions');
+      assert.equal(positions[0].quantity, '0.00050000');
+      assert.equal(positions[0].state, 'closing');
+    },
+  );
+});
+
+test('#46 v0.1: same-bar stop and +1R adjudicate stop first regardless of quote order', () => {
+  const stopQuote = directionQuoteAt('2026-01-10T08:40:00Z', '99.70');
+  const plusOneQuote = directionQuoteAt('2026-01-10T08:40:00Z', '100.70');
+  const runWithExitQuotes = exitQuotes =>
+    withReplayDatabase({ tradingAccount: true, riskState: true }, ({ driver }) =>
+      replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-same-bar-stop-vs-1r',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          ...exitQuotes,
+        ],
+      }),
+    );
+
+  const targetFirst = runWithExitQuotes([plusOneQuote, stopQuote]);
+  const stopFirst = runWithExitQuotes([stopQuote, plusOneQuote]);
+  assert.equal(targetFirst.conclusion, 'PASS');
+  assert.equal(targetFirst.state, 'completed');
+  assert.equal(targetFirst.same_bar_stop_first, true);
+  assert.equal(targetFirst.exits.length, 1);
+  assert.equal(targetFirst.exits[0].kind, 'stop_loss');
+  assert.equal(targetFirst.exits[0].order?.average_price, '99.70000000');
+  assert.equal(JSON.stringify(targetFirst), JSON.stringify(stopFirst));
+  assert.equal(
+    JSON.stringify(targetFirst.database_dump),
+    JSON.stringify(stopFirst.database_dump),
+  );
+});
+
+test('#46 v0.1: restart after a confirmed half exit does not halve the remainder again', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const executor = new SandboxExecutor(repository);
+        const entry = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_restart_entry',
+          client_order_id: '46-restart-entry',
+          instrument,
+          request: {
+            client_order_id: '46-restart-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.14900000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(entry.position, null);
+        const partialExit = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_restart_half',
+          client_order_id: '46-restart-half',
+          instrument,
+          request: {
+            client_order_id: '46-restart-half',
+            instId: instrument.instId,
+            side: 'sell',
+            order_type: 'market',
+            quantity: '0.07400000',
+            reference_price: '100.50000000',
+            matched_at: '2026-01-10T08:05:00Z',
+            reduce_only: true,
+            liquidity: 'taker',
+          },
+        });
+        assert.equal(partialExit.position?.quantity, '0.07500000');
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: partialExit.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:06:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-restart-after-half',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+          directionQuoteAt('2026-01-10T08:45:00Z', '101.80'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'PASS');
+      assert.equal(output.state, 'completed');
+      assert.equal(output.entry.order, null);
+      assert.equal(output.rejection_reason, 'duplicate_intent');
+      assert.equal(output.exits.length, 1);
+      assert.equal(output.exits[0].kind, 'plus_3R');
+      assert.equal(output.exits[0].planned_quantity, '0.07500000');
+      assert.equal(output.exits[0].order?.filled_quantity, '0.07500000');
+      assert.equal(
+        output.exits.some(exit => exit.kind === 'plus_1R'),
+        false,
+      );
+      assert.equal(output.exit_plan?.q0, '0.14900000');
+      assert.equal(output.exit_plan?.half_target_quantity, '0.07400000');
+      assert.equal(output.exit_plan?.half_confirmed_quantity, '0.07400000');
+      assert.equal(output.exit_plan?.half_unreconciled_quantity, '0.00000000');
+      assert.equal(output.exit_plan?.half_state, 'completed');
+      assert.equal(output.exit_plan?.full_target_quantity, '0.07500000');
+      assert.equal(output.exit_plan?.full_confirmed_quantity, '0.07500000');
+      assert.equal(output.exit_plan?.full_unreconciled_quantity, '0.00000000');
+      assert.equal(output.exit_plan?.full_state, 'completed');
+      assert.equal(output.dust.sold_quantity, '0.14900000');
+      assert.equal(output.dust.remaining_quantity, '0.00000000');
+      assert.equal(output.dust.reconciled, true);
+      assert.ok(
+        output.rule_trace.some(item => item.startsWith('exit_adopt_half:0.07400000:completed')),
+      );
+    },
+  );
+});
+
+test('#46 v0.1: an unreconciled exit fill blocks further management after restart', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const executor = new SandboxExecutor(repository);
+        const entry = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_unreconciled_entry',
+          client_order_id: '46-unreconciled-entry',
+          instrument,
+          request: {
+            client_order_id: '46-unreconciled-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.14900000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(entry.position, null);
+        const partialExit = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_unreconciled_half',
+          client_order_id: '46-unreconciled-half',
+          instrument,
+          request: {
+            client_order_id: '46-unreconciled-half',
+            instId: instrument.instId,
+            side: 'sell',
+            order_type: 'market',
+            quantity: '0.07400000',
+            reference_price: '100.50000000',
+            matched_at: '2026-01-10T08:05:00Z',
+            reduce_only: true,
+            liquidity: 'taker',
+          },
+        });
+        assert.equal(partialExit.position?.quantity, '0.07500000');
+        const exitOrder = repository.getOrder(scope, '46-unreconciled-half');
+        assert.ok(exitOrder);
+        repository.updateOrder(scope, {
+          ...exitOrder,
+          state: 'new',
+          filled_quantity: '0.00000000',
+          average_price: null,
+          updated_at: '2026-01-10T08:05:00Z',
+        });
+        // 订单回报未对清时，保护仍按已对清的 0.149 建立，因此覆盖缺口为 0；
+        // 退出管理必须由成交对账闸门而不是保护缺口拦住。
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: partialExit.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:06:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-unreconciled-exit-restart',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'NOT RUN');
+      assert.equal(output.exits.length, 0);
+      assert.equal(output.exit_plan, null);
+      assert.ok(output.not_run_reasons.includes('成交回报未对清:BTC-USDT'));
+      assert.ok(output.rule_trace.includes('exit_unreconciled_setup:BTC-USDT'));
+      const exitOrders = dumpRowsForTable(output, 'orders').filter(
+        row => row.client_order_id.startsWith('46-unreconciled-exit-restart-exit-'),
+      );
+      assert.equal(exitOrders.length, 0);
+    },
+  );
+});
+
+test('#46 v0.1: an outstanding partial exit order blocks a resubmit after restart', () => {
+  withReplayDatabase(
+    {
+      tradingAccount: true,
+      riskState: true,
+      seed({ driver, repository, scope }) {
+        const executor = new SandboxExecutor(repository);
+        const entry = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_open_exit_entry',
+          client_order_id: '46-open-exit-entry',
+          instrument,
+          request: {
+            client_order_id: '46-open-exit-entry',
+            instId: instrument.instId,
+            side: 'buy',
+            order_type: 'limit',
+            limit_price: '100.05000000',
+            quantity: '0.14900000',
+            reference_price: '100.00000000',
+            matched_at: '2026-01-10T08:00:00Z',
+            liquidity: 'taker',
+          },
+        });
+        assert.notEqual(entry.position, null);
+        const partialExit = executor.execute({
+          scope,
+          intent_id: 'intent_sandbox_acct_issue_42_46_open_exit_half',
+          client_order_id: '46-open-exit-half',
+          instrument,
+          request: {
+            client_order_id: '46-open-exit-half',
+            instId: instrument.instId,
+            side: 'sell',
+            order_type: 'market',
+            quantity: '0.07400000',
+            reference_price: '100.50000000',
+            matched_at: '2026-01-10T08:05:00Z',
+            reduce_only: true,
+            liquidity: 'taker',
+            fill_plan: [{ quantity: '0.03000000' }],
+          },
+        });
+        assert.equal(partialExit.position?.quantity, '0.11900000');
+        assert.equal(partialExit.order.state, 'partially_filled');
+        new ProtectionManager(repository, createSqlProtectionEvidence(driver)).ensure({
+          scope,
+          position: partialExit.position,
+          kind: 'stop_loss',
+          trigger_price: '99.73000000',
+          now: '2026-01-10T08:06:00Z',
+        });
+      },
+    },
+    ({ driver }) => {
+      const output = replayStrategyAV01({
+        ...buildFixedSmokeReplayFixture(driver),
+        sample_id: '46-open-exit-restart',
+        quotes: [
+          entryQuoteAt('2026-01-10T08:35:00Z', '100.04', '100.05'),
+          directionQuoteAt('2026-01-10T08:40:00Z', '100.70'),
+        ],
+      });
+
+      assert.equal(output.conclusion, 'NOT RUN');
+      assert.equal(output.exits.length, 0);
+      assert.equal(output.exit_plan, null);
+      assert.ok(output.not_run_reasons.includes('存在未完成退出订单:BTC-USDT'));
+      assert.ok(output.rule_trace.includes('exit_order_open_setup:BTC-USDT'));
+      const newExitOrders = dumpRowsForTable(output, 'orders').filter(
+        row => row.client_order_id.startsWith('46-open-exit-restart-exit-'),
+      );
+      assert.equal(newExitOrders.length, 0);
+    },
+  );
 });

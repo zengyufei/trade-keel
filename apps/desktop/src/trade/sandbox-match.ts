@@ -79,6 +79,16 @@ export interface SandboxMatchRequest {
   readonly fill_plan?: readonly SandboxFillSlice[];
   /** 缺省流动性。 */
   readonly liquidity?: SandboxLiquidity;
+  /**
+   * 只减仓语义（REQ-T2-17）：委托只能减少既有仓位，不得反手。
+   * 由 `SandboxExecutor` 在执行前按当前持仓校验；撮合层只记录该标记。
+   */
+  readonly reduce_only?: boolean;
+  /**
+   * 全平收尾语义：允许低于最小量的 close-only 委托（只允许与 `reduce_only` 同用）。
+   * 数量仍向下取交易单位；低于交易单位的部分仍不可下单。
+   */
+  readonly close_position?: boolean;
 }
 
 export interface SandboxFill {
@@ -118,6 +128,8 @@ export interface SandboxMatchResult {
   readonly fills: readonly SandboxFill[];
   readonly reason_code: string | null;
   readonly matched_at: string;
+  readonly reduce_only: boolean;
+  readonly close_position: boolean;
 }
 
 interface ResolvedInstrument {
@@ -210,6 +222,12 @@ export function matchSandboxOrder(
   if (request.instId !== instrument.instId) {
     throw new TradeError('trade_invalid_argument', '委托品种与标的不一致', { field: 'instId' });
   }
+  if (request.close_position === true && request.reduce_only !== true) {
+    throw new TradeError('trade_invalid_argument', '全平收尾必须是 reduce-only 委托', {
+      field: 'close_position',
+    });
+  }
+  const closeOnly = request.reduce_only === true && request.close_position === true;
 
   const resolved = resolveInstrument(instrument);
   const reference = Decimal.parse(request.reference_price);
@@ -227,7 +245,7 @@ export function matchSandboxOrder(
     throw new TradeError('trade_invalid_argument', '委托数量必须为正数', { field: 'quantity' });
   }
   const orderQuantity = floorToLot(requestedQuantity, resolved.lot);
-  if (orderQuantity.compare(resolved.minQty) < 0) {
+  if (!closeOnly && orderQuantity.compare(resolved.minQty) < 0) {
     throw new TradeError('trade_below_min_qty', '委托数量低于最小交易量', {
       min_qty: resolved.minQty.toString(),
     });
@@ -254,7 +272,7 @@ export function matchSandboxOrder(
   const plannedSlices = slices !== undefined
     ? slices.map((slice) => {
         const sliceQuantity = floorToLot(Decimal.parse(slice.quantity), resolved.lot);
-        if (sliceQuantity.compare(resolved.minQty) < 0) {
+        if (!closeOnly && sliceQuantity.compare(resolved.minQty) < 0) {
           throw new TradeError('trade_below_min_qty', '成交计划分片低于最小交易量', {
             min_qty: resolved.minQty.toString(),
           });
@@ -360,5 +378,7 @@ export function matchSandboxOrder(
     fills,
     reason_code: null,
     matched_at: request.matched_at,
+    reduce_only: request.reduce_only === true,
+    close_position: request.close_position === true,
   };
 }
