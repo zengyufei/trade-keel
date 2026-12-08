@@ -1,0 +1,241 @@
+契约 §7.3 / §10.4 固定样本逐条日志（#148）。合成数据、无凭证、无网络。
+instrument={"instId":"BTC-USDT","base_ccy":"BTC","quote_ccy":"USDT","tick_size":"0.01","lot_size":"0.001","min_qty":"0.001","maker_fee_rate":"0.0002","taker_fee_rate":"0.0005"}
+
+===== sample A1: 第一个 setup 第 13 根 5m 到期无触发（不产生 intent） =====
+conclusion=PASS state=ended rejection_reason=setup_expired
+signal=null
+entry.order_state=null entry.quantity=null entry.average_price=null
+exits=[]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "intake:1h:2026-01-10T09:00:00Z",
+ "invalidation:pass:2026-01-10T09:00:00Z",
+ "priority:active_setup:2026-01-10T08:00:00Z",
+ "expired:2026-01-10T09:05:00Z"
+]
+order_intents_rows=[]
+orders/fills/positions=0/0/0
+
+===== sample A2: 到期后新的 1h 回撤有效触发（同一轮回放保留 expired:<bar>） =====
+conclusion=PASS state=managing_position rejection_reason=null
+signal={"t0":"2026-01-10T09:00:00Z","trigger_index":7,"trigger_open_time":"2026-01-10T09:35:00Z","trigger_close_time":"2026-01-10T09:40:00Z","stop_price":"99.58000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "intake:1h:2026-01-10T09:00:00Z",
+ "invalidation:pass:2026-01-10T09:00:00Z",
+ "priority:active_setup:2026-01-10T08:00:00Z",
+ "expired:2026-01-10T09:05:00Z",
+ "trigger:2026-01-10T09:40:00Z",
+ "signal:2026-01-10T09:40:00Z",
+ "submit:2026-01-10T09:40:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.58000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.47000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04979000",
+ "stop_slippage_per_unit": "0.09958000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.66939500",
+ "plus_1r_threshold_price": "100.81982991",
+ "plus_3r_threshold_price": "102.15928964",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-a-second-pullback-intent","state":"awaiting_submit"}]
+orders/fills/positions=1/1/1
+
+-- A2 §7.3 R_trade 锁定（每标的单位） --
+P_actual=100.05000000 S=99.58000000 taker=0.00050000 funding_rate=0.00000000 settlements=0
+|P-S|=0.47000000 entry_fee=0.05002500 exit_fee(S*taker)=0.04979000 stop_slippage(S*0.001)=0.09958000 funding_buffer=0.00000000
+R_trade=0.66939500 (replay risk_metrics.r_trade=0.66939500)
++1R threshold=100.81982991 +3R threshold=102.15928964 fee_breakeven=100.15000000
+
+===== sample B0: 入场基线与 R_trade / 扣费保本价算例 =====
+conclusion=PASS state=managing_position rejection_reason=null
+signal={"t0":"2026-01-10T08:00:00Z","trigger_index":6,"trigger_open_time":"2026-01-10T08:30:00Z","trigger_close_time":"2026-01-10T08:35:00Z","stop_price":"99.73000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "trigger:2026-01-10T08:35:00Z",
+ "signal:2026-01-10T08:35:00Z",
+ "submit:2026-01-10T08:35:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.73000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.32000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04986500",
+ "stop_slippage_per_unit": "0.09973000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.51962000",
+ "plus_1r_threshold_price": "100.66997999",
+ "plus_3r_threshold_price": "101.70973987",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-b0-baseline-intent","state":"awaiting_submit"}]
+orders/fills/positions=1/1/1
+
+-- B0 §7.3 具体数字算例（现货） --
+实际成交：price=100.05000000 quantity=0.14900000 fee_amount=0.00745373 USDT fee_rate=0.00050000
+P_actual=100.05000000（实际成交均价，不是 P_plan；P_plan=100.15000000）
+S=99.73000000（roundStopPrice 后：多头向下取 tick）
+  |P-S|                    = 0.32000000
+  入场费分摊 P×taker        = 100.05000000 × 0.00050000 = 0.05002500
+  预计平仓吃单费 S×taker    = 99.73000000 × 0.00050000 = 0.04986500
+  止损滑点缓冲 S×0.001      = 99.73000000 × 0.001 = 0.09973000
+  永续资金费缓冲            = 0.00000000（现货显式为 0）
+  R_trade                  = 0.51962000
+§3.7 (a) P×taker = 0.05002500
+§3.7 (b) fee_amount ÷ 实际成交量 = 0.00745373 ÷ 0.14900000 = 0.05002503
+扣费保本价 n=0 解: (P + 入场费 + 资金费) / (1 - taker) = (100.05000000 + 0.05002500 + 0.00000000) / 0.99950000
+  raw=100.15010005 → 按 tick 向下(只收紧) = 100.15000000（replay=100.15000000）
+旧简化式 entry×(1+2×fee) = 100.15005000 → 仅作对照，本实现已不使用
+
++1R 判定例（逐报价，不反解价位）：
+  X=100.66000000 net=0.50964500 < R_trade=0.51962000
+  X=100.67000000 net=0.51964000 >= R_trade=0.51962000
+
+===== sample B1: 毛价差已达 1R、扣费后净收益 < 1R → 不触发 +1R =====
+conclusion=PASS state=managing_position rejection_reason=null
+signal={"t0":"2026-01-10T08:00:00Z","trigger_index":6,"trigger_open_time":"2026-01-10T08:30:00Z","trigger_close_time":"2026-01-10T08:35:00Z","stop_price":"99.73000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "trigger:2026-01-10T08:35:00Z",
+ "signal:2026-01-10T08:35:00Z",
+ "submit:2026-01-10T08:35:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.73000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.32000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04986500",
+ "stop_slippage_per_unit": "0.09973000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.51962000",
+ "plus_1r_threshold_price": "100.66997999",
+ "plus_3r_threshold_price": "101.70973987",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-b1-gross-1r-intent","state":"awaiting_submit"}]
+orders/fills/positions=1/1/1
+  X=100.60 毛价差=X-P=0.55000000 ≥ R_trade=0.51962000：true
+  net = 毛价差 - 入场费0.05002500 - 平仓费(X×taker)0.05030000 - 资金费0.00000000 = 0.44967500
+  net < R_trade：true → +1R 减半不得触发；实际 plus_1R 次数=0
+  被扣掉的部分=0.10032500，正是费用合计=0.10032500（费率 taker=0.00050000；入场费分摊=0.05002500，X×taker=0.05030000）
+
+===== sample B2: 净收益达到 1R → 在该报价触发 +1R 减半 =====
+conclusion=PASS state=completed rejection_reason=null
+signal={"t0":"2026-01-10T08:00:00Z","trigger_index":6,"trigger_open_time":"2026-01-10T08:30:00Z","trigger_close_time":"2026-01-10T08:35:00Z","stop_price":"99.73000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[{"kind":"plus_1R","result":"executed","event_time":"2026-01-10T08:45:00Z","filled":"0.07400000","avg":"100.70000000"}]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "trigger:2026-01-10T08:35:00Z",
+ "signal:2026-01-10T08:35:00Z",
+ "submit:2026-01-10T08:35:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.73000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.32000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04986500",
+ "stop_slippage_per_unit": "0.09973000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.51962000",
+ "plus_1r_threshold_price": "100.66997999",
+ "plus_3r_threshold_price": "101.70973987",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-b2-net-1r-intent","state":"awaiting_submit"},{"client_intent_id":"148-sample-b2-net-1r-exit-intent-0","state":"awaiting_submit"}]
+orders/fills/positions=2/2/1
+  X=100.70 net=0.54962500 ≥ R_trade=0.51962000：true → +1R 在 08:45 触发（100.60 处不触发）
+
+===== sample B3: 毛价差已达 3R、扣费后净收益 < 3R → 不触发 +3R（只按 +1R 减半） =====
+conclusion=PASS state=completed rejection_reason=null
+signal={"t0":"2026-01-10T08:00:00Z","trigger_index":6,"trigger_open_time":"2026-01-10T08:30:00Z","trigger_close_time":"2026-01-10T08:35:00Z","stop_price":"99.73000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[{"kind":"plus_1R","result":"executed","event_time":"2026-01-10T08:40:00Z","filled":"0.07400000","avg":"101.70000000"}]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "trigger:2026-01-10T08:35:00Z",
+ "signal:2026-01-10T08:35:00Z",
+ "submit:2026-01-10T08:35:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.73000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.32000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04986500",
+ "stop_slippage_per_unit": "0.09973000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.51962000",
+ "plus_1r_threshold_price": "100.66997999",
+ "plus_3r_threshold_price": "101.70973987",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-b3-gross-3r-intent","state":"awaiting_submit"},{"client_intent_id":"148-sample-b3-gross-3r-exit-intent-0","state":"awaiting_submit"}]
+orders/fills/positions=2/2/1
+  X=101.70 毛价差=1.65000000 ≥ 3×R_trade=1.55886000：true
+  net=1.54912500 < 3×R_trade=1.55886000：true → +3R 不得触发；实际 plus_3R=0，plus_1R=1
+
+===== sample B4: 净收益达到 3R → +3R 全平 =====
+conclusion=PASS state=completed rejection_reason=null
+signal={"t0":"2026-01-10T08:00:00Z","trigger_index":6,"trigger_open_time":"2026-01-10T08:30:00Z","trigger_close_time":"2026-01-10T08:35:00Z","stop_price":"99.73000000"}
+entry.order_state=filled entry.quantity=0.14900000 entry.average_price=100.05000000
+exits=[{"kind":"plus_3R","result":"executed","event_time":"2026-01-10T08:40:00Z","filled":"0.14900000","avg":"101.80000000"}]
+rule_trace=[
+ "intake:1h:2026-01-10T08:00:00Z",
+ "trigger:2026-01-10T08:35:00Z",
+ "signal:2026-01-10T08:35:00Z",
+ "submit:2026-01-10T08:35:01.000Z"
+]
+risk_metrics={
+ "actual_average_price": "100.05000000",
+ "initial_stop_price": "99.73000000",
+ "taker_fee_rate": "0.00050000",
+ "funding_rate_used": "0.00000000",
+ "funding_settlements": 0,
+ "price_distance": "0.32000000",
+ "entry_fee_per_unit": "0.05002500",
+ "exit_fee_per_unit": "0.04986500",
+ "stop_slippage_per_unit": "0.09973000",
+ "funding_buffer_per_unit": "0.00000000",
+ "r_trade": "0.51962000",
+ "plus_1r_threshold_price": "100.66997999",
+ "plus_3r_threshold_price": "101.70973987",
+ "fee_breakeven_price": "100.15000000"
+}
+order_intents_rows=[{"client_intent_id":"148-sample-b4-net-3r-intent","state":"awaiting_submit"},{"client_intent_id":"148-sample-b4-net-3r-exit-intent-0","state":"awaiting_submit"}]
+orders/fills/positions=2/2/1
+  X=101.80 net=1.64907500 ≥ 3×R_trade=1.55886000 → +3R 全平
+
+===== perp（contract_value = 10）：R_trade 仍是每标的单位 =====
+sizing: quantity=0.01400000（张） base_quantity=0.14000000（标的） per_unit_loss=7.39850000（每张）
+R_trade=0.63968000（每标的单位）  funding_rate_used=0.00030000 settlements=4 funding_buffer=0.12006000
+用 P_plan=100.15000000 的同一 per-base 公式：0.73985000 × contract_value 10 = 7.39850000 == per_unit_loss 7.39850000
+若误把 per_unit_loss 当 R_trade（每张），+1R 门槛会是 106.67022011，而不是 100.91022011

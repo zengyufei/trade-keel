@@ -30,11 +30,19 @@ import {
 } from './recovery';
 import {
   planEntry,
+  MIN_FUNDING_RATE,
   type EntrySizingOutcome,
   type EntrySizingRequest,
 } from './sizing';
 import { TradeRepository, type TradeSqlPort, type PositionRow } from './repository';
 import type { TradeScope } from './modes';
+import {
+  computeRTrade,
+  feeBreakevenPrice,
+  netGainPerUnit,
+  quoteForTargetNet,
+  type RTradeInput,
+} from './r-trade';
 
 export type ReplayDirection = 'long' | 'short';
 export type ReplayConclusion = 'PASS' | 'FAIL' | 'NOT RUN';
@@ -128,6 +136,30 @@ export interface ReplayExit {
   readonly detail: string;
 }
 
+/**
+ * 契约 §7.3 的 `R_trade` 锁定结果与逐分量拆解（每标的单位、报价币计价）。
+ *
+ * `plus_1r_threshold_price` / `plus_3r_threshold_price` / `fee_breakeven_price` 只用于
+ * 证据与诊断；`+nR` 的判定路径是逐报价调 `netGainPerUnit` 与 `n × R_trade` 比较，
+ * **不反解价位**（契约 §7.3）。
+ */
+export interface ReplayRiskMetrics {
+  readonly actual_average_price: string;
+  readonly initial_stop_price: string;
+  readonly taker_fee_rate: string;
+  readonly funding_rate_used: string;
+  readonly funding_settlements: number;
+  readonly price_distance: string;
+  readonly entry_fee_per_unit: string;
+  readonly exit_fee_per_unit: string;
+  readonly stop_slippage_per_unit: string;
+  readonly funding_buffer_per_unit: string;
+  readonly r_trade: string;
+  readonly plus_1r_threshold_price: string;
+  readonly plus_3r_threshold_price: string;
+  readonly fee_breakeven_price: string;
+}
+
 export interface ReplayOutput {
   readonly sample_id: string;
   readonly conclusion: ReplayConclusion;
@@ -137,6 +169,7 @@ export interface ReplayOutput {
   readonly entry: ReplayEntry;
   readonly exits: readonly ReplayExit[];
   readonly same_bar_stop_first: boolean;
+  readonly risk_metrics: ReplayRiskMetrics | null;
   readonly not_run_reasons: readonly string[];
   readonly rule_trace: readonly string[];
   readonly database_dump: readonly ReplayDumpRow[];
@@ -155,6 +188,8 @@ interface Candidate {
 
 const CLOSE_TIME_OFFSET_MS = 30_000;
 const QUOTE_MAX_AGE_MS = 2_000;
+/** v0.1 最长持有 24h（契约 §10.2 / §10.1 的资金费结算次数口径）。 */
+const V01_MAX_HOLDING_HOURS = 24;
 
 function toEpochMs(timestamp: string): number {
   return new Date(timestamp).getTime();
@@ -308,6 +343,7 @@ function findCandidate(fixture: ReplayFixture): {
   let hasValidIndicatorWindow = false;
   let sawPullback = false;
   let sawInvalidation = false;
+  let sawSetupExpired = false;
   let activeLockUntilMs: number | null = null;
 
   for (const oneCandle of one) {
@@ -364,6 +400,10 @@ function findCandidate(fixture: ReplayFixture): {
       continue;
     }
     sawPullback = true;
+    const setupIntake = `intake:1h:${oneCandle.close_time}`;
+    if (!trace.includes(setupIntake)) {
+      trace.push(setupIntake);
+    }
     const afterT0 = five.filter(candle => toEpochMs(candle.open_time) > oneCloseMs && candle.state === 'closed');
     let lastEvaluatedHighPeriodMs = oneCloseMs;
     let setupEndedMs: number | null = null;
@@ -440,8 +480,13 @@ function findCandidate(fixture: ReplayFixture): {
       }
 
       if (index >= 12) {
+        // 契约 §10.4：第 13 根 5m 仍未触发只结束**该 setup**，不结束本轮扫描。
+        // 锁只回到本 setup 的 t0，因此 setup 存续期内已纳入的 1h 收盘
+        // 仍可作为下一个 setup 的起点（新 setup 必须来自新的 1h 收盘）。
         trace.push(`expired:${trigger.open_time}`);
-        return { signal: null, reason: 'intent_expired', stateWhenNoSignal: 'ended', trace };
+        sawSetupExpired = true;
+        setupEndedMs = oneCloseMs;
+        break;
       }
       setupEndedMs = triggerCloseMs;
       const previous = afterT0[index - 1];
@@ -532,6 +577,9 @@ function findCandidate(fixture: ReplayFixture): {
   }
   if (!hasValidIndicatorWindow) {
     return { signal: null, reason: 'observable_only', stateWhenNoSignal: 'waiting_pullback', trace };
+  }
+  if (sawSetupExpired) {
+    return { signal: null, reason: 'setup_expired', stateWhenNoSignal: 'ended', trace };
   }
   return {
     signal: null,
@@ -752,6 +800,46 @@ function executeExit(
   return { event_time: eventTime, kind, result: 'executed', order: result.match, detail: '退出已落库' };
 }
 
+/**
+ * 资金费预留口径（契约 §10.1：`max(0.01%, |最近已结算|, |当前预计|) × 结算次数`）。
+ *
+ * 入场尺寸计算跑过时直接取 `EntrySizingSuccess.funding_rate_used` /
+ * `funding_settlements`（契约 §7.3 要求「不得另算一套」）；只有在本次回放没有
+ * 尺寸结果（既有持仓、入场被拦）时才按同一规则从 fixture 的资金费输入兜底。
+ */
+function resolveFundingTerms(
+  fixture: ReplayFixture,
+  sizing: EntrySizingOutcome | null,
+): { readonly rate: Decimal; readonly settlements: number } {
+  if (sizing !== null && sizing.ok) {
+    return {
+      rate: Decimal.parse(sizing.funding_rate_used),
+      settlements: sizing.funding_settlements,
+    };
+  }
+  const funding = fixture.sizing.funding;
+  if (
+    fixture.sizing.product !== 'perp' ||
+    funding === undefined ||
+    funding === null ||
+    !Number.isSafeInteger(funding.interval_hours) ||
+    funding.interval_hours <= 0
+  ) {
+    return { rate: Decimal.ZERO, settlements: 0 };
+  }
+  const rate = Decimal.max(
+    Decimal.parse(MIN_FUNDING_RATE),
+    Decimal.max(
+      Decimal.parse(funding.rate_latest_settled).abs(),
+      Decimal.parse(funding.rate_estimated).abs(),
+    ),
+  );
+  return {
+    rate,
+    settlements: Math.floor(V01_MAX_HOLDING_HOURS / funding.interval_hours) + 1,
+  };
+}
+
 export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
   const candidate = findCandidate(fixture);
   const trace = [...candidate.trace];
@@ -759,12 +847,13 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     return {
       sample_id: fixture.sample_id,
       conclusion: candidate.reason === 'observable_only' ? 'NOT RUN' : 'PASS',
-      state: candidate.reason === 'intent_expired' ? 'ended' : candidate.stateWhenNoSignal,
+      state: candidate.reason === 'setup_expired' ? 'ended' : candidate.stateWhenNoSignal,
       signal: null,
       rejection_reason: candidate.reason,
       entry: { order: null, sizing: null, quantity: null, average_price: null, protection: null, gate: null },
       exits: [],
       same_bar_stop_first: false,
+      risk_metrics: null,
       not_run_reasons: candidate.reason === 'observable_only' ? ['指标窗口不足或不可观察'] : [],
       rule_trace: trace,
       database_dump: dumpDatabase(fixture.database, fixture.scope),
@@ -933,6 +1022,7 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
   let sameBarStopFirst = false;
   let firstTargetDone = false;
   let managedPosition = false;
+  let riskMetrics: ReplayRiskMetrics | null = null;
   let currentPosition = repository.findPositionByInstrument(
     fixture.scope,
     fixture.instrument.instId,
@@ -975,14 +1065,63 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
       );
     let currentStop = Decimal.parse(activeStopRow?.trigger_price ?? signal.stop_price);
     const initialStop = currentStop;
-    const entryPrice = Decimal.parse(currentPosition.average_entry_price);
-    const distance = entryPrice.subtract(initialStop).abs();
-    const first = entryPrice.add(positionDirection === 'long' ? distance : distance.negate());
-    const third = entryPrice.add(
-      positionDirection === 'long'
-        ? distance.multiply(Decimal.parse('3'))
-        : distance.multiply(Decimal.parse('-3')),
-    );
+    // 契约 §7.3：`R_trade` 在入场回报对账完成后锁定一次，此后不再重算。
+    // 只有本次回放真正成交时才用本次入场事实（实际成交均价 `P` 与 sizing 锁定的 `S`）；
+    // 既有持仓回放（入场被拦 / 重启）退回持仓成交均价与当前生效止损。
+    const actualAveragePriceText =
+      newEntryExecuted && entryOrder !== null && entryOrder.average_price !== null
+        ? entryOrder.average_price
+        : currentPosition.average_entry_price;
+    const actualAveragePrice = Decimal.parse(actualAveragePriceText);
+    const sizingForRTrade =
+      newEntryExecuted && entrySizing !== null && entrySizing.ok ? entrySizing : null;
+    const initialStopForRTrade =
+      sizingForRTrade === null ? initialStop : Decimal.parse(sizingForRTrade.stop_price);
+    const fundingTerms = resolveFundingTerms(fixture, sizingForRTrade);
+    const rTradeInput: RTradeInput = {
+      actual_average_price: actualAveragePrice,
+      initial_stop_price: initialStopForRTrade,
+      taker_fee_rate: Decimal.parse(fixture.instrument.taker_fee_rate),
+      product: fixture.sizing.product,
+      funding_rate: fundingTerms.rate,
+      funding_settlements: fundingTerms.settlements,
+    };
+    const rTrade = computeRTrade(rTradeInput);
+    const rTradeOneTarget = rTrade.r_trade;
+    const rTradeThreeTarget = rTrade.r_trade.multiply(Decimal.parse('3')).roundToScale(8, 'half_up');
+    const tickSize = Decimal.parse(fixture.instrument.tick_size);
+    riskMetrics = {
+      actual_average_price: actualAveragePrice.toString(),
+      initial_stop_price: initialStopForRTrade.toString(),
+      taker_fee_rate: rTradeInput.taker_fee_rate.toString(),
+      funding_rate_used: fundingTerms.rate.toString(),
+      funding_settlements: fundingTerms.settlements,
+      price_distance: rTrade.price_distance.toString(),
+      entry_fee_per_unit: rTrade.entry_fee_per_unit.toString(),
+      exit_fee_per_unit: rTrade.exit_fee_per_unit.toString(),
+      stop_slippage_per_unit: rTrade.stop_slippage_per_unit.toString(),
+      funding_buffer_per_unit: rTrade.funding_buffer_per_unit.toString(),
+      r_trade: rTrade.r_trade.toString(),
+      // 下面三行只用于证据/诊断；判定路径是逐报价 `netGainPerUnit`（契约 §7.3）。
+      plus_1r_threshold_price: quoteForTargetNet(
+        positionDirection,
+        actualAveragePrice,
+        rTrade,
+        rTradeOneTarget,
+      ).toString(),
+      plus_3r_threshold_price: quoteForTargetNet(
+        positionDirection,
+        actualAveragePrice,
+        rTrade,
+        rTradeThreeTarget,
+      ).toString(),
+      fee_breakeven_price: feeBreakevenPrice(
+        positionDirection,
+        actualAveragePrice,
+        rTrade,
+        tickSize,
+      ).toString(),
+    };
     const openedAtMs = toEpochMs(currentPosition.opened_at);
     const expiryMs = openedAtMs + 24 * 60 * 60 * 1000;
     const postOpenQuotes = sorted(
@@ -1056,7 +1195,13 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         }
       }
 
-      const stopCandidates = evaluatedQuotes
+      // 契约 §7.3：`+nR` 按逐报价评估判定，不反解价位。对每个候选报价 `X`
+      // 调 `netGainPerUnit`，与 `n × R_trade` 比大小。
+      const evaluatedWithNet = evaluatedQuotes.map(item => ({
+        ...item,
+        net_gain: netGainPerUnit(positionDirection, item.price, actualAveragePrice, rTrade),
+      }));
+      const stopCandidates = evaluatedWithNet
         .filter(item =>
           positionDirection === 'long'
             ? item.price.compare(currentStop) <= 0
@@ -1067,28 +1212,12 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
             ? left.price.compare(right.price)
             : right.price.compare(left.price),
         );
-      const threeCandidates = evaluatedQuotes
-        .filter(item =>
-          positionDirection === 'long'
-            ? item.price.compare(third) >= 0
-            : item.price.compare(third) <= 0,
-        )
-        .sort((left, right) =>
-          positionDirection === 'long'
-            ? right.price.compare(left.price)
-            : left.price.compare(right.price),
-        );
-      const oneCandidates = evaluatedQuotes
-        .filter(item =>
-          positionDirection === 'long'
-            ? item.price.compare(first) >= 0
-            : item.price.compare(first) <= 0,
-        )
-        .sort((left, right) =>
-          positionDirection === 'long'
-            ? right.price.compare(left.price)
-            : left.price.compare(right.price),
-        );
+      const threeCandidates = evaluatedWithNet
+        .filter(item => item.net_gain.compare(rTradeThreeTarget) >= 0)
+        .sort((left, right) => right.net_gain.compare(left.net_gain));
+      const oneCandidates = evaluatedWithNet
+        .filter(item => item.net_gain.compare(rTradeOneTarget) >= 0)
+        .sort((left, right) => right.net_gain.compare(left.net_gain));
       const stopCandidate = stopCandidates[0];
       const threeCandidate = threeCandidates[0];
       const oneCandidate = oneCandidates[0];
@@ -1200,14 +1329,13 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         });
         currentStop = Decimal.parse(ensured.trigger_price);
 
-        const feeRate = Decimal.parse(fixture.instrument.taker_fee_rate);
-        const doubleFee = feeRate.multiply(Decimal.parse('2'));
-        const tickSize = Decimal.parse(fixture.instrument.tick_size);
-        const rawBreakeven =
-          positionDirection === 'long'
-            ? entryPrice.multiply(Decimal.ONE.add(doubleFee)).roundToScale(8, 'half_up')
-            : entryPrice.multiply(Decimal.ONE.subtract(doubleFee)).roundToScale(8, 'half_up');
-        const breakevenCandidate = roundStopPrice(rawBreakeven, tickSize, positionDirection);
+        // 契约 §7.3：扣费保本价是同一净收益公式在 n = 0 的解，按 tick 取整、只收紧不放宽。
+        const breakevenCandidate = feeBreakevenPrice(
+          positionDirection,
+          actualAveragePrice,
+          rTrade,
+          tickSize,
+        );
         if (breakevenCandidate.isPositive()) {
           const tightened = manager.tighten({
             scope: fixture.scope,
@@ -1273,6 +1401,7 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
     },
     exits,
     same_bar_stop_first: sameBarStopFirst,
+    risk_metrics: riskMetrics,
     not_run_reasons: notRunReasons,
     rule_trace: traceWithSignal,
     database_dump: dumpDatabase(fixture.database, fixture.scope),
