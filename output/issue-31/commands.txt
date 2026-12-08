@@ -1,0 +1,31 @@
+# 本票实际执行过的命令（按执行顺序）
+#
+# 环境说明：本机 Homebrew 的 node 25.2.1 因 libsimdjson 动态库缺失无法启动；
+# 以下验证使用 nvm 的 node v24.11.1。
+
+export PATH="$HOME/.nvm/versions/node/v24.11.1/bin:$PATH"
+cd apps/desktop
+
+# 1. 依赖安装（首次）
+npm ci
+
+# 2. 类型检查
+npm run typecheck
+
+# 3. 构建 + 全量测试 + 三项静态扫描（package.json 的 test 脚本）
+npm test
+
+# 4. 单独跑本票新增测试
+node --test test/trade-capital-budget*.test.mjs
+
+# 5. 三项扫描单独留证
+npm run scan:ipc
+npm run scan:storage
+npm run scan:trade
+
+# 6. 空白检查（提交之后执行）
+cd ../..
+git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
+
+# 7. 固定样本演示（把固定账本样本跑一遍，打印 T 与预算）
+node output/issue-31/demo.mjs

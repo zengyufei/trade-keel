@@ -1,0 +1,34 @@
+(node:27313) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 隔离库：版本 3 迁移后 risk_state 与 ledger_entries 可用（本票无新增迁移） (6.057958ms)
+✔ 固定账本样本：写入 ledger_entries 后读回的资金基数与公式一致 (8.610209ms)
+✔ 预算快照 → risk_state 行 → 读回，逐字段一致 (4.30625ms)
+✔ 配置审计使用既有追加表，按账户与模式读回请求及重算依据 (3.143333ms)
+✔ (mode, account_id) 隔离：预算与 risk_state 行互不覆盖 (3.1445ms)
+✔ Down 在有数据时拒绝回滚：本票没有引入不可回滚的结构变更 (3.270916ms)
+✔ AC1：沙盘初始本金默认 1000 USDT，且可配置 (1.161167ms)
+✔ AC1：T = T0 + 已实现盈亏 + 净入金 − 净出金 (0.077208ms)
+✔ AC1：已实现盈亏、入金、出金改变 T (2.642ms)
+✔ AC1：未实现盈亏不改变 T (1.856333ms)
+✔ AC2：r 两端点与中间值，日内 / 波段预算与公式逐位一致 (0.854ms)
+✔ AC2：r 越界被拒绝 (0.4775ms)
+✔ AC2：两个基础权重固定，释放的底牌按 35.7 : 31.4 整体重新分配 (0.5ms)
+✔ AC3：底牌不进入自动交易，日内与波段不互借 (1.159417ms)
+✔ AC3：压缩底牌后释放的比例按固定权重分配到日内与波段 (0.717292ms)
+✔ AC3：区分预算基数、占用、余量与可用余额 (0.211167ms)
+✔ AC3：订单转持仓不重复计算占用本金 (0.155584ms)
+✔ AC3：可用余额不足时给出 risk_insufficient_balance (0.148792ms)
+✔ AC4：预算按模式 / 账户隔离 (0.285375ms)
+✔ AC4：非沙盘模式必须显式注入 T0（本票不连接真实余额） (0.180458ms)
+✔ AC4：配置变化与重算原因可解释并可供审计 (0.193333ms)
+✔ AC4：固定账本样本与公式结果一致 (0.413333ms)
+✔ 出金超过资金基数时失败关闭，不产生负预算 (0.145416ms)
+✔ risk_state 行只填本票负责的字段，风险字段由调用方提供 (0.609958ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 99.550542

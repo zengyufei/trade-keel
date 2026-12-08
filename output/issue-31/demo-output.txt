@@ -1,0 +1,36 @@
+== 1. 固定账本样本 ==
+T0                           1000.00000000
+已实现盈亏（净）                     0.00773433
+净入金                          500.00000000
+净出金                          200.00000000
+T                            1300.00773433
+
+== 2. r 两端点与中间值（T = 1300.00773433） ==
+  r=0       day=691.65836237 swing=608.34937195 reserve=0.00000000
+  r=0.1645  day=577.88056176 swing=508.27590026 reserve=213.85127230
+  r=0.329   day=464.10276115 swing=408.20242857 reserve=427.70254459
+
+== 3. 预算基数 / 占用 / 余量 / 可用余额 ==
+预算基数 T                       1300.00773433
+日内预算 / 占用 / 余量               464.10276115 / 120.50000000 / 343.60276115
+波段预算 / 占用 / 余量               408.20242857 / 80.00000000 / 328.20242857
+底牌（不进入自动交易）                  427.70254459
+沙盘可用余额                       1099.50773433
+
+== 4. risk_state 往返（隔离临时库，版本 3 迁移） ==
+base_equity (T0)             1000.00000000
+ratio (r)                    0.32900000
+total_equity (T)             1300.00773433
+realized_pnl                 0.00773433
+net_deposit                  300.00000000
+day_reserved                 120.50000000
+swing_reserved               80.00000000
+
+== 5. 重算留痕（可解释 / 可审计） ==
+  realized_pnl | audit_action=null | 已实现盈亏 0.00773433 | changed=realized_pnl,capital_base,reserve_amount,day_budget,swing_budget,day_remaining,swing_remaining,available_balance
+  deposit | audit_action=null | 入金 500.00000000 | changed=net_cash_flow,capital_base,reserve_amount,day_budget,swing_budget,day_remaining,swing_remaining,available_balance
+  withdrawal | audit_action=null | 出金 200.00000000 | changed=net_cash_flow,capital_base,reserve_amount,day_budget,swing_budget,day_remaining,swing_remaining,available_balance
+  occupancy_changed | audit_action=null | 占用变更 position day 120.50000000 | changed=day_occupied,day_remaining,total_occupied,available_balance
+  occupancy_changed | audit_action=null | 占用变更 position swing 80.00000000 | changed=swing_occupied,swing_remaining,total_occupied,available_balance
+(node:27315) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
