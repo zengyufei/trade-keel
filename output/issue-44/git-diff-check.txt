@@ -1,0 +1,2 @@
+命令：git diff --check ae4523df..HEAD
+结果：退出码 0，无标准输出。

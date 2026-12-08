@@ -25,7 +25,7 @@ REQ-T2-13 / FN-5.6。实现依据为 `docs/architecture/t2-execution-contract.md
 
 ## 配置、命令与演示
 
-使用 Node v24.11.1。依赖已安装，本次复验复用 `node_modules`；新环境先在 `apps/desktop` 运行 `npm ci`。演示自动建临时库、应用既有迁移，并在结束后清理。
+变基到 `origin/main` 的 `12d2449` 后使用 Node v24.11.1 运行以下验证。依赖已安装，本次复验复用 `node_modules`。新环境先在 `apps/desktop` 运行 `npm ci`。演示自动建临时库、应用既有迁移，并在结束后清理。
 
 ```sh
 cd apps/desktop
