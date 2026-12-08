@@ -1,0 +1,117 @@
+(node:91104) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读回 (8.452ms)
+✔ 出金超过资金基数时失败关闭，不产生负预算 (1.586625ms)
+✖ P1：已记账 realized_pnl 耗尽本金后仍消费一次并关闭两桶准入 (0.395542ms)
+✖ P1：已记账 fee 耗尽本金后仍消费一次并关闭两桶准入 (0.164709ms)
+✖ P1：已记账 funding_fee 耗尽本金后仍消费一次并关闭两桶准入 (0.5945ms)
+✖ P1：可用余额为零时两桶均返回余额不足，即使 T 为正 (0.167833ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 1
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 58.633208
+
+✖ failing tests:
+
+test at test/trade-capital-budget-store.test.mjs:175:1
+✖ P1：账本重放的负 T 与已实现亏损写入 risk_state 后原样读回 (8.452ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:380:19)
+      at CapitalBudgetBook.applyRealizedPnl (<desktop>/dist/trade/capital-budget.js:497:14)
+      at CapitalBudgetBook.applyLedgerEntry (<desktop>/dist/trade/capital-budget.js:354:24)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget-store.test.mjs:182:27)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+test at test/trade-capital-budget.test.mjs:726:3
+✖ P1：已记账 realized_pnl 耗尽本金后仍消费一次并关闭两桶准入 (0.395542ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:380:19)
+      at CapitalBudgetBook.applyRealizedPnl (<desktop>/dist/trade/capital-budget.js:497:14)
+      at CapitalBudgetBook.applyLedgerEntry (<desktop>/dist/trade/capital-budget.js:354:24)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:735:27)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+test at test/trade-capital-budget.test.mjs:726:3
+✖ P1：已记账 fee 耗尽本金后仍消费一次并关闭两桶准入 (0.164709ms)
+  Error [TradeError]: 操作后资金基数为负数
+      at CapitalBudgetBook.candidateCapitalBase (<desktop>/dist/trade/capital-budget.js:380:19)
+      at CapitalBudgetBook.applyRealizedPnl (<desktop>/dist/trade/capital-budget.js:497:14)
+      at CapitalBudgetBook.applyLedgerEntry (<desktop>/dist/trade/capital-budget.js:354:24)
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:735:27)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    code: 'trade_invalid_argument',
+    detail: { field: 'capital_base' }
+  }
+
+test at test/trade-capital-budget.test.mjs:726:3
+✖ P1：已记账 funding_fee 耗尽本金后仍消费一次并关闭两桶准入 (0.5945ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'risk_budget_exhausted'
+  - 'risk_insufficient_balance'
+          ^
+
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:753:14)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'risk_budget_exhausted',
+    expected: 'risk_insufficient_balance',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-capital-budget.test.mjs:760:1
+✖ P1：可用余额为零时两桶均返回余额不足，即使 T 为正 (0.167833ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'risk_budget_exhausted'
+  - 'risk_insufficient_balance'
+          ^
+
+      at TestContext.<anonymous> (file://<desktop>/test/trade-capital-budget.test.mjs:766:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'risk_budget_exhausted',
+    expected: 'risk_insufficient_balance',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+exit 1

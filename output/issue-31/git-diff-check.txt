@@ -1,0 +1,2 @@
+$ git diff --check origin/main...HEAD
+exit 0
