@@ -12,15 +12,25 @@
 
 import { describeError, redact, registerSecretValuesFromEnv } from '../host/redact';
 import type { HostSnapshot } from '../host/types';
+import { TradeError } from '../trade/errors';
+import type {
+  TradeIntentCancelRequest,
+  TradeIntentRequest,
+  TradePositionCloseRequest,
+} from '../trade/trade-ipc-contract';
 import {
   IpcBoundaryError,
+  TradeIpcBoundaryError,
   isAllowedSender,
   toIpcSnapshot,
+  toTradeIpcSnapshot,
   validateArgs,
 } from './ipc-boundary';
 import type { SenderPolicy } from './ipc-boundary';
 import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
+import { isTradeIpcErrorCode } from './ipc-manifest';
 import type { IpcArgSchema } from './ipc-manifest';
+import type { TradeSessionPort } from './trade-session';
 
 export interface IpcMainLike {
   handle(channel: string, listener: (event: unknown, ...args: unknown[]) => unknown): void;
@@ -38,6 +48,11 @@ export interface HostIpcOptions {
   readonly hideWindow: () => void;
   readonly getLaunchAtLogin: () => boolean;
   readonly setLaunchAtLogin: (enabled: boolean) => boolean;
+  /**
+   * 交易会话（契约 §12 的四个交易通道）。
+   * 会话未就绪时可以不给：此时交易通道一律回 `ipc_internal`，不泄露任何细节。
+   */
+  readonly tradeSession?: TradeSessionPort;
   /** 主进程内部日志出口；内容必须先过 redact.ts。 */
   readonly log?: (
     level: HostIpcLogLevel,
@@ -85,6 +100,56 @@ export function registerHostIpc(options: HostIpcOptions): void {
   ipcMain.on(IPC_CHANNELS.hideWindow, (event, ...args) => {
     guardSend(options, IPC_CHANNELS.hideWindow, 'none', event, args, () => options.hideWindow());
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.tradeSnapshot,
+    (event, ...args) =>
+      guard(options, IPC_CHANNELS.tradeSnapshot, 'none', event, args, () =>
+        toTradeIpcSnapshot(requireTradeSession(options).snapshot()),
+      ),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.tradeIntentSubmit,
+    (event, ...args) =>
+      guard(
+        options,
+        IPC_CHANNELS.tradeIntentSubmit,
+        'trade_intent_request',
+        event,
+        args,
+        validated =>
+          requireTradeSession(options).submitIntent(validated as TradeIntentRequest),
+      ),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.tradeIntentCancel,
+    (event, ...args) =>
+      guard(
+        options,
+        IPC_CHANNELS.tradeIntentCancel,
+        'trade_intent_cancel',
+        event,
+        args,
+        validated =>
+          requireTradeSession(options).cancelIntent(validated as TradeIntentCancelRequest),
+      ),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.tradePositionClose,
+    (event, ...args) =>
+      guard(
+        options,
+        IPC_CHANNELS.tradePositionClose,
+        'trade_position_close',
+        event,
+        args,
+        validated =>
+          requireTradeSession(options).closePosition(validated as TradePositionCloseRequest),
+      ),
+  );
 }
 
 /**
@@ -96,7 +161,7 @@ function guard<T>(
   schema: IpcArgSchema,
   event: unknown,
   args: readonly unknown[],
-  run: (validated: boolean | undefined) => T,
+  run: (validated: unknown) => T,
 ): T {
   try {
     const validated = assertAllowed(options.senderPolicy, schema, event, args);
@@ -137,7 +202,7 @@ function assertAllowed(
   schema: IpcArgSchema,
   event: unknown,
   args: readonly unknown[],
-): { readonly ok: true; readonly value: boolean | undefined } {
+): { readonly ok: true; readonly value: unknown } {
   if (!isAllowedSender(event, policy)) {
     throw new IpcBoundaryError(IPC_ERROR_CODES.forbidden);
   }
@@ -156,6 +221,14 @@ function toBoundaryError(
   if (error instanceof IpcBoundaryError) {
     return error;
   }
+  // 交易领域错误保留领域码（契约 §10.4），消息固定、不含被拒值。
+  if (error instanceof TradeError) {
+    options.log?.('warn', 'IPC 交易调用被领域规则拒绝', { channel, trade_code: error.code });
+    if (isTradeIpcErrorCode(error.code)) {
+      return new TradeIpcBoundaryError(error.code) as unknown as IpcBoundaryError;
+    }
+    return new TradeIpcBoundaryError('trade_invalid_argument') as unknown as IpcBoundaryError;
+  }
   // 宿主内部异常：细节只进主进程日志（已脱敏），对外只给稳定码。
   options.log?.('error', 'IPC 处理失败', {
     code: IPC_ERROR_CODES.internal,
@@ -163,6 +236,14 @@ function toBoundaryError(
     detail: redact(describeError(error)),
   });
   return new IpcBoundaryError(IPC_ERROR_CODES.internal);
+}
+
+/** 取交易会话；没有就绪时按内部错误处理。 */
+function requireTradeSession(options: HostIpcOptions): TradeSessionPort {
+  if (!options.tradeSession) {
+    throw new IpcBoundaryError(IPC_ERROR_CODES.internal);
+  }
+  return options.tradeSession;
 }
 
 function logRejection(

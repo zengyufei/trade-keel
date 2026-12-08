@@ -14,6 +14,14 @@
 
 import type { HostSnapshot } from '../host/types';
 import { IPC_CHANNELS, toRendererIpcError } from '../main/ipc-manifest';
+import type {
+  TradeIntentCancelRequest,
+  TradeIntentRequest,
+  TradeIntentResult,
+  TradePositionCloseRequest,
+  TradeSnapshot,
+  TradeStateResult,
+} from '../trade/trade-ipc-contract';
 
 /** preload 内部使用的最小 bridge 能力（由 preload.ts 用 ipcRenderer 实现）。 */
 export interface HostApiBridge {
@@ -30,6 +38,14 @@ export interface TradeKeelHostApi {
   hideWindow(): void;
   getLaunchAtLogin(): Promise<boolean>;
   setLaunchAtLogin(enabled: boolean): Promise<boolean>;
+  /** 交易快照（契约 §12）：当前模式与账户、持仓、委托、预算与停机状态。 */
+  getTradeSnapshot(): Promise<TradeSnapshot>;
+  /** 提交一笔手动委托（只有沙盘有本地模拟执行入口）。 */
+  submitTradeIntent(request: TradeIntentRequest): Promise<TradeIntentResult>;
+  /** 撤销未成交完的委托。 */
+  cancelTradeIntent(request: TradeIntentCancelRequest): Promise<TradeStateResult>;
+  /** 减仓 / 平仓。 */
+  closeTradePosition(request: TradePositionCloseRequest): Promise<TradeStateResult>;
 }
 
 export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
@@ -49,6 +65,13 @@ export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
     getLaunchAtLogin: () => invoke<boolean>(bridge, IPC_CHANNELS.launchAtLoginGet),
     setLaunchAtLogin: (enabled: boolean) =>
       invoke<boolean>(bridge, IPC_CHANNELS.launchAtLoginSet, enabled),
+    getTradeSnapshot: () => invoke<TradeSnapshot>(bridge, IPC_CHANNELS.tradeSnapshot),
+    submitTradeIntent: (request: TradeIntentRequest) =>
+      invoke<TradeIntentResult>(bridge, IPC_CHANNELS.tradeIntentSubmit, request),
+    cancelTradeIntent: (request: TradeIntentCancelRequest) =>
+      invoke<TradeStateResult>(bridge, IPC_CHANNELS.tradeIntentCancel, request),
+    closeTradePosition: (request: TradePositionCloseRequest) =>
+      invoke<TradeStateResult>(bridge, IPC_CHANNELS.tradePositionClose, request),
   };
 }
 

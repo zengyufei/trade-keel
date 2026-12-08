@@ -13,8 +13,15 @@ import { fileURLToPath } from 'node:url';
 
 import { redact } from '../host/redact';
 import type { HostSnapshot } from '../host/types';
+import {
+  parseTradeIntentCancelRequest,
+  parseTradeIntentRequest,
+  parseTradePositionCloseRequest,
+} from '../trade/trade-ipc-contract';
+import type { TradeSnapshot } from '../trade/trade-ipc-contract';
 import { IPC_ERROR_CODES, IPC_ERROR_MESSAGES } from './ipc-manifest';
-import type { IpcArgSchema, IpcErrorCode } from './ipc-manifest';
+import { TRADE_ERROR_MESSAGES } from './ipc-manifest';
+import type { IpcArgSchema, IpcErrorCode, TradeIpcErrorCode } from './ipc-manifest';
 
 /* -------------------------------------------------------------------------- */
 /* Sender 校验                                                                 */
@@ -124,14 +131,15 @@ function isAllowedFrameUrl(rawUrl: string, policy: SenderPolicy): boolean {
 /* -------------------------------------------------------------------------- */
 
 export type ArgsValidation =
-  | { readonly ok: true; readonly value: undefined }
-  | { readonly ok: true; readonly value: boolean }
+  | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false };
 
 /**
  * 参数 schema 校验。
  * - `none`：不接受任何参数，收到即失败；
  * - `exact_boolean`：恰好一个参数且 `typeof === 'boolean'`。
+ * - `trade_intent_request` / `trade_intent_cancel` / `trade_position_close`：
+ *   恰好一个参数，且载荷字段严格落在白名单内（未知字段一律拒绝）。
  *
  * 失败原因不回显被拒值（避免把凭证或路径带进 UI / 日志）。
  */
@@ -143,6 +151,27 @@ export function validateArgs(schema: IpcArgSchema, args: readonly unknown[]): Ar
       return args.length === 1 && typeof args[0] === 'boolean'
         ? { ok: true, value: args[0] as boolean }
         : { ok: false };
+    case 'trade_intent_request': {
+      if (args.length !== 1) {
+        return { ok: false };
+      }
+      const parsed = parseTradeIntentRequest(args[0]);
+      return parsed.ok ? { ok: true, value: parsed.value } : { ok: false };
+    }
+    case 'trade_intent_cancel': {
+      if (args.length !== 1) {
+        return { ok: false };
+      }
+      const parsed = parseTradeIntentCancelRequest(args[0]);
+      return parsed.ok ? { ok: true, value: parsed.value } : { ok: false };
+    }
+    case 'trade_position_close': {
+      if (args.length !== 1) {
+        return { ok: false };
+      }
+      const parsed = parseTradePositionCloseRequest(args[0]);
+      return parsed.ok ? { ok: true, value: parsed.value } : { ok: false };
+    }
     default:
       return { ok: false };
   }
@@ -163,6 +192,21 @@ export class IpcBoundaryError extends Error {
 
   constructor(code: IpcErrorCode) {
     const message = redact(IPC_ERROR_MESSAGES[code]);
+    super(message);
+    this.name = 'IpcBoundaryError';
+    this.code = code;
+    this.stack = `IpcBoundaryError: ${message}`;
+  }
+}
+
+/**
+ * 交易领域错误：对外保留领域码（契约 §10.4），message 是固定短句，stack 同样被覆盖。
+ */
+export class TradeIpcBoundaryError extends Error {
+  readonly code: TradeIpcErrorCode;
+
+  constructor(code: TradeIpcErrorCode) {
+    const message = redact(TRADE_ERROR_MESSAGES[code]);
     super(message);
     this.name = 'IpcBoundaryError';
     this.code = code;
@@ -202,6 +246,82 @@ export function toIpcSnapshot(snapshot: HostSnapshot): HostSnapshot {
     })),
     sequence: snapshot.sequence,
     updated_at: snapshot.updated_at,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 交易快照字段白名单                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 交易快照白名单（契约 §12「只读、字段白名单」）。
+ *
+ * 逐字段重建而不是整体透传：多一个字段都进不来。
+ * 路径、命令行、环境变量、凭证、数据库 DSN、堆栈一律不得出现。
+ */
+export function toTradeIpcSnapshot(snapshot: TradeSnapshot): TradeSnapshot {
+  return {
+    mode: snapshot.mode,
+    mode_label: snapshot.mode_label,
+    mode_description: snapshot.mode_description,
+    account_id: snapshot.account_id,
+    account_display_name: snapshot.account_display_name,
+    venue: snapshot.venue,
+    connection_state: snapshot.connection_state,
+    connection_label: snapshot.connection_label,
+    executable: snapshot.executable,
+    execution_label: snapshot.execution_label,
+    namespace: snapshot.namespace,
+    updated_at: snapshot.updated_at,
+    positions: snapshot.positions.map(position => ({
+      position_id: position.position_id,
+      inst_id: position.inst_id,
+      direction: position.direction,
+      state: position.state,
+      quantity: position.quantity,
+      average_entry_price: position.average_entry_price,
+      margin: position.margin,
+      source: position.source,
+      source_label: position.source_label,
+      strategy_known: position.strategy_known,
+      strategy_id: position.strategy_id,
+      strategy_label: position.strategy_label,
+      auto_managed: position.auto_managed,
+      auto_managed_label: position.auto_managed_label,
+      protection_status: position.protection_status,
+      protection_label: position.protection_label,
+      protection_detail: position.protection_detail,
+    })),
+    orders: snapshot.orders.map(order => ({
+      client_order_id: order.client_order_id,
+      client_intent_id: order.client_intent_id,
+      inst_id: order.inst_id,
+      side: order.side,
+      order_type: order.order_type,
+      state: order.state,
+      price: order.price,
+      quantity: order.quantity,
+      filled_quantity: order.filled_quantity,
+      average_price: order.average_price,
+      fee_total: order.fee_total,
+      currency: order.currency,
+      cancelable: order.cancelable,
+    })),
+    budget: {
+      initial_capital: snapshot.budget.initial_capital,
+      capital_base: snapshot.budget.capital_base,
+      net_deposit: snapshot.budget.net_deposit,
+      day_occupied: snapshot.budget.day_occupied,
+      swing_occupied: snapshot.budget.swing_occupied,
+      high_water: snapshot.budget.high_water,
+      reserved_margin: snapshot.budget.reserved_margin,
+      realized_pnl: snapshot.budget.realized_pnl,
+    },
+    halted: snapshot.halted,
+    halt_flags: snapshot.halt_flags,
+    ledger_entry_count: snapshot.ledger_entry_count,
+    consistency_ok: snapshot.consistency_ok,
+    consistency_issues: [...snapshot.consistency_issues],
   };
 }
 

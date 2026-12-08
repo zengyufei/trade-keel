@@ -4,6 +4,12 @@
 
 import type { HostSnapshot, HostState, ServiceSnapshot, ServiceState } from '../host/types';
 import type { TradeKeelHostApi } from '../preload/host-api';
+import type {
+  TradeIntentRequest,
+  TradeOrderView,
+  TradeSnapshot,
+} from '../trade/trade-ipc-contract';
+import type { TradePositionView } from '../trade/trade-ipc-contract';
 
 declare global {
   interface Window {
@@ -46,6 +52,36 @@ const launchAtLoginToggle = requireElement<HTMLInputElement>('launch-at-login');
 const hideWindowButton = requireElement<HTMLButtonElement>('hide-window');
 const explicitQuitButton = requireElement<HTMLButtonElement>('explicit-quit');
 const actionMessage = requireElement<HTMLParagraphElement>('action-message');
+
+const modeBanner = requireElement<HTMLDivElement>('mode-banner');
+const modeBannerLabel = requireElement<HTMLSpanElement>('mode-banner-label');
+const modeBannerAccount = requireElement<HTMLSpanElement>('mode-banner-account');
+const modeBannerNamespace = requireElement<HTMLSpanElement>('mode-banner-namespace');
+const modeBannerConnection = requireElement<HTMLSpanElement>('mode-banner-connection');
+const modeBannerExecution = requireElement<HTMLSpanElement>('mode-banner-execution');
+const tradeUpdated = requireElement<HTMLSpanElement>('trade-updated');
+const tradeConsistency = requireElement<HTMLSpanElement>('trade-consistency');
+const positionList = requireElement<HTMLUListElement>('position-list');
+const positionEmpty = requireElement<HTMLParagraphElement>('position-empty');
+const orderList = requireElement<HTMLUListElement>('order-list');
+const orderEmpty = requireElement<HTMLParagraphElement>('order-empty');
+const budgetMargin = requireElement<HTMLSpanElement>('budget-margin');
+const budgetRealizedPnl = requireElement<HTMLSpanElement>('budget-realized-pnl');
+const budgetLedger = requireElement<HTMLSpanElement>('budget-ledger');
+const budgetHalt = requireElement<HTMLSpanElement>('budget-halt');
+const manualNotice = requireElement<HTMLParagraphElement>('manual-notice');
+const manualInst = requireElement<HTMLInputElement>('manual-inst');
+const manualSide = requireElement<HTMLInputElement>('manual-side');
+const manualOrderType = requireElement<HTMLInputElement>('manual-order-type');
+const manualPrice = requireElement<HTMLInputElement>('manual-price');
+const manualQuantity = requireElement<HTMLInputElement>('manual-quantity');
+const manualSubmit = requireElement<HTMLButtonElement>('manual-submit');
+const tradeRefresh = requireElement<HTMLButtonElement>('trade-refresh');
+const tradeMessage = requireElement<HTMLParagraphElement>('trade-message');
+
+/** 最近一次交易快照；模式与账户以它为准（渲染进程不持有自己的会话）。 */
+let currentTrade: TradeSnapshot | null = null;
+let hostApi: TradeKeelHostApi | null = null;
 
 function renderService(service: ServiceSnapshot): HTMLLIElement {
   const item = document.createElement('li');
@@ -121,12 +157,250 @@ function setActionMessage(message: string): void {
   actionMessage.textContent = message;
 }
 
+function setTradeMessage(message: string): void {
+  tradeMessage.textContent = message;
+}
+
+function renderModeBanner(snapshot: TradeSnapshot): void {
+  modeBanner.dataset.mode = snapshot.mode;
+  modeBannerLabel.textContent = `${snapshot.mode_label}（${snapshot.mode}）`;
+  modeBannerAccount.textContent = `账户：${snapshot.account_display_name}`;
+  modeBannerNamespace.textContent = `命名空间：${snapshot.namespace}`;
+  modeBannerConnection.textContent = `连接：${snapshot.connection_label}`;
+  modeBannerExecution.textContent = snapshot.execution_label;
+}
+
+function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIElement {
+  const item = document.createElement('li');
+  item.className = 'position';
+  item.dataset.positionId = row.position_id;
+  item.dataset.protectionStatus = row.protection_status;
+  item.dataset.strategyKnown = String(row.strategy_known);
+
+  const head = document.createElement('div');
+  head.className = 'position__head';
+  const title = document.createElement('span');
+  title.className = 'position__title';
+  title.textContent = `${row.inst_id} · ${row.direction === 'long' ? '多' : '空'} ${row.quantity}`;
+  const state = document.createElement('span');
+  state.className = 'badge';
+  state.dataset.state = row.state;
+  state.textContent = row.state;
+  head.append(title, state);
+
+  const facts = document.createElement('div');
+  facts.className = 'position__facts';
+  const entries: readonly (readonly [string, string])[] = [
+    ['来源', row.source_label],
+    ['策略归属', row.strategy_label],
+    ['自动管理', row.auto_managed_label],
+    ['保护状态', row.protection_label],
+    ['资金占用', row.margin],
+    ['均价', row.average_entry_price],
+  ];
+  for (const [label, value] of entries) {
+    const fact = document.createElement('span');
+    fact.className = 'fact';
+    fact.textContent = `${label}：${value}`;
+    facts.append(fact);
+  }
+
+  const detail = document.createElement('p');
+  detail.className = 'position__detail';
+  detail.textContent = row.protection_detail;
+
+  item.append(head, facts, detail);
+
+  if (executable && row.state !== 'closed') {
+    const actions = document.createElement('div');
+    actions.className = 'position__actions';
+    const half = document.createElement('button');
+    half.type = 'button';
+    half.textContent = '减半';
+    half.addEventListener('click', () => {
+      void closePosition(row.position_id, '0.5');
+    });
+    const full = document.createElement('button');
+    full.type = 'button';
+    full.textContent = '全平';
+    full.addEventListener('click', () => {
+      void closePosition(row.position_id, undefined);
+    });
+    actions.append(half, full);
+    item.append(actions);
+  }
+
+  return item;
+}
+
+function renderOrderRow(order: TradeOrderView, executable: boolean): HTMLLIElement {
+  const item = document.createElement('li');
+  item.className = 'order';
+  item.dataset.clientOrderId = order.client_order_id;
+  item.dataset.orderState = order.state;
+
+  const head = document.createElement('div');
+  head.className = 'order__head';
+  const title = document.createElement('span');
+  title.className = 'order__title';
+  title.textContent = `${order.inst_id} ${order.side} ${order.order_type} · 委托 ${order.quantity}`;
+  const state = document.createElement('span');
+  state.className = 'badge';
+  state.dataset.state = order.state;
+  state.textContent = order.state;
+  head.append(title, state);
+
+  const facts = document.createElement('div');
+  facts.className = 'order__facts';
+  const entries: readonly (readonly [string, string])[] = [
+    ['成交', order.filled_quantity],
+    ['均价', order.average_price ?? '—'],
+    ['限价', order.price ?? '—'],
+    ['手续费', order.fee_total],
+    ['意图', order.client_intent_id],
+  ];
+  for (const [label, value] of entries) {
+    const fact = document.createElement('span');
+    fact.className = 'fact';
+    fact.textContent = `${label}：${value}`;
+    facts.append(fact);
+  }
+  item.append(head, facts);
+
+  if (executable && order.cancelable) {
+    const actions = document.createElement('div');
+    actions.className = 'order__actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = '撤单';
+    cancel.addEventListener('click', () => {
+      void cancelIntent(order.client_intent_id);
+    });
+    actions.append(cancel);
+    item.append(actions);
+  }
+
+  return item;
+}
+
+/**
+ * 渲染交易快照。
+ *
+ * 列表一律整体重建（`replaceChildren`）：切换模式后重新读到的快照里没有上一模式的
+ * 行，上一模式的委托与持仓就不会残留（REQ-T2-19）。
+ */
+function renderTradeSnapshot(snapshot: TradeSnapshot): void {
+  currentTrade = snapshot;
+  renderModeBanner(snapshot);
+  tradeUpdated.textContent = `${snapshot.namespace} · ${snapshot.updated_at}`;
+  tradeConsistency.textContent = snapshot.consistency_ok
+    ? '账本与持仓一致'
+    : `账本不一致：${snapshot.consistency_issues.join('；')}`;
+
+  budgetMargin.textContent = `资金占用：${snapshot.budget.reserved_margin}`;
+  budgetRealizedPnl.textContent = `已实现盈亏：${snapshot.budget.realized_pnl}`;
+  budgetLedger.textContent = `账本条目：${snapshot.ledger_entry_count}`;
+  budgetHalt.textContent = snapshot.halted ? `停机：${snapshot.halt_flags}` : '未停机';
+
+  positionEmpty.hidden = snapshot.positions.length > 0;
+  positionList.replaceChildren(
+    ...snapshot.positions.map(row => renderPositionRow(row, snapshot.executable)),
+  );
+
+  orderEmpty.hidden = snapshot.orders.length > 0;
+  orderList.replaceChildren(...snapshot.orders.map(row => renderOrderRow(row, snapshot.executable)));
+
+  manualNotice.textContent = snapshot.executable
+    ? '沙盘：本地模拟撮合，不产生任何交易所写请求。'
+    : `${snapshot.mode_label}：本阶段仅展示，下单 / 撤单 / 平仓入口不可用。`;
+  manualSubmit.disabled = !snapshot.executable;
+}
+
+async function refreshTradeSnapshot(attempts = 4): Promise<void> {
+  const api = hostApi;
+  if (!api) {
+    return;
+  }
+  try {
+    renderTradeSnapshot(await api.getTradeSnapshot());
+  } catch (error) {
+    if (attempts > 1) {
+      // 会话在宿主启动完成后才就绪：主进程会先回稳定错误码，这里重试几次。
+      setTimeout(() => {
+        void refreshTradeSnapshot(attempts - 1);
+      }, 300);
+      return;
+    }
+    setTradeMessage(`读取交易快照失败：${String(error)}`);
+  }
+}
+
+async function submitManualOrder(): Promise<void> {
+  const api = hostApi;
+  const snapshot = currentTrade;
+  if (!api || !snapshot) {
+    setTradeMessage('交易快照未就绪，暂不能下单。');
+    return;
+  }
+  const orderType = manualOrderType.value === 'market' ? 'market' : 'limit';
+  const base = {
+    mode: snapshot.mode,
+    account_id: snapshot.account_id,
+    inst_id: manualInst.value,
+    side: manualSide.value === 'sell' ? ('sell' as const) : ('buy' as const),
+    order_type: orderType as 'limit' | 'market',
+    quantity: manualQuantity.value,
+  };
+  const request: TradeIntentRequest =
+    orderType === 'limit' ? { ...base, limit_price: manualPrice.value } : base;
+  try {
+    const result = await api.submitTradeIntent(request);
+    setTradeMessage(`${result.message}（意图 ${result.client_intent_id}）`);
+    await refreshTradeSnapshot();
+  } catch (error) {
+    setTradeMessage(`提交委托失败：${String(error)}`);
+  }
+}
+
+async function cancelIntent(clientIntentId: string): Promise<void> {
+  const api = hostApi;
+  if (!api) {
+    return;
+  }
+  try {
+    const result = await api.cancelTradeIntent({ client_intent_id: clientIntentId });
+    setTradeMessage(result.message);
+    await refreshTradeSnapshot();
+  } catch (error) {
+    setTradeMessage(`撤单失败：${String(error)}`);
+  }
+}
+
+async function closePosition(positionId: string, fraction: string | undefined): Promise<void> {
+  const api = hostApi;
+  if (!api) {
+    return;
+  }
+  try {
+    const result = await api.closeTradePosition(
+      fraction === undefined
+        ? { position_id: positionId }
+        : { position_id: positionId, fraction },
+    );
+    setTradeMessage(result.message);
+    await refreshTradeSnapshot();
+  } catch (error) {
+    setTradeMessage(`平仓失败：${String(error)}`);
+  }
+}
+
 function bootstrap(): void {
   const api = window.tradeKeelHost;
   if (!api) {
     hostStateNote.textContent = '渲染进程未获得宿主桥（tradeKeelHost 缺失），无法读取宿主状态。';
     return;
   }
+  hostApi = api;
 
   api.onSnapshot(renderSnapshot);
   void api
@@ -166,6 +440,16 @@ function bootstrap(): void {
   explicitQuitButton.addEventListener('click', () => {
     api.requestExplicitQuit();
   });
+
+  manualSubmit.addEventListener('click', () => {
+    void submitManualOrder();
+  });
+
+  tradeRefresh.addEventListener('click', () => {
+    void refreshTradeSnapshot();
+  });
+
+  void refreshTradeSnapshot();
 }
 
 bootstrap();

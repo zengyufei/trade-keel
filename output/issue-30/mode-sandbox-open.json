@@ -1,0 +1,82 @@
+{
+  "mode": "sandbox",
+  "mode_label": "沙盘",
+  "mode_description": "实盘行情沙盘 · 本地模拟撮合与账本",
+  "account_id": "acct_sandbox_local",
+  "account_display_name": "本地沙盘账户",
+  "venue": "sandbox_sim",
+  "connection_state": "connected",
+  "connection_label": "已连接",
+  "executable": true,
+  "execution_label": "本地模拟执行入口可用",
+  "namespace": "sandbox/acct_sandbox_local",
+  "updated_at": "2026-12-08T14:48:55.346Z",
+  "positions": [
+    {
+      "position_id": "pos-cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
+      "inst_id": "BTC-USDT",
+      "direction": "long",
+      "state": "open",
+      "quantity": "0.01000000",
+      "average_entry_price": "100000.00000000",
+      "margin": "1000.00000000",
+      "source": "manual_sandbox",
+      "source_label": "手动模拟",
+      "strategy_known": false,
+      "strategy_id": null,
+      "strategy_label": "归属未知（未标注策略）",
+      "auto_managed": false,
+      "auto_managed_label": "关",
+      "protection_status": "unknown",
+      "protection_label": "未知 / 未确认",
+      "protection_detail": "没有保护单登记"
+    }
+  ],
+  "orders": [
+    {
+      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4",
+      "client_intent_id": "intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4",
+      "inst_id": "ETH-USDT",
+      "side": "buy",
+      "order_type": "limit",
+      "state": "canceled",
+      "price": "1.00000000",
+      "quantity": "0.00100000",
+      "filled_quantity": "0.00000000",
+      "average_price": null,
+      "fee_total": "0.00000000",
+      "currency": "USDT",
+      "cancelable": false
+    },
+    {
+      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
+      "client_intent_id": "intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
+      "inst_id": "BTC-USDT",
+      "side": "buy",
+      "order_type": "market",
+      "state": "filled",
+      "price": null,
+      "quantity": "0.01000000",
+      "filled_quantity": "0.01000000",
+      "average_price": "100000.00000000",
+      "fee_total": "0.50000000",
+      "currency": "USDT",
+      "cancelable": false
+    }
+  ],
+  "budget": {
+    "initial_capital": "0.00000000",
+    "capital_base": "0.00000000",
+    "net_deposit": "0.00000000",
+    "day_occupied": "0.00000000",
+    "swing_occupied": "0.00000000",
+    "high_water": "0.00000000",
+    "reserved_margin": "1000.00000000",
+    "realized_pnl": "0.00000000"
+  },
+  "halted": false,
+  "halt_flags": "none",
+  "ledger_entry_count": 1,
+  "consistency_ok": true,
+  "consistency_issues": []
+}
