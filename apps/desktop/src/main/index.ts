@@ -11,15 +11,19 @@ import { app, BrowserWindow, Menu, ipcMain } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 
 import { DesktopHost } from '../host/desktop-host';
-import { createRedactingLogger } from '../host/redact';
+import { createRedactingLogger, describeError, redact } from '../host/redact';
 import type { HostSnapshot } from '../host/types';
 import { createDefaultHostServices } from '../services';
 import type { LaunchMode } from '../services/static-context';
+import { resolveDatabaseFilePath } from '../storage';
+import { assertAccountId, assertTradingMode } from '../trade/modes';
+import type { TradingMode } from '../trade/modes';
 import { createExplicitQuit, resolveWindowCloseAction } from './explicit-quit';
 import type { ExplicitQuitController } from './explicit-quit';
 import { toIpcSnapshot } from './ipc-boundary';
+import { IpcBoundaryError } from './ipc-boundary';
 import type { IpcSenderFrameLike } from './ipc-boundary';
-import { IPC_CHANNELS } from './ipc-manifest';
+import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { registerHostIpc } from './host-ipc';
 import {
   decideInitialWindowVisibility,
@@ -29,6 +33,13 @@ import {
 } from './launch-at-login';
 import { installSingleInstance } from './single-instance';
 import { readVerificationOptions, scheduleVerificationActions } from './verification';
+import {
+  DEFAULT_ACCOUNT_BY_MODE,
+  TRADE_ACCOUNT_ENV,
+  TRADE_MODE_ENV,
+  TradeSession,
+} from './trade-session';
+import type { TradeSessionPort } from './trade-session';
 
 const logger = createRedactingLogger({
   sink: line => {
@@ -114,6 +125,40 @@ function httpOriginOf(rawUrl: string): string | null {
   return null;
 }
 
+/**
+ * 当前会话的模式与账户。
+ *
+ * 只认环境变量里的**逻辑标识**（`TRADEKEEL_TRADE_MODE` / `TRADEKEEL_TRADE_ACCOUNT`）；
+ * 取值非法时回退到该模式的默认账户并记日志，不让配置错误把应用带崩。
+ */
+function resolveTradeSessionScope(env: NodeJS.ProcessEnv): {
+  readonly mode: TradingMode;
+  readonly accountId: string;
+} {
+  let mode: TradingMode = 'sandbox';
+  const rawMode = env[TRADE_MODE_ENV];
+  if (typeof rawMode === 'string' && rawMode.trim() !== '') {
+    try {
+      assertTradingMode(rawMode.trim());
+      mode = rawMode.trim() as TradingMode;
+    } catch {
+      mode = 'sandbox';
+    }
+  }
+
+  const rawAccount = env[TRADE_ACCOUNT_ENV];
+  let accountId = DEFAULT_ACCOUNT_BY_MODE[mode];
+  if (typeof rawAccount === 'string' && rawAccount.trim() !== '') {
+    try {
+      assertAccountId(rawAccount.trim());
+      accountId = rawAccount.trim();
+    } catch {
+      accountId = DEFAULT_ACCOUNT_BY_MODE[mode];
+    }
+  }
+  return { mode, accountId };
+}
+
 function buildMenu(actions: { showWindow: () => void; hideWindow: () => void; explicitQuit: () => void }): void {
   const template: MenuItemConstructorOptions[] = [
     {
@@ -149,6 +194,21 @@ function main(): void {
 
   let mainWindow: BrowserWindow | null = null;
   let quit: ExplicitQuitController | null = null;
+  let tradeSession: TradeSession | null = null;
+
+  const tradePort: TradeSessionPort = {
+    snapshot: () => requireTradeSession().snapshot(),
+    submitIntent: request => requireTradeSession().submitIntent(request),
+    cancelIntent: request => requireTradeSession().cancelIntent(request),
+    closePosition: request => requireTradeSession().closePosition(request),
+  };
+
+  const requireTradeSession = (): TradeSession => {
+    if (!tradeSession) {
+      throw new IpcBoundaryError(IPC_ERROR_CODES.internal);
+    }
+    return tradeSession;
+  };
 
   const showWindow = (): void => {
     if (!mainWindow) {
@@ -278,6 +338,7 @@ function main(): void {
         setLaunchAtLogin(app, enabled);
         return isLaunchAtLoginEnabled(app);
       },
+      tradeSession: tradePort,
       log: (level, message, fields) => {
         logger.log(level, message, fields);
       },
@@ -305,9 +366,33 @@ function main(): void {
         event.preventDefault();
         void quitController.requestExplicitQuit();
       }
+      tradeSession?.close();
+      tradeSession = null;
     });
 
     const snapshot = await host.start();
+    // 交易会话在本机状态库迁移完成后再建：库表就绪才有意义（契约 §12）。
+    const tradeScope = resolveTradeSessionScope(process.env);
+    try {
+      tradeSession = new TradeSession({
+        mode: tradeScope.mode,
+        accountId: tradeScope.accountId,
+        databaseFilePath: resolveDatabaseFilePath({
+          userDataDir: app.getPath('userData'),
+          env: process.env,
+        }),
+      });
+      logger.log('info', '交易会话已就绪', {
+        mode: tradeScope.mode,
+        account_id: tradeScope.accountId,
+        executable: tradeScope.mode === 'sandbox',
+      });
+    } catch (error) {
+      logger.log('error', '交易会话初始化失败（交易通道不可用）', {
+        mode: tradeScope.mode,
+        detail: redact(describeError(error)),
+      });
+    }
     const visibility = decideInitialWindowVisibility({
       launchedAtLogin,
       hostState: snapshot.host_state,

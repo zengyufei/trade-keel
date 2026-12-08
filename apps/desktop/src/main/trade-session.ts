@@ -1,0 +1,303 @@
+/**
+ * 主进程交易会话：当前模式与账户、只读快照与手动执行入口。
+ *
+ * 口径：
+ * - **模式与账户由主进程当前会话决定**（`TRADEKEEL_TRADE_MODE` / `TRADEKEEL_TRADE_ACCOUNT`），
+ *   渲染进程只读当前会话；切换模式 = 换一个会话并**按新命名空间重新读取**。
+ * - **只有沙盘有本地模拟执行入口**：`demo` / `live` 的会话只有只读快照，
+ *   提交 / 撤单 / 平仓一律被拒（`trade_mode_not_executable`）。
+ * - **不产生任何交易所写请求**：执行路径只走 `SandboxExecutor`（本地纯函数撮合），
+ *   传输通道是 `DisabledExchangeTransport`。
+ * - 本进程持有数据库路径；渲染进程拿不到路径、凭证或堆栈。
+ */
+
+import { SqliteDriver } from '../storage';
+import { TradeError } from '../trade/errors';
+import {
+  MANUAL_ORDER_ID_PREFIX,
+  ManualDesk,
+  deriveManualAttributions,
+} from '../trade/manual-desk';
+import { describeModeAccount } from '../trade/mode-account';
+import { OFFLINE_SAMPLE_INSTRUMENTS, findOfflineSample } from '../trade/offline-sample';
+import { buildPositionViewRows } from '../trade/position-view';
+import { makeClientIntentId } from '../trade/order-intent';
+import { TradeRepository } from '../trade/repository';
+import { SandboxExecutor } from '../trade/sandbox-executor';
+import { makeScope } from '../trade/modes';
+import type { TradingMode } from '../trade/modes';
+import type {
+  TradeBudgetView,
+  TradeIntentCancelRequest,
+  TradeIntentRequest,
+  TradeIntentResult,
+  TradeOrderView,
+  TradePositionCloseRequest,
+  TradeSnapshot,
+  TradeStateResult,
+} from '../trade/trade-ipc-contract';
+
+/** 环境变量名：当前模式与当前账户。 */
+export const TRADE_MODE_ENV = 'TRADEKEEL_TRADE_MODE';
+export const TRADE_ACCOUNT_ENV = 'TRADEKEEL_TRADE_ACCOUNT';
+
+/** 三种模式各自的默认账户标识（逻辑标识，不是账户号）。 */
+export const DEFAULT_ACCOUNT_BY_MODE: Readonly<Record<TradingMode, string>> = {
+  sandbox: 'acct_sandbox_local',
+  demo: 'acct_demo_local',
+  live: 'acct_live_local',
+};
+
+export interface TradeSessionOptions {
+  readonly mode: TradingMode;
+  readonly accountId: string;
+  /** 本机状态库路径（主进程内部，渲染进程拿不到）。 */
+  readonly databaseFilePath: string;
+  /** 时间来源；缺省取当前 UTC。 */
+  readonly now?: () => string;
+}
+
+/** IPC 层用到的会话能力（主进程实现，渲染进程不可见）。 */
+export interface TradeSessionPort {
+  snapshot(): TradeSnapshot;
+  submitIntent(request: TradeIntentRequest): TradeIntentResult;
+  cancelIntent(request: TradeIntentCancelRequest): TradeStateResult;
+  closePosition(request: TradePositionCloseRequest): TradeStateResult;
+}
+
+/**
+ * 交易会话：绑定一个命名空间（模式 + 账户）。
+ */
+export class TradeSession implements TradeSessionPort {
+  readonly mode: TradingMode;
+  readonly accountId: string;
+  private readonly driver: SqliteDriver;
+  private readonly repository: TradeRepository;
+  private readonly desk: ManualDesk;
+
+  constructor(options: TradeSessionOptions) {
+    this.mode = options.mode;
+    this.accountId = options.accountId;
+    this.driver = new SqliteDriver({ filePath: options.databaseFilePath });
+    this.driver.open();
+    const scope = makeScope(options.mode, options.accountId);
+    this.repository = new TradeRepository(this.driver, scope);
+    this.desk = new ManualDesk({
+      repository: this.repository,
+      executor: new SandboxExecutor(this.repository),
+      scope,
+      instruments: OFFLINE_SAMPLE_INSTRUMENTS.map(entry => entry.instrument),
+      now: options.now,
+    });
+  }
+
+  /** 当前命名空间。 */
+  get scope(): { readonly mode: TradingMode; readonly account_id: string } {
+    return { mode: this.mode, account_id: this.accountId };
+  }
+
+  /** 只读快照：模式 / 账户 / 持仓 / 委托 / 预算 / 停机状态。 */
+  snapshot(): TradeSnapshot {
+    const scope = this.scope;
+    const account = this.repository.getTradingAccount(scope) ?? defaultAccount(this.mode);
+    const identity = describeModeAccount({ scope, account });
+    const positions = this.repository.listPositions(scope);
+    const protections = this.repository.listProtections(scope);
+    const attributions = deriveManualAttributions(this.repository, scope);
+    const consistency = this.desk.verifyConsistency();
+    const riskState = this.repository.getRiskState(scope);
+
+    const budget: TradeBudgetView = {
+      base_equity: riskState?.base_equity ?? '0.00000000',
+      total_equity: riskState?.total_equity ?? '0.00000000',
+      net_deposit: riskState?.net_deposit ?? '0.00000000',
+      day_reserved: riskState?.day_reserved ?? '0.00000000',
+      swing_reserved: riskState?.swing_reserved ?? '0.00000000',
+      high_water: riskState?.high_water ?? '0.00000000',
+      reserved_margin: consistency.reserved_margin,
+      realized_pnl: riskState?.realized_pnl ?? '0.00000000',
+    };
+
+    const haltFlags = riskState?.halt_flags ?? 'none';
+
+    return {
+      mode: identity.mode,
+      mode_label: identity.mode_label,
+      mode_description: identity.mode_description,
+      account_id: identity.account_id,
+      account_display_name: identity.account_display_name,
+      venue: identity.venue,
+      connection_state: identity.connection_state,
+      connection_label: identity.connection_label,
+      executable: identity.executable,
+      execution_label: identity.execution_label,
+      namespace: identity.namespace,
+      updated_at: this.nowIso(),
+      positions: buildPositionViewRows({ positions, protections, attributions }).map(row => ({
+        position_id: row.position_id,
+        inst_id: row.instId,
+        direction: row.direction,
+        state: row.state,
+        quantity: row.quantity,
+        average_entry_price: row.average_entry_price,
+        margin: row.margin,
+        source: row.source,
+        source_label: row.source_label,
+        strategy_known: row.strategy_known,
+        strategy_id: row.strategy_id,
+        strategy_label: row.strategy_label,
+        auto_managed: row.auto_managed,
+        auto_managed_label: row.auto_managed_label,
+        protection_status: row.protection_status,
+        protection_label: row.protection_label,
+        protection_detail: row.protection_detail,
+      })),
+      orders: this.repository.listOrders(scope).map(toOrderView),
+      budget,
+      halted: haltFlags !== 'none',
+      halt_flags: haltFlags,
+      ledger_entry_count: consistency.ledger_entry_count,
+      consistency_ok: consistency.ok,
+      consistency_issues: consistency.issues.map(issue => `${issue.kind}: ${issue.detail}`),
+    };
+  }
+
+  /** 提交一笔手动委托（只有沙盘可执行）。 */
+  submitIntent(request: TradeIntentRequest): TradeIntentResult {
+    this.assertSessionMatches(request.mode, request.account_id);
+  const sample = findOfflineSample(request.inst_id);
+    if (!sample) {
+      throw new TradeError('trade_instrument_incomplete', '标的不在离线样本内，拒绝发单', {
+        instId_length: request.inst_id.length,
+      });
+    }
+    const clientIntentId = this.nextIntentId();
+    const result = this.desk.submit({
+      client_intent_id: clientIntentId,
+      client_order_id: `${MANUAL_ORDER_ID_PREFIX}${clientIntentId}`,
+      instId: request.inst_id,
+      side: request.side,
+      order_type: request.order_type,
+      limit_price: request.limit_price,
+      quantity: request.quantity,
+      reference_price: sample.reference_price,
+      slippage_rate: request.slippage_rate,
+    });
+    return {
+      client_intent_id: result.client_intent_id,
+      state: result.state,
+      message: result.message,
+    };
+  }
+
+  /** 撤销未成交完的委托（只有沙盘可执行）。 */
+  cancelIntent(request: TradeIntentCancelRequest): TradeStateResult {
+    const result = this.desk.cancel(request.client_intent_id);
+    return { state: result.state, message: result.message };
+  }
+
+  /** 减仓 / 平仓（只有沙盘可执行）。 */
+  closePosition(request: TradePositionCloseRequest): TradeStateResult {
+    const result = this.desk.closePosition({
+      position_id: request.position_id,
+      fraction: request.fraction,
+    });
+    return { state: result.state, message: result.message };
+  }
+
+  close(): void {
+    this.driver.close();
+  }
+
+  private assertSessionMatches(mode: string, accountId: string): void {
+    if (mode !== this.mode || accountId !== this.accountId) {
+      throw new TradeError('trade_scope_violation', '模式或账户与当前会话不一致', {
+        expected_mode: this.mode,
+        actual_mode: mode,
+      });
+    }
+  }
+
+  private intentSequence = 0;
+
+  private nextIntentId(): string {
+    this.intentSequence += 1;
+    // 复用 #32 冻结的意图标识生成器（契约 §3）：`intent_<mode>_<account_id>_<suffix>`，
+    // 本票不另写一份标识规则，后缀用 `manual` + 4 位序号。
+    return makeClientIntentId(
+      this.scope,
+      `manual${String(this.intentSequence).padStart(4, '0')}`,
+    );
+  }
+
+  private nowIso(): string {
+    return new Date().toISOString();
+  }
+}
+
+function toOrderView(order: {
+  readonly client_order_id: string;
+  readonly intent_id: string;
+  readonly instId: string;
+  readonly side: string;
+  readonly order_type: string;
+  readonly state: string;
+  readonly price: string | null;
+  readonly quantity: string;
+  readonly filled_quantity: string;
+  readonly average_price: string | null;
+  readonly fee_total: string;
+  readonly currency: string;
+}): TradeOrderView {
+  return {
+    client_order_id: order.client_order_id,
+    client_intent_id: order.intent_id,
+    inst_id: order.instId,
+    side: order.side,
+    order_type: order.order_type,
+    state: order.state,
+    price: order.price,
+    quantity: order.quantity,
+    filled_quantity: order.filled_quantity,
+    average_price: order.average_price,
+    fee_total: order.fee_total,
+    currency: order.currency,
+    cancelable: order.state === 'new' || order.state === 'open' || order.state === 'partially_filled',
+  };
+}
+
+/** 没有登记账户行时的兜底展示：沙盘是本地模拟，虚拟盘 / 实盘是未接入的禁用连接。 */
+function defaultAccount(mode: TradingMode): {
+  readonly mode: string;
+  readonly account_id: string;
+  readonly display_name: string;
+  readonly venue: string;
+  readonly connection_state: string;
+  readonly base_currency: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+} {
+  const now = new Date().toISOString();
+  if (mode === 'sandbox') {
+    return {
+      mode,
+      account_id: DEFAULT_ACCOUNT_BY_MODE.sandbox,
+      display_name: '本地沙盘账户',
+      venue: 'sandbox_sim',
+      connection_state: 'connected',
+      base_currency: 'USDT',
+      created_at: now,
+      updated_at: now,
+    };
+  }
+  return {
+    mode,
+    account_id: DEFAULT_ACCOUNT_BY_MODE[mode],
+    display_name: mode === 'demo' ? '虚拟盘账户（未接入）' : '实盘账户（未接入）',
+    venue: mode === 'demo' ? 'okx_demo' : 'okx_live',
+    connection_state: 'disabled',
+    base_currency: 'USDT',
+    created_at: now,
+    updated_at: now,
+  };
+}

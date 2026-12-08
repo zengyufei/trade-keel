@@ -362,3 +362,68 @@ export {
   type SameCoinSetupState,
   type SameCoinSlotSnapshot,
 } from './same-coin-priority';
+
+export {
+  CANCELABLE_ORDER_STATES,
+  ManualDesk,
+  SANDBOX_POSITION_ID_PREFIX,
+  deriveManualAttributions,
+  tradableQuantity,
+  type ConsistencyIssue,
+  type ConsistencyReport,
+  type ManualActionResult,
+  type ManualCloseRequest,
+  type ManualDeskOptions,
+  type ManualDeskSnapshot,
+  type ManualIntentRequest,
+} from './manual-desk';
+
+export {
+  MODE_DESCRIPTIONS,
+  MODE_LABELS,
+  describeModeAccount,
+  readModeSnapshot,
+  type DescribeModeAccountInput,
+  type ModeAccountIdentity,
+  type ModeSnapshot,
+} from './mode-account';
+
+export {
+  OFFLINE_SAMPLE_INSTRUMENTS,
+  findOfflineSample,
+  type OfflineSampleInstrument,
+} from './offline-sample';
+
+export {
+  EXCHANGE_CONFIRMATION_SOURCE,
+  LOCAL_CONFIRMATION_SOURCE,
+  POSITION_SOURCE_LABELS,
+  PROTECTION_STATUS_LABELS,
+  UNKNOWN_STRATEGY_LABEL,
+  assessProtectionStatus,
+  buildPositionViewRows,
+  type BuildPositionViewInput,
+  type PositionAttribution,
+  type PositionProtectionAssessment,
+  type PositionSource,
+  type PositionViewRow,
+  type ProtectionStatus,
+} from './position-view';
+
+export {
+  parseTradeIntentCancelRequest,
+  parseTradeIntentRequest,
+  parseTradePositionCloseRequest,
+  type ParsedArgs,
+  type TradeBudgetView,
+  type TradeIntentCancelRequest,
+  type TradeIntentRequest,
+  type TradeIntentResult,
+  type TradeOrderType,
+  type TradeOrderView,
+  type TradePositionCloseRequest,
+  type TradePositionView,
+  type TradeSide,
+  type TradeSnapshot,
+  type TradeStateResult,
+} from './trade-ipc-contract';

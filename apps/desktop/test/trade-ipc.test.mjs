@@ -1,0 +1,290 @@
+/**
+ * 交易 IPC 四通道（契约 §12 / desktop-ipc-contract §10）。
+ *
+ * 覆盖：通道注册、sender / 参数白名单、快照字段白名单、
+ * 领域码穿边界（demo/live 写通道、模式账户不一致），以及手动闭环走真实 IPC。
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
+import { TradeSession } from '../dist/main/trade-session.js';
+import { registerHostIpc } from '../dist/main/host-ipc.js';
+import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
+import { createEvent, createFakeIpcMain, createFrame } from './ipc-helpers.mjs';
+const RENDERER_ENTRY_PATH = '/Applications/TradeKeel.app/Contents/Resources/app/dist/renderer/index.html';
+const RENDERER_ENTRY_URL = `file://${RENDERER_ENTRY_PATH}`;
+const tempDirs = [];
+test.after(() => {
+  for (const directory of tempDirs) {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+function makeSession(mode, accountId) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-trade-ipc-'));
+  tempDirs.push(directory);
+  const filePath = path.join(directory, 'trade-keel.sqlite3');
+  const driver = new SqliteDriver({ filePath });
+  driver.open();
+  migrateUp(driver);
+  driver.close();
+  return { session: new TradeSession({ mode, accountId, databaseFilePath: filePath }), filePath };
+}
+function setup(session) {
+  const ipcMain = createFakeIpcMain();
+  const mainFrame = createFrame(RENDERER_ENTRY_URL);
+  const log = {
+    lines: [],
+    log(level, message, fields) {
+      this.lines.push({ level, message, fields });
+    },
+  };
+  registerHostIpc({
+    ipcMain,
+    senderPolicy: { mainFrame, rendererEntryPath: RENDERER_ENTRY_PATH, devOrigin: null },
+    getSnapshot: () => {
+      throw new Error('host snapshot 不在本测试范围');
+    },
+    requestExplicitQuit: () => undefined,
+    hideWindow: () => undefined,
+    getLaunchAtLogin: () => false,
+    setLaunchAtLogin: () => false,
+    tradeSession: session,
+    log: (level, message, fields) => log.log(level, message, fields),
+  });
+  return { ipcMain, mainFrame, log };
+}
+function intent(overrides = {}) {
+  return {
+    mode: 'sandbox',
+    account_id: 'acct_sandbox_ipc',
+    inst_id: 'BTC-USDT',
+    side: 'buy',
+    order_type: 'market',
+    quantity: '0.002',
+    ...overrides,
+  };
+}
+test('四个交易通道都已注册；交易快照是只读白名单', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    for (const channel of [
+      IPC_CHANNELS.tradeSnapshot,
+      IPC_CHANNELS.tradeIntentSubmit,
+      IPC_CHANNELS.tradeIntentCancel,
+      IPC_CHANNELS.tradePositionClose,
+    ]) {
+      assert.ok(ipcMain.handlers.has(channel), `${channel} 必须有 handler`);
+    }
+    const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.mode, 'sandbox');
+    assert.equal(snapshot.mode_label, '沙盘');
+    assert.equal(snapshot.executable, true);
+    assert.equal(snapshot.connection_state, 'connected');
+    assert.deepEqual(Object.keys(snapshot).sort(), [
+      'account_display_name',
+      'account_id',
+      'budget',
+      'connection_label',
+      'connection_state',
+      'consistency_issues',
+      'consistency_ok',
+      'executable',
+      'execution_label',
+      'halt_flags',
+      'halted',
+      'ledger_entry_count',
+      'mode',
+      'mode_description',
+      'mode_label',
+      'namespace',
+      'orders',
+      'positions',
+      'updated_at',
+      'venue',
+    ].sort());
+    const text = JSON.stringify(snapshot);
+    assert.ok(!text.includes('/Users/'), '快照不得含家目录路径');
+    assert.ok(!text.includes('sqlite'), '快照不得含数据库路径');
+  } finally {
+    session.close();
+  }
+});
+test('手动闭环走真实 IPC：下单成交 → 持仓行四要素 → 平仓', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const submitted = await ipcMain.invoke(
+      IPC_CHANNELS.tradeIntentSubmit,
+      createEvent(mainFrame),
+      intent(),
+    );
+    assert.equal(submitted.state, 'filled');
+    assert.ok(submitted.client_intent_id.startsWith('intent_sandbox_acct_sandbox_ipc_'));
+    let snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.positions.length, 1);
+    const [position] = snapshot.positions;
+    assert.ok(position.inst_id, '跨 IPC 字段是 inst_id');
+    assert.equal(position.source, 'manual_sandbox');
+    assert.equal(position.source_label, '手动模拟');
+    assert.equal(position.strategy_known, false);
+    assert.equal(position.strategy_label, '归属未知（未标注策略）');
+    assert.equal(position.auto_managed, false);
+    assert.equal(position.protection_status, 'unknown');
+    assert.equal(snapshot.consistency_ok, true, JSON.stringify(snapshot.consistency_issues));
+    const closed = await ipcMain.invoke(IPC_CHANNELS.tradePositionClose, createEvent(mainFrame), {
+      position_id: position.position_id,
+    });
+    assert.equal(closed.state, 'filled');
+    snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.positions[0].state, 'closed');
+    assert.equal(snapshot.budget.reserved_margin, '0.00000000');
+  } finally {
+    session.close();
+  }
+});
+test('未成交后撤销走真实 IPC：order open → cancel → canceled', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const submitted = await ipcMain.invoke(
+      IPC_CHANNELS.tradeIntentSubmit,
+      createEvent(mainFrame),
+      intent({ order_type: 'limit', limit_price: '90000.00' }),
+    );
+    assert.equal(submitted.state, 'open');
+    const canceled = await ipcMain.invoke(
+      IPC_CHANNELS.tradeIntentCancel,
+      createEvent(mainFrame),
+      { client_intent_id: submitted.client_intent_id },
+    );
+    assert.equal(canceled.state, 'canceled');
+    const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.orders[0].state, 'canceled');
+    assert.equal(snapshot.positions.length, 0);
+  } finally {
+    session.close();
+  }
+});
+test('参数白名单是精确集合：未知字段 / 非十进制数量 / 路径形态一律 ipc_bad_args', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const cases = [
+      intent({ client_intent_id: 'intent_from_renderer' }),
+      intent({ quantity: '1e-3' }),
+      intent({ quantity: '-1' }),
+      intent({ order_type: 'limit' }),
+      intent({ order_type: 'market', limit_price: '90000.00' }),
+      intent({ inst_id: '../../etc/passwd' }),
+      intent({ extra: true }),
+      { not: 'an object' },
+    ];
+    for (const payload of cases) {
+      await assert.rejects(
+        () => ipcMain.invoke(IPC_CHANNELS.tradeIntentSubmit, createEvent(mainFrame), payload),
+        error => error.code === 'ipc_bad_args',
+        `应拒绝：${JSON.stringify(payload)}`,
+      );
+    }
+    await assert.rejects(
+      () =>
+        ipcMain.invoke(IPC_CHANNELS.tradeIntentSubmit, createEvent(mainFrame), intent(), intent()),
+      error => error.code === 'ipc_bad_args',
+      '多参数必须被拒',
+    );
+  } finally {
+    session.close();
+  }
+});
+test('sender 不在白名单：四个通道都回 ipc_forbidden', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain } = setup(session);
+  try {
+    const foreign = createFrame('file:///tmp/evil.html');
+    const calls = [
+      [IPC_CHANNELS.tradeSnapshot, []],
+      [IPC_CHANNELS.tradeIntentSubmit, [intent()]],
+      [IPC_CHANNELS.tradeIntentCancel, [{ client_intent_id: 'intent_x' }]],
+      [IPC_CHANNELS.tradePositionClose, [{ position_id: 'pos-x' }]],
+    ];
+    for (const [channel, args] of calls) {
+      await assert.rejects(
+        () => ipcMain.invoke(channel, createEvent(foreign), ...args),
+        error => error.code === 'ipc_forbidden',
+      );
+    }
+  } finally {
+    session.close();
+  }
+});
+test('demo / live 写通道回 trade_mode_not_executable；不一致的 mode/account 回 trade_scope_violation', async () => {
+  for (const mode of ['demo', 'live']) {
+    const accountId = `acct_${mode}_ipc`;
+    const { session } = makeSession(mode, accountId);
+    const { ipcMain, mainFrame } = setup(session);
+    try {
+      const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+      assert.equal(snapshot.executable, false);
+      assert.equal(snapshot.connection_state, 'disabled');
+      assert.ok(snapshot.execution_label.includes('仅展示'));
+      await assert.rejects(
+        () =>
+          ipcMain.invoke(
+            IPC_CHANNELS.tradeIntentSubmit,
+            createEvent(mainFrame),
+            intent({ mode, account_id: accountId }),
+          ),
+        error => error.code === 'trade_mode_not_executable',
+        `${mode} 不得静默回退到 sandbox`,
+      );
+      await assert.rejects(
+        () =>
+          ipcMain.invoke(
+            IPC_CHANNELS.tradeIntentSubmit,
+            createEvent(mainFrame),
+            intent({ mode: 'sandbox', account_id: 'acct_other_namespace' }),
+          ),
+        error => error.code === 'trade_scope_violation',
+      );
+    } finally {
+      session.close();
+    }
+  }
+});
+test('consistency_ok=false 时仍返回完整字段并列出不一致项', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const repository = session.repository;
+    repository.upsertPosition(session.scope, {
+      mode: 'sandbox',
+      account_id: 'acct_sandbox_ipc',
+      position_id: 'pos-broken-0001',
+      instId: 'ETH-USDT',
+      base_ccy: 'ETH',
+      quote_ccy: 'USDT',
+      ownership: 'strategy',
+      direction: 'long',
+      state: 'open',
+      quantity: '0.01000000',
+      average_entry_price: '3000.00000000',
+      realized_pnl: '0.00000000',
+      margin: '1.00000000',
+      leverage: '1.00000000',
+      opened_at: '2026-12-08T00:00:00Z',
+      updated_at: '2026-12-08T00:00:00Z',
+    });
+    const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.consistency_ok, false);
+    assert.ok(snapshot.consistency_issues.length > 0);
+    assert.equal(snapshot.positions.length, 1, '不一致时仍返回完整持仓字段');
+    assert.equal(snapshot.orders.length, 0);
+    assert.equal(typeof snapshot.budget.reserved_margin, 'string');
+  } finally {
+    session.close();
+  }
+});

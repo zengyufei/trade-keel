@@ -1,0 +1,13 @@
+
+> trade-keel-desktop@0.1.0 scan:ipc
+> node scripts/scan-ipc-boundary.mjs
+
+静态扫描目标（7）：
+  - src/renderer/renderer.ts
+  - src/renderer/index.html
+  - dist/renderer/renderer.js
+  - dist/renderer/index.html
+  - src/preload/preload.ts
+  - src/preload/host-api.ts
+  - dist/preload/preload.js
+静态扫描结果：0 违规

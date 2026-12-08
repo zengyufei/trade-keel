@@ -59,7 +59,7 @@ test('只注册清单里的 renderer 可调用通道；host:state 不注册到 i
   const { ipcMain } = setup();
   const registered = [...ipcMain.handlers.keys(), ...ipcMain.listeners.keys()].sort();
   assert.deepEqual(registered, [...RENDERER_CALLABLE_CHANNELS].sort());
-  assert.equal(registered.length, 5);
+  assert.equal(registered.length, RENDERER_CALLABLE_CHANNELS.length);
   assert.ok(!registered.includes(IPC_CHANNELS.state), 'host:state 只做主进程 → 渲染进程推送');
   assert.ok(!ipcMain.handlers.has(IPC_CHANNELS.state));
   assert.ok(!ipcMain.listeners.has(IPC_CHANNELS.state));

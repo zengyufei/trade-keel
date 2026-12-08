@@ -1,0 +1,51 @@
+{
+  "mode": "demo",
+  "mode_label": "虚拟盘",
+  "mode_description": "OKX 虚拟盘 · 本阶段仅展示，未接入",
+  "account_id": "acct_demo_local",
+  "account_display_name": "虚拟盘账户（离线样本）",
+  "venue": "okx",
+  "connection_state": "disabled",
+  "connection_label": "连接已禁用",
+  "executable": false,
+  "execution_label": "本阶段仅展示，无本地执行入口",
+  "namespace": "demo/acct_demo_local",
+  "updated_at": "2026-12-08T14:31:31.421Z",
+  "positions": [
+    {
+      "position_id": "pos-demo-sample-1",
+      "inst_id": "ETH-USDT",
+      "direction": "long",
+      "state": "open",
+      "quantity": "0.005",
+      "average_entry_price": "3000.00",
+      "margin": "15.00000000",
+      "source": "external",
+      "source_label": "外部持仓",
+      "strategy_known": false,
+      "strategy_id": null,
+      "strategy_label": "归属未知（未标注策略）",
+      "auto_managed": false,
+      "auto_managed_label": "关",
+      "protection_status": "unknown",
+      "protection_label": "未知 / 未确认",
+      "protection_detail": "没有保护单登记"
+    }
+  ],
+  "orders": [],
+  "budget": {
+    "base_equity": "0.00000000",
+    "total_equity": "0.00000000",
+    "net_deposit": "0.00000000",
+    "day_reserved": "0.00000000",
+    "swing_reserved": "0.00000000",
+    "high_water": "0.00000000",
+    "reserved_margin": "15.00000000",
+    "realized_pnl": "0.00000000"
+  },
+  "halted": false,
+  "halt_flags": "none",
+  "ledger_entry_count": 0,
+  "consistency_ok": true,
+  "consistency_issues": []
+}

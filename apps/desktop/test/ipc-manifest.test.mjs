@@ -25,12 +25,16 @@ const CONTRACT_CHANNELS = [
   'window:hide',
   'launch-at-login:get',
   'launch-at-login:set',
+  'trade:snapshot',
+  'trade:intent-submit',
+  'trade:intent-cancel',
+  'trade:position-close',
 ];
 
 test('清单通道集合与契约文档 §3 完全一致', () => {
   assert.deepEqual(IPC_MANIFEST.map(spec => spec.channel), CONTRACT_CHANNELS);
   assert.equal(new Set(CONTRACT_CHANNELS).size, CONTRACT_CHANNELS.length, '通道名不得重复');
-  assert.equal(IPC_MANIFEST.length, 6);
+  assert.equal(IPC_MANIFEST.length, 10);
   for (const channel of CONTRACT_CHANNELS) {
     assert.ok(findChannelSpec(channel), `清单缺少通道 ${channel}`);
     assert.equal(IPC_MANIFEST_BY_CHANNEL.get(channel)?.channel, channel);
@@ -51,8 +55,12 @@ test('方向与传输形态符合契约：host:state 只主进程 → 渲染进�
     IPC_CHANNELS.hideWindow,
     IPC_CHANNELS.launchAtLoginGet,
     IPC_CHANNELS.launchAtLoginSet,
+    IPC_CHANNELS.tradeSnapshot,
+    IPC_CHANNELS.tradeIntentSubmit,
+    IPC_CHANNELS.tradeIntentCancel,
+    IPC_CHANNELS.tradePositionClose,
   ]);
-  assert.equal(RENDERER_CALLABLE_CHANNELS.length, 5);
+  assert.equal(RENDERER_CALLABLE_CHANNELS.length, 9);
 });
 
 test('参数 schema 与返回类型符合契约 §3 / §5', () => {
@@ -63,6 +71,19 @@ test('参数 schema 与返回类型符合契约 §3 / §5', () => {
     [IPC_CHANNELS.hideWindow, { args: 'none', returns: 'void', transport: 'send' }],
     [IPC_CHANNELS.launchAtLoginGet, { args: 'none', returns: 'boolean', transport: 'invoke' }],
     [IPC_CHANNELS.launchAtLoginSet, { args: 'exact_boolean', returns: 'boolean', transport: 'invoke' }],
+    [IPC_CHANNELS.tradeSnapshot, { args: 'none', returns: 'TradeSnapshot', transport: 'invoke' }],
+    [
+      IPC_CHANNELS.tradeIntentSubmit,
+      { args: 'trade_intent_request', returns: 'TradeIntentResult', transport: 'invoke' },
+    ],
+    [
+      IPC_CHANNELS.tradeIntentCancel,
+      { args: 'trade_intent_cancel', returns: 'TradeStateResult', transport: 'invoke' },
+    ],
+    [
+      IPC_CHANNELS.tradePositionClose,
+      { args: 'trade_position_close', returns: 'TradeStateResult', transport: 'invoke' },
+    ],
   ]);
   for (const [channel, spec] of expected) {
     const actual = findChannelSpec(channel);
@@ -79,12 +100,16 @@ test('preload 方法名在清单内唯一，且 renderer 可调用集合与方�
     assert.ok(ALL_PRELOAD_METHODS.includes(method));
   }
   assert.deepEqual([...ALL_PRELOAD_METHODS].sort(), [
+    'cancelTradeIntent',
+    'closeTradePosition',
     'getLaunchAtLogin',
     'getSnapshot',
+    'getTradeSnapshot',
     'hideWindow',
     'onSnapshot',
     'requestExplicitQuit',
     'setLaunchAtLogin',
+    'submitTradeIntent',
   ]);
 });
 

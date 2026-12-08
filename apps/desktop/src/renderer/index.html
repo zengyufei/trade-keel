@@ -10,11 +10,77 @@
     <link rel="stylesheet" href="./renderer.css" />
   </head>
   <body>
+    <!-- 模式与账户标识：固定在页面顶部，不随滚动移出视野（REQ-T2-19）。 -->
+    <div id="mode-banner" class="mode-banner" data-mode="unknown" role="status" aria-live="polite">
+      <span id="mode-banner-label" class="mode-banner__label">模式未就绪</span>
+      <span id="mode-banner-account" class="mode-banner__account"></span>
+      <span id="mode-banner-namespace" class="mode-banner__namespace"></span>
+      <span id="mode-banner-connection" class="mode-banner__connection"></span>
+      <span id="mode-banner-execution" class="mode-banner__execution"></span>
+    </div>
+
     <main class="shell">
       <header class="shell__header">
         <h1>TradeKeel</h1>
         <p class="shell__subtitle">Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008）</p>
       </header>
+
+      <section class="panel" aria-labelledby="trade-positions-heading">
+        <div class="panel__head">
+          <h2 id="trade-positions-heading">持仓视图</h2>
+          <span id="trade-updated" class="meta"></span>
+        </div>
+        <p class="hint">
+          每笔持仓逐行显示来源、策略归属、自动管理开关与保护状态；归属未知会明确标注，未知保护不会显示为已确认安全。
+        </p>
+        <ul id="position-list" class="position-list" aria-live="polite"></ul>
+        <p id="position-empty" class="meta">当前命名空间没有持仓。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="trade-orders-heading">
+        <div class="panel__head">
+          <h2 id="trade-orders-heading">委托与账本</h2>
+          <span id="trade-consistency" class="meta"></span>
+        </div>
+        <p class="budget">
+          <span id="budget-margin" class="budget__item"></span>
+          <span id="budget-realized-pnl" class="budget__item"></span>
+          <span id="budget-ledger" class="budget__item"></span>
+          <span id="budget-halt" class="budget__item"></span>
+        </p>
+        <ul id="order-list" class="order-list" aria-live="polite"></ul>
+        <p id="order-empty" class="meta">当前命名空间没有委托。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="trade-manual-heading">
+        <h2 id="trade-manual-heading">手动模拟下单</h2>
+        <p id="manual-notice" class="hint"></p>
+        <div class="manual-form">
+          <label class="field">
+            <span>标的</span>
+            <input type="text" id="manual-inst" value="BTC-USDT" />
+          </label>
+          <label class="field">
+            <span>方向</span>
+            <input type="text" id="manual-side" value="buy" />
+          </label>
+          <label class="field">
+            <span>类型</span>
+            <input type="text" id="manual-order-type" value="limit" />
+          </label>
+          <label class="field">
+            <span>限价</span>
+            <input type="text" id="manual-price" value="100000.00" />
+          </label>
+          <label class="field">
+            <span>数量</span>
+            <input type="text" id="manual-quantity" value="0.001" />
+          </label>
+          <button type="button" id="manual-submit">提交委托</button>
+          <button type="button" id="trade-refresh">重新读取快照</button>
+        </div>
+        <p id="trade-message" class="action-message" role="status"></p>
+      </section>
 
       <section class="panel" aria-labelledby="host-state-heading">
         <div class="panel__head">

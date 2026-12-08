@@ -14,6 +14,11 @@
  */
 
 import type { HostSnapshot } from '../host/types';
+import type {
+  TradeIntentResult,
+  TradeSnapshot,
+  TradeStateResult,
+} from '../trade/trade-ipc-contract';
 
 /* -------------------------------------------------------------------------- */
 /* 通道表                                                                      */
@@ -26,6 +31,10 @@ export const IPC_CHANNELS = {
   hideWindow: 'window:hide',
   launchAtLoginGet: 'launch-at-login:get',
   launchAtLoginSet: 'launch-at-login:set',
+  tradeSnapshot: 'trade:snapshot',
+  tradeIntentSubmit: 'trade:intent-submit',
+  tradeIntentCancel: 'trade:intent-cancel',
+  tradePositionClose: 'trade:position-close',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -36,17 +45,31 @@ export type IpcDirection = 'renderer-to-main' | 'main-to-renderer';
 /** 传输形态：invoke（请求/响应）、send（单向）、subscribe（主进程 → 渲染进程推送）。 */
 export type IpcTransport = 'invoke' | 'send' | 'subscribe';
 
-/** 参数 schema：`none` 不接受任何参数；`exact_boolean` 恰好一个 boolean。 */
-export type IpcArgSchema = 'none' | 'exact_boolean';
+/** 参数 schema：`none` 不接受任何参数；`exact_boolean` 恰好一个 boolean；其余为交易载荷。 */
+export type IpcArgSchema =
+  | 'none'
+  | 'exact_boolean'
+  | 'trade_intent_request'
+  | 'trade_intent_cancel'
+  | 'trade_position_close';
 
 /** 返回类型：与契约文档 §3 的返回列一一对应。 */
-export type IpcReturnType = 'HostSnapshot' | 'boolean' | 'void';
+export type IpcReturnType =
+  | 'HostSnapshot'
+  | 'boolean'
+  | 'void'
+  | 'TradeSnapshot'
+  | 'TradeIntentResult'
+  | 'TradeStateResult';
 
 /** 返回类型 → 实际 TS 类型的映射，保证清单与实现类型不会脱节。 */
 export interface IpcReturnTypeMap {
   readonly HostSnapshot: HostSnapshot;
   readonly boolean: boolean;
   readonly void: void;
+  readonly TradeSnapshot: TradeSnapshot;
+  readonly TradeIntentResult: TradeIntentResult;
+  readonly TradeStateResult: TradeStateResult;
 }
 
 export interface IpcChannelSpec {
@@ -112,6 +135,38 @@ export const IPC_MANIFEST: readonly IpcChannelSpec[] = [
     args: 'exact_boolean',
     returns: 'boolean',
     preloadMethod: 'setLaunchAtLogin',
+  },
+  {
+    channel: IPC_CHANNELS.tradeSnapshot,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'none',
+    returns: 'TradeSnapshot',
+    preloadMethod: 'getTradeSnapshot',
+  },
+  {
+    channel: IPC_CHANNELS.tradeIntentSubmit,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'trade_intent_request',
+    returns: 'TradeIntentResult',
+    preloadMethod: 'submitTradeIntent',
+  },
+  {
+    channel: IPC_CHANNELS.tradeIntentCancel,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'trade_intent_cancel',
+    returns: 'TradeStateResult',
+    preloadMethod: 'cancelTradeIntent',
+  },
+  {
+    channel: IPC_CHANNELS.tradePositionClose,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'trade_position_close',
+    returns: 'TradeStateResult',
+    preloadMethod: 'closeTradePosition',
   },
 ];
 
@@ -181,6 +236,44 @@ export function isIpcErrorCode(value: unknown): value is IpcErrorCode {
   return typeof value === 'string' && (ALL_IPC_ERROR_CODES as readonly string[]).includes(value);
 }
 
+/* -------------------------------------------------------------------------- */
+/* 交易领域码（契约 §10.4：领域错误走领域码，不混写 ipc_*）                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 允许穿过 IPC 边界的交易领域码。
+ *
+ * 只有**固定短句**会跨边界：消息里不含路径、凭证、账户内容或被拒参数值。
+ */
+export const TRADE_IPC_ERROR_CODES = [
+  'trade_mode_not_executable',
+  'trade_scope_violation',
+  'trade_entity_not_found',
+  'trade_below_min_qty',
+  'trade_invalid_argument',
+  'trade_instrument_incomplete',
+  'trade_reduce_only_violation',
+] as const;
+
+export type TradeIpcErrorCode = (typeof TRADE_IPC_ERROR_CODES)[number];
+
+export const TRADE_ERROR_MESSAGES: Readonly<Record<TradeIpcErrorCode, string>> = {
+  trade_mode_not_executable: 'trade_mode_not_executable: 当前模式没有本地模拟执行入口',
+  trade_scope_violation: 'trade_scope_violation: 模式或账户与当前会话不一致',
+  trade_entity_not_found: 'trade_entity_not_found: 交易实体不存在',
+  trade_below_min_qty: 'trade_below_min_qty: 数量低于最小交易量',
+  trade_invalid_argument: 'trade_invalid_argument: 交易参数不合法',
+  trade_instrument_incomplete: 'trade_instrument_incomplete: 标的参数不可核验',
+  trade_reduce_only_violation: 'trade_reduce_only_violation: reduce-only 约束被触发',
+};
+
+export function isTradeIpcErrorCode(value: unknown): value is TradeIpcErrorCode {
+  return (
+    typeof value === 'string' &&
+    (TRADE_IPC_ERROR_CODES as readonly string[]).includes(value)
+  );
+}
+
 /**
  * 从跨 IPC 的错误对象里读出稳定错误码。
  *
@@ -209,11 +302,41 @@ export function readIpcErrorCode(error: unknown): IpcErrorCode | null {
   return null;
 }
 
+/** 从跨 IPC 的错误对象里读出交易领域码。 */
+export function readTradeErrorCode(error: unknown): TradeIpcErrorCode | null {
+  if (typeof error === 'object' && error !== null) {
+    const code = (error as { code?: unknown }).code;
+    if (isTradeIpcErrorCode(code)) {
+      return code;
+    }
+  }
+  const message =
+    typeof error === 'string'
+      ? error
+      : error instanceof Error
+        ? error.message
+        : '';
+  for (const code of TRADE_IPC_ERROR_CODES) {
+    if (message.includes(code)) {
+      return code;
+    }
+  }
+  return null;
+}
+
 /**
  * 把跨 IPC 的错误归一成「稳定码 + 固定短句」。
  * 渲染进程只看到这三个码之一，内部细节与堆栈都不跨 IPC 边界。
  */
 export function toRendererIpcError(error: unknown): Error {
+  const tradeCode = readTradeErrorCode(error);
+  if (tradeCode !== null) {
+    const tradeMessage = TRADE_ERROR_MESSAGES[tradeCode];
+    const normalized = new Error(tradeMessage);
+    normalized.name = 'IpcBoundaryError';
+    (normalized as Error & { code?: TradeIpcErrorCode }).code = tradeCode;
+    return normalized;
+  }
   const code = readIpcErrorCode(error) ?? IPC_ERROR_CODES.internal;
   const normalized = new Error(IPC_ERROR_MESSAGES[code]);
   normalized.name = 'IpcBoundaryError';
