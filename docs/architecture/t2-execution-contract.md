@@ -75,6 +75,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 一次触发只产生一次自动入场机会；触发收盘到提交必须 `< 30 秒`，超时即 `expired`，不补单。
 - 回报未知先查单/查成交，风险继续占用，不发第二笔。
 - 部分成交只管理已成交量，余量不补；`Q0` 在全部入场回报对账后锁定。
+- **「`expired`」只属于 intent 行**：§10.4 的 setup 到期发生在**还没有 intent 之前**（未触发即无 intent），不写 `order_intents`、不产生任何 intent 状态，用独立原因码 `setup_expired`（§9.2）。本节的 `expired` 与 §9.2 的 `intent_expired` **只指「触发收盘到提交 ≥ 30 秒」这一种超时**，两种到期不得互相顶替。
 
 ## 7. 订单 / 成交 / 持仓 / 保护 / 退出计划
 
@@ -101,11 +102,32 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - **缺口的表达方式**：覆盖缺口用结构化字段 `uncovered_quantity`（**数值**）+ 领域码 `protection_unconfirmed`；不用「拒绝」类码表达缺口。收紧判定用结构化 `decision` 字段表达，不占用领域码拼写。
 - **对账输入边界**：`src/trade` 不得 import `src/storage`（§1）。恢复对账访问已打开的本机状态库时，由主进程注入结构端口（如 `TradeSqlPort`）提供 SQL 能力。保护管理与恢复对账**必须共用同一证据读取源**，且该读取**无条数上限**——仓储层 `list*` 有 1000 行硬上限且按时间升序截断最旧记录，会把 `epoch` 算错，导致 `protection_id` 对不上、对账「认不出」管理器刚写的保护行。
 
+### 7.2 未知状态的判定（REQ-T2-15，#40）
+
+**只有下表六条不变量被破坏才记未知**（原因码 `unknown_state_reconcile_required`），其余都是正常中间态，只报告、不标未知：
+
+| # | 触发条件 | 判定依据 |
+| :--- | :--- | :--- |
+| 1 | 订单声称的成交量没有对应成交 | 逐订单比较：该订单 `filled_quantity` 大于成交表里该订单已记录的数量合计 |
+| 2 | 有生效保护但该持仓没有任何成交 | 逐持仓检查：`state='active'` 的保护存在，而该持仓 `instId` 的成交为空 |
+| 3 | 保护数量超过持仓数量 | 逐保护比较：`protection.quantity > position.quantity`（过量可能导致多卖） |
+| 4 | 状态机滞后于事实 | 逐订单检查两个子条件：①有成交但订单状态仍停在 `new`/`open`；②订单声称成交量落后于该订单已记录成交合计 |
+| 5 | 持仓记账恒等式破裂 | 逐持仓把该 `instId` 的成交按时间回放，净敞口必须等于持仓数量 |
+| 6 | 账本与成交费用对不上 | 逐作用域比较：`ledger_entries` 里 `entry_type='fee'` 的金额绝对值合计必须等于 `fills.fee_amount` 合计 |
+
+**下列现象属正常中间态，只报告、不标未知**：`new`/`open` 订单尚无成交；订单有未成交余量（部分成交待继续，余量不补）；保护已建但尚未确认生效（`pending`）；该确定性键下还没有保护行；退出计划缺失或未完成（`draft`/`active`）。
+
+- 「有成交无保护」属正常中间态：它表现为**未覆盖数量 > 0**（`protection_unconfirmed`），**不是** `unknown_state_reconcile_required`。
+- `exit_plan` 在恢复对账中**只读**：可报告缺口与状态，不得改写退出计划、不实现退出顺序（退出顺序见 §7 末段，属后续票）。
+- 三个码不得互相顶替，分工见 §9.2.2。
+
 ### 7.3 R_trade、+nR 与扣费保本价（REQ-T2-17，#148）
 
 本节是这三条判定的**唯一事实源**。实现、脚本与回放一律按本节执行，不得另算一套；产品方案与需求说明只引用本节，不复制公式。
 
 产品方案 §3.1.1 用的是**持仓级**口径（`R_trade` 为到初始止损的计划亏损总额，判定时再除以 `Q0`）；本节统一为**每单位标的**口径，两者的换算关系是 `持仓级 R_trade / Q0 = 本节每单位 R_trade`。凡与产品方案措辞不一致之处，以本节为准。
+
+- **两个时点不得混用**：下单位数仍按产品方案 §3.1.1 的 `P_plan`（IOC 最不利入场价）估算；本节锁定的 `R_trade` 只用于**成交后**的 `+nR` 与扣费保本价判定。不得用实际成交均价 `P` 反算下单位数，也不得用持仓级 `R_trade` 直接参与本节的逐报价比较。
 
 - **`R_trade`（每单位标的的计划亏损）**：在**全部入场回报对账完成后**锁定一次，此后不再重算。
 
@@ -127,30 +149,11 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - **扣费保本价**是同一公式在 `n=0` 的解（`净收益 = 0` 的那个 `X`），不再使用 `entry × (1 ± 2×fee)` 的简化式；仍按 tick 取整、**只收紧不放宽**。
 
-- 同刻多目标仍按 §7 的既有顺序：保护止损/风险退出 → 结构失效或到期全平 → 最终目标全平 → 首次分批 → 止损上移；止损先发生并标记 `same_bar_stop_first`。
+- 同刻多目标仍按 §7 的既有顺序：保护止损/风险退出 → 结构失效或到期全平 → 最终目标全平 → 首次分批 → 止损上移；同根内止损与 `+1R`/`+3R` 目标同时命中、且按该顺序判定为止损先发生时，回放输出的布尔标记 `ReplayOutput.same_bar_stop_first` 置真。该标记是**过程留痕，不是 §9.2 领域码**，不进入原因码表、不写 `reason_code`（见 §9.3、§11）。
 
 - **固定样本（实现 PR 必须带）**
-  - A：第一个 `1h` 回撤在第 13 根 `5m` 到期无触发，之后出现新的 `1h` 回撤并有效触发 —— 回放必须命中**第二次**回撤，且第一次 setup 的到期记录仍可查。
+  - A：第一个 `1h` 回撤在第 13 根 `5m` 到期无触发，之后出现新的 `1h` 回撤并有效触发 —— 回放必须命中**第二次**回撤，且第一次 setup 的到期记录仍可查（`rejection_reason='setup_expired'`、`state='ended'`、`rule_trace` 含 `expired:<bar>`）。
   - B：毛价差已达 `1R` 但扣费后净收益 `< 1R` —— 不得触发 `+1R` 减半；只有净收益达到 `1R` 才触发。`+3R` 同理。
-
-### 7.2 未知状态的判定（REQ-T2-15，#40）
-
-**只有下表六条不变量被破坏才记未知**（原因码 `unknown_state_reconcile_required`），其余都是正常中间态，只报告、不标未知：
-
-| # | 触发条件 | 判定依据 |
-| :--- | :--- | :--- |
-| 1 | 订单声称的成交量没有对应成交 | 逐订单比较：该订单 `filled_quantity` 大于成交表里该订单已记录的数量合计 |
-| 2 | 有生效保护但该持仓没有任何成交 | 逐持仓检查：`state='active'` 的保护存在，而该持仓 `instId` 的成交为空 |
-| 3 | 保护数量超过持仓数量 | 逐保护比较：`protection.quantity > position.quantity`（过量可能导致多卖） |
-| 4 | 状态机滞后于事实 | 逐订单检查两个子条件：①有成交但订单状态仍停在 `new`/`open`；②订单声称成交量落后于该订单已记录成交合计 |
-| 5 | 持仓记账恒等式破裂 | 逐持仓把该 `instId` 的成交按时间回放，净敞口必须等于持仓数量 |
-| 6 | 账本与成交费用对不上 | 逐作用域比较：`ledger_entries` 里 `entry_type='fee'` 的金额绝对值合计必须等于 `fills.fee_amount` 合计 |
-
-**下列现象属正常中间态，只报告、不标未知**：`new`/`open` 订单尚无成交；订单有未成交余量（部分成交待继续，余量不补）；保护已建但尚未确认生效（`pending`）；该确定性键下还没有保护行；退出计划缺失或未完成（`draft`/`active`）。
-
-- 「有成交无保护」属正常中间态：它表现为**未覆盖数量 > 0**（`protection_unconfirmed`），**不是** `unknown_state_reconcile_required`。
-- `exit_plan` 在恢复对账中**只读**：可报告缺口与状态，不得改写退出计划、不实现退出顺序（退出顺序见 §7 末段，属后续票）。
-- 三个码不得互相顶替，分工见 §9.2.2。
 
 ## 8. SQLite schema 与迁移
 
@@ -215,9 +218,12 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | 风险 | `risk_trade_limit`、`risk_total_limit`、`risk_daily_stop`、`risk_weekly_stop`、`risk_drawdown_stop`、`risk_trading_disarmed`、`risk_stop_too_wide`、`risk_stop_direction_invalid`、`risk_leverage_unsupported`、`risk_user_limit`、`risk_below_min_qty`、`risk_insufficient_balance`、`risk_budget_exhausted`、`risk_unknown_position` |
 | 权限/范围 | `whitelist_denied`、`product_unauthorized`、`short_not_supported` |
 | 时间/数据 | `time_window_blocked`、`stale_market_data`、`data_gap`、`instrument_incomplete` |
-| 执行 | `duplicate_intent`、`intent_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
+| 执行 | `duplicate_intent`、`intent_expired`、`setup_expired`、`unknown_state_reconcile_required`、`protection_unconfirmed`、`exchange_rejected` |
 
 原因码是领域码，与 IPC 的 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal` 不同层，不得混用。
+
+- `intent_expired` 与 `setup_expired` 不得互相顶替：`intent_expired` **只**表示「触发收盘到提交 ≥ 30 秒」（§6，落在 intent 行上）；`setup_expired` **只**表示「setup 在第 13 根 `5m` 未触发即到期」（§10.4，未触发时没有 intent 行）。
+- `same_bar_stop_first` 是**同根结算的顺序标记**（回放输出 `ReplayOutput.same_bar_stop_first` 布尔字段），**不是领域码**，不在本表内，也不写 `reason_code`（见 §9.3、§11）。
 
 ### 9.2.1 尺寸入口新增码（REQ-T2-07，#37）
 
@@ -235,6 +241,14 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 只有用户显式 arm 才解除该闸门；arm 不由对账结果自动触发，不随跨日或时间推进自动解除。
 - arm 之前允许的动作：平仓、减仓、撤单、保护维护与对账复核；禁止任何新增风险。
 - 调用方参数形态错误仍按 §9.2.1 走参数层码 `trade_invalid_argument`；本闸门不得用参数层码表达。
+
+### 9.3 过程追踪 `rule_trace`（非领域码）
+
+`rule_trace` 是策略 A **扫描与结算的过程留痕**，回答「为什么没做 / 为什么这样做」。它落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`），元素形如 `<动词>:<参数>`（如 `expired:<bar>`、`intake:1h:<close_time>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）。它是流水，**不是** SQLite 表（§8 表数量固定为 11 张），**不是** §9.2 的领域码：不得写入 `reason_code`，不得当作拒绝原因对外暴露。与 `audit_events`（§9.1，审计事件）并行但不同层。
+
+- **领域码的唯一出口是 `rejection_reason`**；`rule_trace` 只回答「怎么走到这一步的」。
+- **两种到期在 `rule_trace` 上可分辨**：setup 到期（§10.4）只有 `expired:<bar>`，**没有** `signal:` / `submit:`；30 秒提交超时（§6）一定有 `signal:<trigger_close_time>` 与 `submit:<submit_time>`。
+- `same_bar_stop_first` 是回放输出的独立布尔字段，**不是** `rule_trace` 元素、**不是**领域码（§9.2 不新增该码）。
 
 ## 10. 策略 A 常量（按 `交易策略与产品方案.md` 冻结）
 
@@ -254,22 +268,13 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | :--- | :--- |
 | 趋势门槛 | 4h close > EMA(50)；4h EMA(50) > 3 根前；1h EMA(20) > EMA(50)；1h EMA(20) > 3 根前；1h ADX(14) > 20 |
 | 回撤带 | t0 的 1h EMA20 ↔ EMA50；`[low, high]` 与带相交；多头 close > EMA50，空头 close < EMA50 |
-| 确认窗口 | t0 后第 1–12 根 5m 收盘；第 12 根可触发；第 13 根仍未触发则该 setup 到期结束（`intent_expired`），但不终止本轮扫描（见 §10.4） |
+| 确认窗口 | t0 后第 1–12 根 5m 收盘；第 12 根可触发；第 13 根仍未触发则该 setup 到期结束（原因码 `setup_expired`，不写 intent 行，见 §9.2 与 §10.4），但不终止本轮扫描 |
 | 摆动点 | 左右各 2 根；中心 K 线收盘在 t0 后，确认早于触发 K 线收盘 |
 | 穿越条件 | 多头：当根 close > open，前 close ≤ 摆动价，当根 close > 摆动价；空头镜像 |
 | 趋势持续性 | 五个趋势条件必须从形成到触发持续满足；任一不再满足立即失效 |
 | 计时冻结 | 存续中不以新的 1h 回撤刷新 t0；失效后需等新的 1h 回撤重新开始。到期后继续扫描的规则见 §10.4 |
 | 初始止损 | 启动 1h 至触发的最低 low − 0.2×ATR(14,5m)（空头：最高 high + 缓冲） |
 | 退出 | +1R 减 50%；余仓按扣费保本价与确认 5m 摆动低点 − 0.2×ATR 收紧；+3R 全平；首笔成交满 24h 市价全平。`R_trade`、`+nR` 与扣费保本价的判定口径以 §7.3 为唯一事实源 |
-
-### 10.4 v0.1 到期后继续扫描
-
-到期结束的是**该 setup**，不是**本轮扫描**。规则如下：
-
-1. setup 在 `t0` 后第 13 根 `5m` 未触发即到期：结束该 setup（`rejection_reason=intent_expired`，`state=ended`），**但不终止本轮扫描**。
-2. 继续用后续「新的 `1h` 收盘」重新走趋势门槛 + 回撤条件形成新 setup；同一 setup 内不因新回撤刷新计时，**新 setup 必须来自新的 `1h` 收盘**。
-3. **一轮回放最多产生一次自动入场机会**：首次触发即锁定，后续 setup 不再产生第二次入场。
-4. 到期记录必须可追溯：`rule_trace` 保留 `expired:<bar>` 与新的 setup 起点。
 
 ### 10.3 v0.2（日线下降趋势线突破回踩做多）
 
@@ -288,6 +293,19 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 回踩区与失效边界以突破日冻结的 `A0`/`B` 为准，**不随趋势线外推移动**。
 
+### 10.4 v0.1 到期后继续扫描
+
+到期结束的是**该 setup**，不是**本轮扫描**。规则如下：
+
+1. setup 在 `t0` 后第 13 根 `5m` 未触发即到期：**结束的是该 setup，不是本轮扫描**。到期的落点写死如下，实现不得各算一套：
+   - **实体**：只有回放输出与 `rule_trace`，**不产生 `order_intents` 行**——到期的前提是「未触发」，没有 intent 可写（§6 里 setup 到期不产生 `expired`）；
+   - **字段**：回放输出 `rejection_reason = 'setup_expired'`、`state = 'ended'`（**两者同时成立**，不得只改其一）；`rule_trace` 含 `expired:<bar>`；
+   - **状态值**：`state = 'ended'` 是**回放输出态** `ReplaySetupState`（`waiting_pullback` / `triggered` / `entry_reconciled` / `managing_position` / `completed` / `ended`），**不是** §6 的 intent 行状态——§6 的 intent 状态机里没有 `ended`；
+   - **原因码**：用独立码 `setup_expired`（§9.2 执行组），**不占用 `intent_expired`**——后者只表示 §6 的「触发收盘到提交 ≥ 30 秒」。
+2. 继续用后续「新的 `1h` 收盘」重新走趋势门槛 + 回撤条件形成新 setup；同一 setup 内不因新回撤刷新计时，**新 setup 必须来自新的 `1h` 收盘**。
+3. **一轮回放最多产生一次自动入场机会**：首次触发即锁定，后续 setup 不再产生第二次入场。
+4. 到期记录必须可追溯：`rule_trace` 保留 `expired:<bar>` 与新的 setup 起点 `intake:1h:<close_time>`；到期记录与新 setup 起点属于同一轮回放。
+
 ## 11. 同根冲突与互斥
 
 - 同一账户、同一基础币（现货 + 永续合计）A 只允许一笔入场意图或一笔 A 持仓。
@@ -295,6 +313,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - v0.2 已确认突破并进入等待回踩/1h 确认时优先于 v0.1；v0.1 待触发状态作废，需等新 1h 回撤。
 - 同币同刻多产品争同一自动位：先 setup 优先级，同级做多优先已授权现货；败选只展示，不换产品重试。
 - v0.1 已成交则管理现有仓，v0.2 只展示不进场。
+- 同根内止损与 `+1R`/`+3R` 目标同时命中时，按 §7 末段的退出执行顺序判定先后、先判止损；此时回放输出 `ReplayOutput.same_bar_stop_first` 置真。该布尔标记是过程留痕，**不是** §9.2 领域码，不写 `reason_code`（§9.3）。
 
 ## 12. IPC 扩展（#30）
 
