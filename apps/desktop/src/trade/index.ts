@@ -427,3 +427,13 @@ export {
   type TradeSnapshot,
   type TradeStateResult,
 } from './trade-ipc-contract';
+
+export {
+  StrategyAEntry,
+  type SandboxEntryPlan,
+  type StrategyAEntryCandidate,
+  type StrategyAEntryEvidence,
+  type StrategyAEntryInput,
+  type StrategyAEntryOptions,
+  type StrategyAEntryResult,
+} from './strategy-a-entry';

@@ -258,7 +258,10 @@ export type OrderIntentReasonCode =
   | 'duplicate_intent'
   | 'intent_expired'
   | 'unknown_state_reconcile_required'
-  | 'exchange_rejected';
+  | 'exchange_rejected'
+  | 'risk_budget_exhausted'
+  | 'risk_insufficient_balance'
+  | 'stale_market_data';
 
 // ================================================== 意图明细（payload）
 
@@ -661,6 +664,15 @@ export interface OrderIntentSubmitOutcome {
   readonly port_called: boolean;
 }
 
+type IntentAdmissionRejection = {
+  readonly reason_code: OrderIntentReasonCode;
+  readonly detail: string;
+};
+
+type PreparedIntentSubmission =
+  | { readonly kind: 'finished'; readonly result: OrderIntentSubmitOutcome }
+  | { readonly kind: 'prepared'; readonly dispatch: () => OrderIntentSubmitOutcome };
+
 // ================================================== 对账 / 回报
 
 /** 回报入参（延迟回报、重复回报都走这里）。 */
@@ -796,7 +808,7 @@ export function intentDeadline(triggerCloseAt: string): string {
   const parsed = Date.parse(triggerCloseAt);
   return new Date(parsed + INTENT_SUBMIT_WINDOW_SECONDS * 1000)
     .toISOString()
-    .replace(/\.\d{3}Z$/, 'Z');
+    .replace(/\.000Z$/, 'Z');
 }
 
 /** 已终结（不再需要推进）的意图状态。 */
@@ -971,6 +983,15 @@ export class OrderIntentManager {
    * - 提交**超时** → 意图停在 `unknown`（占用保留），等待查单 / 查成交或回报。
    */
   submit(input: OrderIntentSubmitInput): OrderIntentSubmitOutcome {
+    const prepared = this.prepareSubmission(input);
+    return prepared.kind === 'finished' ? prepared.result : prepared.dispatch();
+  }
+
+  /** 事务装配入口。调用方提交写事务后，才可调用本次返回的一次性 dispatch。 */
+  prepareSubmission(
+    input: OrderIntentSubmitInput,
+    admission?: () => IntentAdmissionRejection | null,
+  ): PreparedIntentSubmission {
     const scope = input.scope;
     this.store.assertScope(scope);
     assertClientIntentId(scope, input.client_intent_id);
@@ -982,7 +1003,7 @@ export class OrderIntentManager {
     const existing = this.store.find(input.client_intent_id);
     if (existing !== undefined) {
       const intent = this.toReport(existing);
-      return {
+      return { kind: 'finished', result: {
         outcome: 'duplicate',
         intent,
         reason_code: 'duplicate_intent',
@@ -990,7 +1011,7 @@ export class OrderIntentManager {
         plan_conflict: !samePlan(intent, input.plan),
         /** 重复请求**没有**调用提交端口。 */
         port_called: false,
-      };
+      } };
     }
 
     const clientOrderId = input.client_order_id ?? makeClientOrderId(input.client_intent_id);
@@ -1035,20 +1056,18 @@ export class OrderIntentManager {
     if (!created) {
       // 并发下另一条路径已建行：按重复请求处理，不新建订单。
       const intent = this.requireReport(input.client_intent_id);
-      return {
+      return { kind: 'finished', result: {
         outcome: 'duplicate',
         intent,
         reason_code: 'duplicate_intent',
         plan_conflict: !samePlan(intent, input.plan),
         port_called: false,
-      };
+      } };
     }
-
-    // draft → awaiting_submit
-    this.advance(input.client_intent_id, 'awaiting_submit', now, null, '意图已建立，准备提交');
 
     // 契约 §6：触发收盘到提交必须 < 30 秒，超时即 expired，不补单。
     if (deadlineAt !== null && Date.parse(now) >= Date.parse(deadlineAt)) {
+      this.advance(input.client_intent_id, 'awaiting_submit', now, null, '意图已建立，准备提交');
       this.advance(
         input.client_intent_id,
         'expired',
@@ -1056,19 +1075,51 @@ export class OrderIntentManager {
         'intent_expired',
         '触发收盘到提交已超过 30 秒，按契约作废，不补单',
       );
-      return {
+      return { kind: 'finished', result: {
         outcome: 'created',
         intent: this.requireReport(input.client_intent_id),
         reason_code: 'intent_expired',
         plan_conflict: false,
         port_called: false,
-      };
+      } };
     }
 
+    const rejection = admission?.();
+    if (rejection) {
+      return { kind: 'finished', result: {
+        outcome: 'created',
+        intent: this.reject(input.client_intent_id, rejection.reason_code, now, rejection.detail),
+        reason_code: rejection.reason_code,
+        plan_conflict: false,
+        port_called: false,
+      } };
+    }
+
+    this.advance(input.client_intent_id, 'awaiting_submit', now, null, '意图已建立，准备提交');
     this.advance(input.client_intent_id, 'submitted', now, null, '已记录提交尝试，等待受理回报');
+    const port = this.submitPort;
+    let dispatched = false;
+    return {
+      kind: 'prepared',
+      dispatch: () => {
+        if (dispatched) {
+          throw new TradeError('trade_duplicate_id', '提交尝试已被消费', {});
+        }
+        dispatched = true;
+        return this.dispatchSubmission(port, input, clientOrderId);
+      },
+    };
+  }
+
+  private dispatchSubmission(
+    port: IntentSubmitPort,
+    input: OrderIntentSubmitInput,
+    clientOrderId: string,
+  ): OrderIntentSubmitOutcome {
+    const { scope, now } = input;
     let ack: IntentSubmitAck;
     try {
-      ack = this.submitPort.submit({
+      ack = port.submit({
         scope,
         client_intent_id: input.client_intent_id,
         client_order_id: clientOrderId,
