@@ -26,6 +26,7 @@
 | 延迟 / 重复回报 | `OrderIntentManager.applyReport`：按 `report_id` 去重，状态不倒退 |
 | 重启识别 | `OrderIntentManager.resume` + `OrderIntentStore` |
 | 占用口径 | `intentOccupancy` / `summarizeIntentOccupancy` |
+| #30 复用入口 | `createOrderIntentManager(db, scope, submit?)`：主进程一个对象完成生成标识、提交、查单对账、回报与查询 |
 
 ### 三条硬纪律
 
@@ -57,6 +58,22 @@
 - 领域码只取契约 §9.2 已有码：`duplicate_intent`、`intent_expired`、
   `unknown_state_reconcile_required`、`exchange_rejected`。**未自造同义拼写。**
 
+### 与 #30（手动交易台）的接口对齐
+
+- **标识生成只走一个入口**：`makeClientIntentId(scope, ulid)`。主进程生成 ULID 后调用它，
+  **不自己拼** `intent_<mode>_<account_id>_<ulid>` 字符串；形态与 `order_intents` 主键
+  `(mode, account_id, client_intent_id)` 一致。
+- **查询只走一个入口**：`OrderIntentManager.resume(clientIntentId)` 返回
+  `state` / `confirmed` / `needs_reconcile` / `order_state` / `recorded_quantity`，
+  直接满足「超时 / 回报延迟 / 重复回报只查单不重发」与「重启后识别已有意图」。
+- **一个对象装配**：`createOrderIntentManager(db, scope, submit?)` 把存储、管理器与可选提交端口
+  一次装好，主进程只持有它，不分别 new。
+- **不新增平行通道**：通道集合仍按契约 §12 冻结为
+  `trade:intent-submit` / `trade:intent-cancel`；渲染进程不传 `client_intent_id` 作为幂等键
+  （那是本票落地后在同一通道上的扩展）。
+- **不改 docs**：#30 的展示层字段见 docs PR #159（`desktop-ipc-contract` §10），
+  本票未改动 `docs/architecture/**`。
+
 ## 数据库迁移
 
 **本票不需要新增迁移。**
@@ -68,8 +85,8 @@
 - 契约 §8「与 #20 的边界」要求 T2 迁移**只加列**、不重复 `CREATE TABLE`；
   本票不需要新列，因此不产生第二套迁移、不动 `schema_migrations`。
 - 「查单 / 查成交」只读既有的 `orders` 与 `fills` 两张表（#27 建的）。
-- 迁移 Up/Down 的既有验证仍在 `apps/desktop/test/trade-migration.test.mjs`，
-  本票未改动该测试与迁移清单。
+- 既有迁移的 Up/Down 验证仍在 `apps/desktop/test/trade-migration.test.mjs`
+  （`npm test` 内的用例），本票未改动该测试与迁移清单。
 
 ## 配置
 
@@ -196,7 +213,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 | 约束 | 落实 |
 | :--- | :--- |
 | REQ-G-06 证据包 | 本目录：实际运行命令、迁移与配置说明、演示步骤、测试摘要、已知问题、本版不做清单、NOT VERIFIED |
-| 真实自动化断言 | 17 条用例全部有实质断言，无 `.skip`、无空断言；`npm test` 343/343 通过、0 skipped |
+| 真实自动化断言 | 18 条用例全部有实质断言，无 `.skip`、无空断言；`npm test` 344/344 通过、0 skipped |
 | 数据库变更附 Up/Down | **本票无数据库变更**（复用 #20 的 `order_intents`，不新增列、不新增表）；既有迁移的 Up/Down 验证由 #27 票的 `trade-migration.test.mjs` 覆盖，本票未改动 |
 | 端口支持环境变量 | 本模块与本票测试**不监听任何端口**；临时库路径由 `os.tmpdir()` 给出 |
 | 不读 / 输出真实凭证 | 全部使用合成数据；字段白名单断言 + spy 通道 0 调用；`marker-check.mjs` 脱敏链路仍成立 |
@@ -208,7 +225,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 
 | 门禁 | 命令 | 结果 |
 | :--- | :--- | :--- |
-| 全量测试 | `cd apps/desktop && npm test` | 343/343 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规（原始日志 `npm-test.txt`） |
+| 全量测试 | `cd apps/desktop && npm test` | 344/344 pass，0 fail，0 skipped；build 成功；三项 scan 均 0 违规（原始日志 `npm-test.txt`） |
 | 类型检查 | `cd apps/desktop && npm run typecheck` | exit 0（`typecheck.txt`） |
 | 构建 | `cd apps/desktop && npm run build` | exit 0（`build.txt`） |
 | IPC 扫描 | `npm run scan:ipc` | 0 违规（`scan-ipc.txt`） |
@@ -218,7 +235,7 @@ git diff --check ae4523dfdc701222e58eeff478cbeba43564c6cd..HEAD
 | 空白检查 | `git diff --check ae4523df..HEAD` | exit 0（`git-diff-check.txt`） |
 
 原始日志：`npm-test.txt`、`typecheck.txt`、`build.txt`、`scan-ipc.txt`、
-scan-storage.txt`、`scan-trade.txt`、`git-diff-check.txt`；
+`scan-storage.txt`、`scan-trade.txt`、`git-diff-check.txt`；
 演示摘要：`demo/demo-output.json`。
 
 ## 已知问题

@@ -1487,3 +1487,25 @@ export class OrderIntentManager {
     };
   }
 }
+
+/**
+ * 绑定命名空间的意图管理器入口（主进程 / IPC 层**只调这个**）。
+ *
+ * 为什么要一个工厂：契约 §12 的 `trade:intent-submit` 由主进程处理，
+ * 主进程不该自己拼 `client_intent_id`，也不该分别构造存储与管理器。
+ * 这里一次给出：
+ *
+ * - 生成标识：`makeClientIntentId(scope, ulid)`（纯函数，ULID 由主进程生成）；
+ * - 提交 / 查单对账 / 回报：`submit` / `reconcile` / `applyReport`；
+ * - 查询状态与已确认结果：`resume(clientIntentId)`（含 `confirmed`、`needs_reconcile`）。
+ *
+ * **不新增任何 IPC 通道**：通道集合仍按契约 §12 冻结为
+ * `trade:intent-submit` / `trade:intent-cancel`，本工厂只提供领域入口。
+ */
+export function createOrderIntentManager(
+  db: TradeSqlPort,
+  scope: TradeScope,
+  submit?: IntentSubmitPort,
+): OrderIntentManager {
+  return new OrderIntentManager(new OrderIntentStore(db, scope), { submit });
+}

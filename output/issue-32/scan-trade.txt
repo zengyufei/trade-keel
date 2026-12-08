@@ -1,5 +1,5 @@
 # 命令：cd apps/desktop && npm run scan:trade
-# 采集时间（UTC）：2026-12-08T09:36:01Z
+# 采集时间（UTC）：2026-12-08T09:49:14Z
 
 
 > trade-keel-desktop@0.1.0 scan:trade

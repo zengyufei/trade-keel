@@ -27,6 +27,7 @@ import {
   assertClientIntentId,
   assertIntentTransition,
   canTransitionIntent,
+  createOrderIntentManager,
   findIntentTransitionPath,
   makeClientIntentId,
   makeClientOrderId,
@@ -773,5 +774,34 @@ test('AC4 失败注入与持久化重启下的证据保留关联标识、可复�
   assert.equal(first.intent.request_id, 'req-alpha-0001');
   assert.equal(first.intent.client_intent_id, INTENT_ID);
   assert.equal(first.intent.history.length > 0, true);
+  driver.close();
+});
+
+test('#30 复用入口：createOrderIntentManager 一个对象完成生成标识、提交与查询', () => {
+  const driver = openDb(tempDbPath());
+  const executor = new SandboxExecutor(new TradeRepository(driver, SCOPE));
+  const port = makeSubmitPort(executor, 'accepted');
+  const manager = createOrderIntentManager(driver, SCOPE, port);
+
+  // 主进程自己生成 ULID，只调领域入口拼标识（不自己拼字符串）。
+  const intentId = makeClientIntentId(SCOPE, ULID);
+  const submitted = manager.submit(makeSubmitInput({ client_intent_id: intentId }));
+  assert.equal(submitted.outcome, 'created');
+  assert.equal(submitted.intent.state, 'filled');
+
+  // 查询入口：按 client_intent_id 取回状态与已确认结果。
+  const resumed = manager.resume(intentId);
+  assert.equal(resumed.intent.state, 'filled');
+  assert.equal(resumed.confirmed, true);
+  assert.equal(resumed.needs_reconcile, false);
+  assert.equal(resumed.recorded_quantity, '3.00000000');
+  assert.equal(resumed.intent.occupied_risk, '0.00000000');
+  assert.equal(resumed.intent.exposure_handover, true);
+
+  // 重复提交仍命中同一意图（#30 的超时/重复回报路径直接复用）。
+  const again = manager.submit(makeSubmitInput({ client_intent_id: intentId }));
+  assert.equal(again.outcome, 'duplicate');
+  assert.equal(again.submitted, false);
+  assert.equal(port.calls.length, 1);
   driver.close();
 });

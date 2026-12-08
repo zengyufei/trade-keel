@@ -257,6 +257,7 @@ export {
   assertClientIntentId,
   assertIntentTransition,
   canTransitionIntent,
+  createOrderIntentManager,
   findIntentTransitionPath,
   intentDeadline,
   intentOccupancy,
