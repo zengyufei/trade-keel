@@ -98,3 +98,16 @@
 | IPC 清单 | `ipc_manifest` | 通道名、方向、参数 schema 与返回类型的唯一事实源（`apps/desktop/src/main/ipc-manifest.ts`）；`host-ipc.ts`、preload 与测试都从这里派生 | route table、channel list | ADR-0009 |
 | IPC 错误码 | `ipc_error_code` | 跨 IPC 的稳定错误码，仅 `ipc_forbidden`（sender/来源被拒）、`ipc_bad_args`（参数不合法）、`ipc_internal`（宿主内部错误）；不得按调用泄露细节 | error message、status | ADR-0009 |
 | 合成标记 | `synthetic_secret_marker` | 只用于验证脱敏链路的测试字符串，不是真实凭证；证据必须证明它不出现在快照、错误、日志或 UI | 测试专用字符串、dummy secret | REQ-G-03、ADR-0009 |
+
+---
+
+## 7. 策略 A 执行术语
+
+> **唯一事实源**：`docs/architecture/t2-execution-contract.md` §7.3 与 §10.4。本表只固定代码标识与禁止混用的近义词，公式以契约正文为准。
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 每单位标的的计划亏损 | `R_trade` | 全部入场回报对账完成后锁定一次的计划亏损（每单位标的口径）：含价差、入场费分摊、预计平仓吃单费、止损滑点缓冲与永续资金费缓冲；`P` 取实际成交均价而非 `P_plan`，`S` 取按 tick 向不利方向取整后的初始止损价 | 计划风险、名义 1R、初始风险金额 | #148、契约 §7.3 |
+| 单位标的净收益 | `net_gain_per_unit` | 逐报价评估得到的扣费后收益：方向 × (报价 − 实际成交均价) − 入场费分摊 − 预计平仓吃单费 − 资金费缓冲；`+nR` 判定以它与 `n × R_trade` 比较，不反解价位 | 毛价差、名义浮盈、账面收益 | #148、契约 §7.3 |
+| 扣费保本价 | `fee_breakeven_price` | 同一净收益公式在 `n=0` 的解（净收益为 0 的报价），按 tick 取整、只收紧不放宽；不再使用 `entry × (1 ± 2×fee)` 的简化式 | 保本价、零成本价、盈亏平衡价 | #148、契约 §7.3 |
+| 到期继续扫描 | `expired_rescan` | setup 在 `t0` 后第 13 根 5m 未触发即到期结束（`rejection_reason=intent_expired`），但不终止本轮扫描；后续新的 1h 收盘可形成新 setup，一轮回放最多产生一次自动入场机会 | 过期终止、重开一轮、回测重启 | #148、契约 §10.4 |
