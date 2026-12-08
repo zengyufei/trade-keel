@@ -1,0 +1,61 @@
+{
+  "drill": "k1-backup-restore",
+  "verdict": "pass",
+  "failures": [],
+  "host": "darwin/arm64",
+  "source": {
+    "database": "tk_test_issue23_pg18_source",
+    "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "database_bytes": 8287935,
+    "candle_rows": 96,
+    "task_rows": 5
+  },
+  "target": {
+    "database": "tk_test_issue23_pg18_restore_target",
+    "server_version": "18.7 (Debian 18.7-1.pgdg13+5)",
+    "database_bytes": 8263359,
+    "candle_rows": 96,
+    "task_rows": 5,
+    "independent_target": true
+  },
+  "backup": {
+    "artifact": "tk_test_issue23_pg18_source-20261208T105640Z.tkbk",
+    "artifact_bytes": 11022,
+    "artifact_sha256": "7fc58de92246faf327cbd568d159ea7c371d075a1b6cf9d7e66ec4b71a341a4c",
+    "plaintext_bytes": 10853,
+    "plaintext_sha256": "b380d3cc287ef4d2dbae02fa8b012f29a9969e3fea0db6be3efd0497676b6ca8",
+    "key_label": "k1-drill-pg18",
+    "key_derivation": "raw-aes-256",
+    "elapsed_ms": 129,
+    "invocation": "docker exec -i tk23-pg18-tk23.F7I7wj-src pg_dump --format=custom --no-owner --no-privileges --dbname=tk_test_issue23_pg18_source --username=kline"
+  },
+  "checksum_verification": {
+    "recorded": "7fc58de92246faf327cbd568d159ea7c371d075a1b6cf9d7e66ec4b71a341a4c",
+    "actual": "7fc58de92246faf327cbd568d159ea7c371d075a1b6cf9d7e66ec4b71a341a4c",
+    "verified": true
+  },
+  "restore": {
+    "plaintext_bytes": 10853,
+    "plaintext_digest_verified": true,
+    "elapsed_ms": 62,
+    "invocation": "docker exec -i tk23-pg18-tk23.F7I7wj-dst pg_restore --no-owner --no-privileges --exit-on-error --single-transaction --dbname=tk_test_issue23_pg18_restore_target --username=kline"
+  },
+  "reconciliation": {
+    "source": "tk_test_issue23_pg18_source",
+    "target": "tk_test_issue23_pg18_restore_target",
+    "mismatches": []
+  },
+  "source_unchanged": {
+    "source": "tk_test_issue23_pg18_source",
+    "target": "tk_test_issue23_pg18_source",
+    "mismatches": []
+  },
+  "scope_note": "本次备份数据量与耗时来自演练时的小样本，不得当作首版数据量或月度可用性承诺。",
+  "not_verified": [
+    "首版数据量下的备份与恢复耗时未验证：本次只演练已入库小样本",
+    "月度可用性、RPO 或 RTO 承诺未验证：本票不做可用性承诺",
+    "异地存储与备份与数据不同盘的归档流程未验证",
+    "真机 TLS（sslmode=require / verify-ca / verify-full）未验证",
+    "生产密钥托管流程未验证：本次密钥只来自运行时环境变量，未验证长期保管与轮换"
+  ]
+}

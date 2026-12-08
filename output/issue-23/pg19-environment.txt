@@ -1,0 +1,14 @@
+label: pg19
+source image: postgres:19
+source image digest: postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+target image: postgres:19
+target image digest: postgres@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+source server: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+target server: postgres (PostgreSQL) 19.0 (Debian 19.0-2.pgdg13+1)
+source endpoint: <redacted>:32800
+target endpoint: <redacted>:32801
+source database: tk_test_issue23_pg19_source
+target database: tk_test_issue23_pg19_restore_target
+host: Darwin 27.0.0 arm64
+go: go version go1.27.4 darwin/arm64
+docker engine: 29.8.2

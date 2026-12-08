@@ -1,0 +1,13 @@
+=== RUN   TestDrillIntegration
+--- PASS: TestDrillIntegration (2.62s)
+=== RUN   TestDrillFailsWhenTheRestoreFails
+--- PASS: TestDrillFailsWhenTheRestoreFails (0.39s)
+=== RUN   TestDrillRefusesANonEmptyTarget
+--- PASS: TestDrillRefusesANonEmptyTarget (0.32s)
+=== RUN   TestDrillRefusesTheSourceAsTarget
+--- PASS: TestDrillRefusesTheSourceAsTarget (0.08s)
+=== RUN   TestReconcileDetectsTargetDrift
+expected drift detected: table_digest candle: the table content digest differs (source=690d93638bab59b84cadddbaece58d84825fa15f4270ba9e70540de4b4f0a450 target=ab697331992f497990ffa27ba253e73d4ee6f3e140c88a7ea2455835262e3809)
+--- PASS: TestReconcileDetectsTargetDrift (0.44s)
+PASS
+ok  	github.com/zengyufei/trade-keel/services/kline/internal/drilltest	3.953s
