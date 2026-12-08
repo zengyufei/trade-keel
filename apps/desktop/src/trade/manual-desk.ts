@@ -207,7 +207,7 @@ export class ManualDesk {
     this.assertExecutable();
     const order = this.findOrderByIntent(clientIntentId);
     if (!CANCELABLE_ORDER_STATES.includes(order.state)) {
-      throw new TradeError('trade_invalid_argument', '该委托已不可撤销', {
+      throw new TradeError('trade_state_conflict', '该委托已不可撤销', {
         order_state: order.state,
       });
     }
@@ -251,7 +251,7 @@ export class ManualDesk {
       });
     }
     if (position.state === 'closed') {
-      throw new TradeError('trade_invalid_argument', '持仓已平，无需重复平仓', {
+      throw new TradeError('trade_state_conflict', '持仓已平，无需重复平仓', {
         position_state: position.state,
       });
     }
@@ -494,11 +494,11 @@ export class ManualDesk {
       return;
     }
     if (this.isManualPosition(existing.position_id)) {
-      throw new TradeError('trade_invalid_argument', '同品种已有手动模拟持仓，本阶段不支持手动加仓', {
+      throw new TradeError('trade_position_conflict', '同品种已有手动模拟持仓，本阶段不支持手动加仓', {
         instId_length: instId.length,
       });
     }
-    throw new TradeError('trade_invalid_argument', '同品种已有非手动持仓，手动单不得并入策略仓位', {
+    throw new TradeError('trade_position_conflict', '同品种已有非手动持仓，手动单不得并入策略仓位', {
       instId_length: instId.length,
     });
   }

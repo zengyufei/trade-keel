@@ -28,6 +28,10 @@ export type TradeErrorCode =
   | 'trade_fill_plan_mismatch'
   /** reduce-only / 现货仅卖归属可卖数量的执行保护被触发。 */
   | 'trade_reduce_only_violation'
+  /** 实体存在但当前状态不允许该操作（撤销已成交委托、重复平仓…）。 */
+  | 'trade_state_conflict'
+  /** 持仓归属或同币互斥冲突（手动单并入策略仓、已有非手动持仓…）。 */
+  | 'trade_position_conflict'
   /** 实体不存在。 */
   | 'trade_entity_not_found'
   /** 标识重复（本作用域内）。 */

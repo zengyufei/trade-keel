@@ -25,7 +25,7 @@ import type { PositionSource, ProtectionStatus } from './position-view';
 const DECIMAL_STRING = /^\d+(?:\.\d+)?$/;
 
 /** 非空字符串（长度上限同时限制注入面）。 */
-const SHORT_STRING = /^[A-Za-z0-9_.:-]{1,64}$/;
+const SHORT_STRING = /^[A-Za-z0-9_.:-]{1,120}$/;
 
 export type TradeSide = 'buy' | 'sell';
 export type TradeOrderType = 'limit' | 'market';
@@ -103,11 +103,11 @@ export interface TradePositionView {
 
 /** 预算 / 资金占用视图（白名单）。 */
 export interface TradeBudgetView {
-  readonly base_equity: string;
-  readonly total_equity: string;
+  readonly initial_capital: string;
+  readonly capital_base: string;
   readonly net_deposit: string;
-  readonly day_reserved: string;
-  readonly swing_reserved: string;
+  readonly day_occupied: string;
+  readonly swing_occupied: string;
   readonly high_water: string;
   /** 资金占用：未平仓持仓保证金合计。 */
   readonly reserved_margin: string;

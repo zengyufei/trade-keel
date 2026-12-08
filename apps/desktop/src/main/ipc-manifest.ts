@@ -253,6 +253,8 @@ export const TRADE_IPC_ERROR_CODES = [
   'trade_invalid_argument',
   'trade_instrument_incomplete',
   'trade_reduce_only_violation',
+  'trade_state_conflict',
+  'trade_position_conflict',
 ] as const;
 
 export type TradeIpcErrorCode = (typeof TRADE_IPC_ERROR_CODES)[number];
@@ -265,6 +267,8 @@ export const TRADE_ERROR_MESSAGES: Readonly<Record<TradeIpcErrorCode, string>> =
   trade_invalid_argument: 'trade_invalid_argument: 交易参数不合法',
   trade_instrument_incomplete: 'trade_instrument_incomplete: 标的参数不可核验',
   trade_reduce_only_violation: 'trade_reduce_only_violation: reduce-only 约束被触发',
+  trade_state_conflict: 'trade_state_conflict: 当前状态不允许该操作',
+  trade_position_conflict: 'trade_position_conflict: 持仓归属或互斥约束冲突',
 };
 
 export function isTradeIpcErrorCode(value: unknown): value is TradeIpcErrorCode {

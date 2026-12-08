@@ -10,10 +10,10 @@
   "executable": true,
   "execution_label": "本地模拟执行入口可用",
   "namespace": "sandbox/acct_sandbox_local",
-  "updated_at": "2026-12-08T14:31:31.420Z",
+  "updated_at": "2026-12-08T14:48:55.346Z",
   "positions": [
     {
-      "position_id": "pos-cli_manual_intent_sandbox_acct_sandbox_local_manual0001",
+      "position_id": "pos-cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
       "inst_id": "BTC-USDT",
       "direction": "long",
       "state": "open",
@@ -34,8 +34,8 @@
   ],
   "orders": [
     {
-      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_manual0002",
-      "client_intent_id": "intent_sandbox_acct_sandbox_local_manual0002",
+      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4",
+      "client_intent_id": "intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4",
       "inst_id": "ETH-USDT",
       "side": "buy",
       "order_type": "limit",
@@ -49,8 +49,8 @@
       "cancelable": false
     },
     {
-      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_manual0001",
-      "client_intent_id": "intent_sandbox_acct_sandbox_local_manual0001",
+      "client_order_id": "cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
+      "client_intent_id": "intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F",
       "inst_id": "BTC-USDT",
       "side": "buy",
       "order_type": "market",
@@ -65,11 +65,11 @@
     }
   ],
   "budget": {
-    "base_equity": "0.00000000",
-    "total_equity": "0.00000000",
+    "initial_capital": "0.00000000",
+    "capital_base": "0.00000000",
     "net_deposit": "0.00000000",
-    "day_reserved": "0.00000000",
-    "swing_reserved": "0.00000000",
+    "day_occupied": "0.00000000",
+    "swing_occupied": "0.00000000",
     "high_water": "0.00000000",
     "reserved_margin": "1000.00000000",
     "realized_pnl": "0.00000000"

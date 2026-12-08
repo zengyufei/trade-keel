@@ -1,10 +1,10 @@
-# 建库完成：issue30-ev2.db
+# 建库完成：issue30-ev3.db
 # 沙盘会话命名空间：sandbox/acct_sandbox_local
-# 沙盘市价买入 0.010 BTC-USDT → filled（委托 cli_manual_intent_sandbox_acct_sandbox_local_manual0001 状态 filled）
+# 沙盘市价买入 0.010 BTC-USDT → filled（委托 cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F 状态 filled）
 # 沙盘限价挂单 ETH-USDT（远离市价，不成交）→ open
-# 沙盘撤单 intent_sandbox_acct_sandbox_local_manual0002 → canceled（委托 cli_manual_intent_sandbox_acct_sandbox_local_manual0002 已撤销）
+# 沙盘撤单 intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4 → canceled（委托 cli_manual_intent_sandbox_acct_sandbox_local_4FTHC34J0K8TV95FDJCEQ9M0S4 已撤销）
 # 沙盘快照已写出：持仓 1 行
-# 沙盘全平 pos-cli_manual_intent_sandbox_acct_sandbox_local_manual0001 → filled（持仓 pos-cli_manual_intent_sandbox_acct_sandbox_local_manual0001 已平仓，成交 0.01000000）
+# 沙盘全平 pos-cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F → filled（持仓 pos-cli_manual_intent_sandbox_acct_sandbox_local_5EJ4AHVFTCVTQ08VW67E7B2F8F 已平仓，成交 0.01000000）
 # 沙盘收尾快照：持仓 1 行 / 委托 3 行 / 一致性 true
 # demo 快照已写出：命名空间 demo/acct_demo_local / 可执行 false / 持仓 1 行
 # demo 写通道被拒：trade_mode_not_executable（本阶段只有沙盘有本地模拟执行入口）

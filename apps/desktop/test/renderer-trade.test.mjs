@@ -9,11 +9,11 @@ import { createFakeDom, readProjectFile } from './fake-dom.mjs';
 
 function budget(overrides = {}) {
   return {
-    base_equity: '10000.00',
-    total_equity: '10000.00',
+    initial_capital: '10000.00',
+    capital_base: '10000.00',
     net_deposit: '10000.00',
-    day_reserved: '0.00',
-    swing_reserved: '0.00',
+    day_occupied: '0.00',
+    swing_occupied: '0.00',
     high_water: '10000.00',
     reserved_margin: '25.00',
     realized_pnl: '0.00',

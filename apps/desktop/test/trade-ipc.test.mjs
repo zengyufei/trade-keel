@@ -84,6 +84,16 @@ test('四个交易通道都已注册；交易快照是只读白名单', async ()
     assert.equal(snapshot.mode_label, '沙盘');
     assert.equal(snapshot.executable, true);
     assert.equal(snapshot.connection_state, 'connected');
+    assert.deepEqual(Object.keys(snapshot.budget).sort(), [
+      'initial_capital',
+      'capital_base',
+      'net_deposit',
+      'day_occupied',
+      'swing_occupied',
+      'high_water',
+      'reserved_margin',
+      'realized_pnl',
+    ].sort());
     assert.deepEqual(Object.keys(snapshot).sort(), [
       'account_display_name',
       'account_id',
@@ -124,6 +134,11 @@ test('手动闭环走真实 IPC：下单成交 → 持仓行四要素 → 平仓
     );
     assert.equal(submitted.state, 'filled');
     assert.ok(submitted.client_intent_id.startsWith('intent_sandbox_acct_sandbox_ipc_'));
+    assert.match(
+      submitted.client_intent_id,
+      /^intent_sandbox_acct_sandbox_ipc_[0-9A-Z]{26}$/,
+      '后缀必须是 #32 形态的 26 位 Crockford base32，且不是会话内自增序号',
+    );
     let snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
     assert.equal(snapshot.positions.length, 1);
     const [position] = snapshot.positions;
@@ -142,6 +157,14 @@ test('手动闭环走真实 IPC：下单成交 → 持仓行四要素 → 平仓
     snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
     assert.equal(snapshot.positions[0].state, 'closed');
     assert.equal(snapshot.budget.reserved_margin, '0.00000000');
+    await assert.rejects(
+      () =>
+        ipcMain.invoke(IPC_CHANNELS.tradePositionClose, createEvent(mainFrame), {
+          position_id: position.position_id,
+        }),
+      error => error.code === 'trade_state_conflict',
+      '重复平仓是状态冲突，不是入参形态错误',
+    );
   } finally {
     session.close();
   }
@@ -200,6 +223,26 @@ test('参数白名单是精确集合：未知字段 / 非十进制数量 / 路�
     session.close();
   }
 });
+test('重复撤销已撤委托走真实 IPC：trade_state_conflict', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const submitted = await ipcMain.invoke(
+      IPC_CHANNELS.tradeIntentSubmit,
+      createEvent(mainFrame),
+      intent({ order_type: 'limit', limit_price: '90000.00' }),
+    );
+    const cancelArgs = [{ client_intent_id: submitted.client_intent_id }];
+    await ipcMain.invoke(IPC_CHANNELS.tradeIntentCancel, createEvent(mainFrame), ...cancelArgs);
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.tradeIntentCancel, createEvent(mainFrame), ...cancelArgs),
+      error => error.code === 'trade_state_conflict',
+    );
+  } finally {
+    session.close();
+  }
+});
+
 test('sender 不在白名单：四个通道都回 ipc_forbidden', async () => {
   const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
   const { ipcMain } = setup(session);

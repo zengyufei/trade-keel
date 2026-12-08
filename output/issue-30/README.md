@@ -1,7 +1,7 @@
 # #30 T2 手动模拟闭环、持仓视图与模式标识（FrontendBot）
 
 工单：<https://github.com/zengyufei/trade-keel/issues/30>
-分支：`feat/fe-30-t2-manual-desk`（base `origin/main` `ae4523df`）
+分支：`feat/fe-30-t2-manual-desk`（base `origin/main` `4226631`）
 契约：桌面 IPC 契约见 ArchBot 的 docs PR **#159**（`docs/architecture/desktop-ipc-contract.md` §10 字段白名单、§12 四个交易通道）。
 本票不改契约文档，只按 #159 实现；#159 里与本实现有出入的两处已在 PR 正文列出，请 ArchBot 同步修订 #159。
 
@@ -38,7 +38,7 @@ npm ci                # 需要时
 npm test              # build + node --test + scan:ipc + scan:storage + scan:trade
 npm run typecheck
 cd ../..
-git diff --check ae4523df..HEAD
+git diff --check 4226631..HEAD
 ```
 
 取证样本（合成数据，不连交易所、不读凭证）：
@@ -75,9 +75,9 @@ done
 
 ## 4. 测试摘要
 
-`npm test`：**447 passed / 0 failed / 0 skipped**（含 build、`node --test`、`scan:ipc`、`scan:storage`、`scan:trade`）。
+`npm test`：**448 passed / 0 failed / 0 skipped**（含 build、`node --test`、`scan:ipc`、`scan:storage`、`scan:trade`）。
 
-本票新增用例（23 条；447 = main 现有 424 + 本票 23）：
+本票新增用例（24 条；448 = main 现有 424 + 本票 24）：
 
 | 文件 | 例数 | 覆盖 |
 | --- | --- | --- |

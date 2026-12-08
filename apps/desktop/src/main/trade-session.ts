@@ -108,11 +108,13 @@ export class TradeSession implements TradeSessionPort {
     const riskState = this.repository.getRiskState(scope);
 
     const budget: TradeBudgetView = {
-      base_equity: riskState?.base_equity ?? '0.00000000',
-      total_equity: riskState?.total_equity ?? '0.00000000',
+      // SQLite risk_state 的列叫 base_equity / total_equity；这里只在 IPC 边界映射成
+      // #166 冻结的领域字段 initial_capital / capital_base，不改库表、不另算预算口径。
+      initial_capital: riskState?.base_equity ?? '0.00000000',
+      capital_base: riskState?.total_equity ?? '0.00000000',
       net_deposit: riskState?.net_deposit ?? '0.00000000',
-      day_reserved: riskState?.day_reserved ?? '0.00000000',
-      swing_reserved: riskState?.swing_reserved ?? '0.00000000',
+      day_occupied: riskState?.day_reserved ?? '0.00000000',
+      swing_occupied: riskState?.swing_reserved ?? '0.00000000',
       high_water: riskState?.high_water ?? '0.00000000',
       reserved_margin: consistency.reserved_margin,
       realized_pnl: riskState?.realized_pnl ?? '0.00000000',
@@ -218,16 +220,15 @@ export class TradeSession implements TradeSessionPort {
     }
   }
 
-  private intentSequence = 0;
-
   private nextIntentId(): string {
-    this.intentSequence += 1;
-    // 复用 #32 冻结的意图标识生成器（契约 §3）：`intent_<mode>_<account_id>_<suffix>`，
-    // 本票不另写一份标识规则，后缀用 `manual` + 4 位序号。
-    return makeClientIntentId(
-      this.scope,
-      `manual${String(this.intentSequence).padStart(4, '0')}`,
-    );
+    // 复用 #32 冻结的意图标识生成器（契约 §3）：`intent_<mode>_<account_id>_<suffix>`。
+    // 后缀取随机 26 位（取自固定的 Crockford base32 字母表），满足 #32 的 6–64 位形态；
+    // 不用会话内自增序号，重启后不会从同一个后缀重排。
+    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const bytes = new Uint8Array(26);
+    crypto.getRandomValues(bytes);
+    const suffix = Array.from(bytes, value => alphabet[value % alphabet.length]).join('');
+    return makeClientIntentId(this.scope, suffix);
   }
 
   private nowIso(): string {

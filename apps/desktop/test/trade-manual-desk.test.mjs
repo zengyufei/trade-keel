@@ -184,7 +184,7 @@ test('手动单不并入非手动持仓：同品种已有策略仓时拒绝开�
           quantity: '0.001',
           reference_price: '100000.00',
         }),
-      error => error.code === 'trade_invalid_argument',
+      error => error.code === 'trade_position_conflict',
       '不得把手动单并入策略持仓',
     );
   });
@@ -204,7 +204,7 @@ test('撤单只能对未成交完的委托生效', () => {
     assert.equal(filled.state, 'filled');
     assert.throws(
       () => desk.cancel(filled.client_intent_id),
-      error => error.code === 'trade_invalid_argument',
+      error => error.code === 'trade_state_conflict',
     );
     assert.throws(
       () => desk.cancel('intent_sandbox_acct_issue_42_9999'),
