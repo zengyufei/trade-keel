@@ -1,6 +1,6 @@
 # Issue #170 验收证据
 
-- 基线：`b78c4c6eb0593b13f6a958cb0c14fb556fdaaefb`（PR #177 合并提交，也是本 PR 的实际 base）
+- 基线：`b78c4c6eb0593b13f6a958cb0c14fb556fdaaefb`（PR #177 合并提交，也是 PR #181 的实际 base）
 - 改动：`trade_mode_not_executable` 时以单次 `advance(..., 'canceled', ...)` 终结占位意图；既有迁移路径实算为 `submitted → cancel_pending → canceled`，一次写入得到同样两条历史且两步 `reason_code` 均为 `null`，避免第二次写入失败留下悬挂 `cancel_pending`。
 - 错误码：对外稳定码始终为 `trade_mode_not_executable`，不新增错误码或原因码、不复用 `intent_expired`、不改 IPC 契约。
 - 终结诊断：终结成功与失败均构造新的 `TradeError`，保留端口原 code / message / detail，不就地修改端口错误对象；成功补 `termination_recorded: true`，失败补 `termination_recorded: false`。
