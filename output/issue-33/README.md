@@ -15,7 +15,7 @@
 
 ## 返工（ReviewBot Attempt 1/2，retry-1）
 
-- **Blocker（已修复）**：旧默认 `Retention=1024 > SendQueue=256`，窗口内游标可能被接受后因重放溢出发送队列而被 `slow_consumer` 关闭，§9.3 恢复被误报成功。采用修复方向 (b)：默认发送队列升至 `2048`，并强制 `SendQueue >= Retention`；`cursor_expired` 的拒绝码语义未改。证据：`TestCursorInsideTheRetainedWindowIsAlwaysServable`、`TestOptionsFromEnvironment*` 三组不变量用例。
+- **Blocker（已修复）**：旧默认 `Retention=1024 > SendQueue=256`，窗口内游标可能被接受后因重放溢出发送队列而被 `slow_consumer` 关闭，§9.3 恢复被误报成功。采用修复方向 (b)：默认发送队列升至 `2048`，并强制 `SendQueue >= Retention`；`cursor_expired` 的拒绝码语义未改。证据：`TestCursorInsideTheRetainedWindowIsAlwaysServable`，以及四个不变量用例 `TestOptionsFromEnvironmentReadsTheThreeAdjustableValues`、`TestOptionsFromEnvironmentKeepsTheDefaults`、`TestOptionsFromEnvironmentRefusesAnInvalidValue`、`TestOptionsFromEnvironmentRefusesAQueueSmallerThanTheWindow`。
 - **ArchBot 裁决 (A)（已实现）**：`Restore()` 在 REST `freshness.health == unavailable` 时不宣告恢复、不重订，即使缺口过滤后为空；证据：`TestRestoreDoesNotResumeOnUnavailableHealth`。
 - **消费者增强**：`slow_consumer` 关闭后重新建连、重新补缺、不带 `cursor` 重订；心跳看门狗仅由心跳帧刷新；默认读截止从 10s 提到 60s；存储按上限淘汰最旧 K 线；轮询源读库错误不再让整个 `serve` 退出、`seen` 按回看窗口淘汰；保留窗口裁剪改为复制切片；Server 删除未用字段。
 
@@ -45,7 +45,7 @@
 | REQ-K2-04：事件带去重时间键、事件序号/游标、收盘状态，区分未收盘更新、最终收盘与服务状态 | 满足 | `kline.update` / `kline.closed` / `service.status` 三类事件，各自带 `seq`、`event_id`、`candle.open_time`+`revision`、`state`；`TestSubscribeAnswersFromSeqAndDeliversNewEvents`、`TestPollerPublishesCandlesAndStatusOnce` |
 | REQ-G-02：事件带显式版本号；不兼容时消费方拒绝依赖，不静默回退 | 满足 | 每个事件带 `contract_version`；消费者对不兼容主版本返回 `ErrIncompatibleContract` 且不写入存储（`TestConsumerRefusesAnIncompatibleEventVersion`）；服务端对不兼容版本回 `contract_version_unsupported` 并关闭连接 |
 | 断线后按游标续订，按 `(instId, bar, open_time)` 去重；重复事件、边界重叠与覆盖规则可重现 | 满足 | `TestRestoreAfterDisconnectHasNoDuplicateAndNoGap`（含重复事件、REST/订阅边界重叠、修订覆盖） |
-| REQ-K2-06：先 REST 补区间、确认覆盖、再恢复订阅；独立测试消费者能依文档完成断线恢复，最终无重复/缺口 | 满足 | `internal/streamclient` 是只读文档实现的独立消费者；`TestRestore*` 四个用例覆盖正常恢复、`cursor_expired` 回退扩窗、缺口不宣告恢复、`range_too_large` 切窗 |
+| REQ-K2-06：先 REST 补区间、确认覆盖、再恢复订阅；独立测试消费者能依文档完成断线恢复，最终无重复/缺口 | 满足 | `internal/streamclient` 是只读文档实现的独立消费者；七个 `TestRestore*` 用例覆盖正常恢复（`TestRestoreAfterDisconnectHasNoDuplicateAndNoGap`）、`cursor_expired` 回退扩窗（`TestRestoreWidensTheWindowWhenTheCursorExpired`）、缺口不宣告恢复（`TestRestoreRefusesToResumeWhileTheCoverageHasAGap`）、`range_too_large` 切窗（`TestRestoreSplitsARangeTooLargeWindow`）、`unavailable` 阻断（`TestRestoreDoesNotResumeOnUnavailableHealth`）、长断线完整重放（`TestRestoreAfterALongDisconnectReplaysEveryEvent`）、`slow_consumer` 恢复（`TestRestoreRecoversFromASlowConsumerClose`） |
 | 监听端口由环境变量动态指定 | 满足 | 订阅面与 REST 共用 `TRADE_KEEL_HTTP_PORT`；测试使用 `httptest` 动态端口 |
 
 ## 未冻结项取值
