@@ -30,7 +30,13 @@
 
 import { Decimal } from './decimal';
 import { isTradeError } from './errors';
-import { floorToLot, roundStopPrice, stopDistanceRatio, withinStopDistance } from './rounding';
+import {
+  floorToLot,
+  roundStopPrice,
+  STOP_DISTANCE_LIMIT,
+  stopDistanceRatio,
+  withinStopDistance,
+} from './rounding';
 
 export type SizingSide = 'long' | 'short';
 export type SizingProduct = 'spot' | 'perp';
@@ -328,11 +334,7 @@ export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
       ? rawStopPrice.compare(planPrice) < 0
       : rawStopPrice.compare(planPrice) > 0;
   if (
-    !withinStopDistance(planPrice, rawStopPrice) ||
-    rawStopPrice
-      .subtract(planPrice)
-      .abs()
-      .compare(planPrice.multiply(Decimal.parse('0.01'))) > 0
+    !withinStopDistance(planPrice, rawStopPrice, STOP_DISTANCE_LIMIT)
   ) {
     return reject('risk_stop_too_wide', { limit_count: 1 });
   }
@@ -363,11 +365,7 @@ export function planEntry(request: EntrySizingRequest): EntrySizingOutcome {
       ? stopPrice.compare(planPrice) < 0
       : stopPrice.compare(planPrice) > 0;
   if (
-    !withinStopDistance(planPrice, stopPrice) ||
-    stopPrice
-      .subtract(planPrice)
-      .abs()
-      .compare(planPrice.multiply(Decimal.parse('0.01'))) > 0
+    !withinStopDistance(planPrice, stopPrice, STOP_DISTANCE_LIMIT)
   ) {
     return reject('risk_stop_too_wide', { limit_count: 1 });
   }
