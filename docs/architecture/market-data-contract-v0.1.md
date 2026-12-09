@@ -346,6 +346,9 @@
 - 慢消费者不得静默丢事件：发送队列超过服务端上限时，服务端发 `error` `code=slow_consumer` 后关闭连接；消费方按 9.3 恢复。
 - 连接级 `error.code` 只使用本契约已定义的码：`contract_version_unsupported`、`invalid_request`、`slow_consumer`；实现不得自造新码。
 - 心跳：服务端按固定间隔发送 `heartbeat`（间隔待校准，见第 1 节）；客户端连续 3 个间隔未收到即重连。重连后按 9.3 处理。
+- **心跳的 `seq` 是连接级计数**，不占用任何频道的 `seq`。频道 `seq` 按 `(instId, bar)` 单调递增（见上），心跳若消耗频道序号，消费方会把它误判为丢事件。客户端判定丢事件时只按该频道**事件帧**的 `seq` 序列，不把心跳帧计入。
+- **帧表只列专有字段**：`op` / `type` 帧类型标识按 5.1 / 5.2，不在本表重复列出。心跳帧带 `type='heartbeat'` 与 `seq`、`server_time`，不带频道字段。
+- **订阅成功 ≠ 数据可用**：服务端对「标的目录中存在、但本部署未启用采集」的频道仍回 `subscribed`（该频道不产生事件）；`rejected` 的 `code` 仍只取 `unsupported_bar` / `instrument_not_found` / `cursor_expired`，本契约**不为「未启用」新增码**。消费方必须以 REST 的 `freshness`（`health`、`last_closed_open_time`）判定该频道在本部署是否可用：`unavailable` 表示本部署不提供该标的行情，此时不得把订阅成功当作数据可用、不得据此开仓，该频道按 9.3 保持未恢复。
 
 ### 9.3 先补缺、后续订（REQ-K2-06，规范顺序）
 
@@ -353,9 +356,17 @@
 
 1. 记录断线前最后一条已处理事件的 `seq` 与该 `(instId, bar)` 最后确认的 `closed` K 线 `open_time`。
 2. 用 REST `GET /api/v1/klines` 拉 `[最后确认 open_time, now)`，`only_closed=true`；若返回 `range_too_large`，按时间窗口切分直到覆盖完整区间。
-3. 校验 `coverage.gaps`：仍有缺口时不得宣告恢复；按 9.4 报告 `data_health`。
+3. 校验 `coverage.gaps`：仍有缺口时不得宣告恢复；「仍有缺口」按本节末尾的**未收盘尾部口径**判定（服务端返回的原始 `gaps` 含尾部段，不等于缺失）；按 9.4 报告 `data_health`。
 4. 覆盖确认后，用 `cursor=最后处理的 seq` 重新订阅；服务端若回 `cursor_expired`，回到第 2 步扩大补齐窗口，再不带 cursor 重订。
 5. 订阅恢复后按 `(candle_key, revision)` 去重覆盖；重叠区间的 `closed` 只保留更大 `revision`。
+
+**未收盘尾部不是缺口（冻结口径）**
+
+- 补齐窗口 `[最后确认 open_time, now)` 的右端落在**尚未收盘**的 K 线内时，窗口尾部必然有一段「最新已收盘 K 线收盘时刻 → `now`」的空档。那是仍在形成的 K 线，**不是数据缺口**。
+- 未解决缺口的判定基准是 `freshness.last_closed_open_time + bar 时长`（该 `(instId, bar)` 最新已收盘 K 线的收盘时刻）：gap 段的起点**早于**该时刻才算真实缺口；起点不早于该时刻的尾段不计。
+- 该口径**不改变服务端 `coverage` 的计算**（4.3 / 9.1 保持原样，服务端仍把尾部算进 `gaps` 与 `covered_ratio`）；过滤由消费方在判定「是否仍有缺口」时完成，服务端口径与消费方口径不得互相顶替。
+- `last_closed_open_time` 缺失或不可判定时（该窗口内没有任何已收盘 K 线），**不得**据此忽略任何 gap：全部 gap 视为真实缺口，该频道不得宣告恢复，且按 9.4 报 `unavailable`。
+- 消费方用自身时钟计算窗口右端；若服务端以 `invalid_time_range` 拒绝（`end > now`），必须用错误信封里的 `generated_at` 作为**新的窗口右端**重试同一窗口（不是原样重发同一窗口），避免时钟偏差把补齐变成永久拒绝。
 
 ### 9.4 数据健康输出（#36）
 
@@ -376,5 +387,7 @@
 
 - `data_age_ms = now − (last_closed_open_time + bar 时长)`，非负；时钟不可信时给 `null` 并置 `unavailable`，不得给 0。
 - `service.status` 无请求窗口，按该 `(instId, bar)` 最新已收盘 K 线判定，并额外带 `unresolved_gaps`（**未解决缺口段数**，不是根数）；存在未解决缺口时最高只能报 `delayed`。
+- `unresolved_gaps` 与 9.3 的缺口口径**完全一致**：未收盘尾部不计，起点早于最新已收盘 K 线收盘时刻的 gap 才计入段数；`last_closed_open_time` 缺失时全部 gap 计入，且此时 `health` 最高为 `unavailable`。
+- 上表「请求窗口 `coverage.gaps == []`」同样按 9.3 的口径判定：服务端返回的原始 `gaps` 为空，**或**其中的段全部是未收盘尾部段。直接拿服务端原始 `gaps` 非空判 `delayed`，会让任何以 `now` 收尾的窗口恒为 `delayed`。
 - 解除行情暂停需同时满足：所需收盘数据已补齐（`gaps == []`）且服务连接正常（非 `unavailable`）。只有连通或只有补齐都不够。
 - 输出字段必须与第 4.4 节一致，不得新增未列出的诊断字段；错误与状态文本按脱敏规则输出。
