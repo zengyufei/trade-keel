@@ -921,10 +921,15 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
   const manager = new OrderIntentManager(new OrderIntentStore(driver, DEMO_SCOPE), { submit: port });
 
   const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
+  let thrownError;
   assert.throws(
     () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: intentId })),
-    error => error.code === 'trade_mode_not_executable',
+    error => {
+      thrownError = error;
+      return error.code === 'trade_mode_not_executable';
+    },
   );
+  assert.equal(thrownError.code, 'trade_mode_not_executable');
   const rejected = manager.get(intentId);
   assert.equal(rejected.state, 'canceled');
   assert.equal(rejected.reason_code, null);
@@ -941,6 +946,24 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
   assert.equal(duplicate.intent.history.length, historyCount);
   assert.equal(manager.list().length, 1);
   assert.equal(countRows(driver, 'orders'), 0);
+  driver.close();
+});
+
+test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () => {
+  const driver = openDb(tempDbPath());
+  const executor = new SandboxExecutor(new TradeRepository(driver, DEMO_SCOPE));
+  const port = makeSubmitPort(executor, 'accepted');
+  const manager = new OrderIntentManager(new OrderIntentStore(driver, DEMO_SCOPE), { submit: port });
+  const advance = manager.advance.bind(manager);
+  manager.advance = (...args) => {
+    if (args[1] === 'canceled') throw new Error('injected transition failure');
+    return advance(...args);
+  };
+
+  assert.throws(
+    () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: makeClientIntentId(DEMO_SCOPE, ULID) })),
+    error => error.code === 'trade_mode_not_executable',
+  );
   driver.close();
 });
 
