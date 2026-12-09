@@ -139,3 +139,5 @@
 | 当前资金基数 | `capital_base` | 当前作用域的 `T`，按初始本金、已实现盈亏及入出金计算 | `budget_base`、`initial_capital`、`available_balance` | #31、执行契约 §4 |
 | 日内与波段占用 | `day_occupied` / `swing_occupied` | 各桶由订单和持仓占用的资金，已成交部分从订单转入持仓时计一次 | `reserved`、`reserved_margin`、桶余量 | #31、执行契约 §4 |
 | 账户可用余额 | `available_balance` | 当前作用域可用于下单的账户余额，与各桶剩余额度分别检查 | `available`、`day_remaining`、`swing_remaining` | #31、执行契约 §4 |
+| 停机标记 | `halt_flags` | 账户风险停机状态的规范字符串：`none` 或按固定顺序逗号连接的 `daily_stop`、`weekly_stop`、`drawdown_stop` 非空子集；各停机锁独立保留与解除，具体规则见执行契约 §5 | halt_reason、无序/重复的停机码字符串 | #34、执行契约 §5 |
+| 产品授权 | `instrument_authorization` | 某交易作用域对一个基础币和一个产品类别（`spot` / `perp`）新增风险的明确许可；未授权不代表禁止管理已有风险 | 币种白名单、交易品种、产品开关 | #35、执行契约 §8.1 |

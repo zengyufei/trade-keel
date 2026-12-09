@@ -78,8 +78,19 @@
   - 资金高水位回撤 ≥ `5%` → 硬停机，两策略新开仓暂停，人工复核后重新启用。
 - 亏损统计含已实现 + 浮动净损益、手续费、资金费；外部入/出金单独记账，不算盈亏。
 - 停机动作：撤销未成交入场单，保留保护单，继续管理已有持仓；平仓、减仓、撤单可用。
+- `halt_flags` 是规范字符串：无锁定时为 `none`；一个或多个活动锁定时为去重后的码，以逗号连接，并按固定顺序 `daily_stop,weekly_stop,drawdown_stop` 排列。合法单项为 `daily_stop`、`weekly_stop`、`drawdown_stop`，合法组合为这些单项的非空子集；禁止空格、重复项、未知项及数组序列化。日、周、回撤锁各自按本节解锁规则独立保留，不得用单一最高级别覆盖其它活动锁定。
+- `risk_state.halt_flags` 读入边界必须统一归一化：`NULL`、空串 `''`、`'0'` 与 `'[]'` 是已知旧夹具/旧值，映射为 `none`；合法单项或合法逗号组合解析后按固定顺序重新序列化；任何其他非空值均视为状态损坏，fail closed（禁止新增风险并报告一致性问题），不得按 `none` 处理。所有读端（含快照的 `halted` 计算）只能使用归一化后的值，且 `halted` 等价于归一化后不为 `none`。
 - 无法归属或无法核对风险的仓位 → `risk_unknown_position`，暂停新增风险。
 - **恢复对账完成后开仓权限默认关闭**：重启恢复（或任何一次对账闭环）完成并不等于开仓权限恢复；此时新增风险一律被拒，原因码 `risk_trading_disarmed`，直到用户显式 arm。arm 是显式动作，**不自动恢复**；arm 之前只允许平仓、减仓、撤单与保护维护。见 §9.2.2。
+
+### 5.1 停机锁的存储、归一化与实现边界（REQ-T2-06，#34）
+
+- 停机锁的唯一持久化事实是 `risk_state.halt_flags`（§8）。写入端只能写 §5 的规范字符串，不得写数组、空串、`'0'`、`'[]'` 或其它历史占位值；库列保持 `TEXT NOT NULL` 且不依赖数据库默认值。
+- **归一化是读端唯一事实源**：任何读取 `risk_state.halt_flags` 并据此判断是否停机或对外展示的代码，必须先归一化再判断，禁止直接比较原始字符串。已知误判处必须随 #34 一并修掉，包括快照里「缺省 `none` + 原始值不等于 `none` 即停机」的写法——它会把库里存过 `''` / `'0'` / `'[]'` 的行判成已停机。
+- 归一化必须是 `apps/desktop/src/trade/` 内的单一纯 TypeScript 实现，手动台账、自动执行、恢复对账与快照共用同一函数；不得在各读端各写一份解析。
+- 停机锁触发与解除都要留痕：触发与解除追加 `config.change` 审计事件，`entity_type='risk_state'`，`entity_id` 为该作用域标识，`before_state` / `after_state` 记录归一化后的 `halt_flags`，触发时 `reason_code` 为对应领域码（`risk_daily_stop` / `risk_weekly_stop` / `risk_drawdown_stop`），解除时 `reason_code` 为 `null`。被停机拒绝的新增风险请求沿用 `risk.reject` 并记录同一领域码。
+- #34 写入边界：`apps/desktop/src/trade/`（E、阈值、停机判定、归一化）、`apps/desktop/src/main/`（快照与准入接线）、`apps/desktop/test/`；不得改 `docs/architecture/`、`GLOSSARY.md` 与 IPC 契约，确需新增 IPC 字段时按 §12 走 ADR-0009。`E` 由 #34 计算后传入尺寸入口，预算模块只提供 `day_budget` / `swing_budget`。
+- 必测断言：固定输入下 `E` 可复算；单笔 `0.5%` / `1%`、合计 `1.5%` 的边界（等于边界允许、超过拒绝）；日 / 周 / 回撤三阈值按 `Asia/Shanghai` 边界触发；跨日不自动解锁；停机后撤销未成交入场、保留保护、减仓 / 平仓 / 撤单仍可用；`''` / `'0'` / `'[]'` / `null` 归一化为 `none`、未知值 fail closed；多锁并存时按固定顺序序列化且各锁独立解除。
 
 ## 6. 订单意图（intent）状态机
 
@@ -196,6 +207,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | `ledger_entries` | `(mode, account_id, entry_id)` | 已实现盈亏、费用、资金费、入出金 |
 | `audit_events` | `(mode, account_id, event_id)` | 追加写，不更新不删除 |
 | `risk_state` | `(mode, account_id)` | `T`、`r`、`day_reserved`/`swing_reserved`、`day_anchor`/`week_anchor`（日初/周初 E）、`high_water`、`halt_flags`、`updated_at` |
+| `instrument_authorizations` | `(mode, account_id, base_ccy, product)` | 存在行表示该账户授权该基础币的该产品；`product` 仅 `spot` / `perp`。按作用域独立存储，不含策略或交易所凭证 |
 | `schema_migrations` | `version` | Up/Down 记录、校验和、应用时间 |
 
 - 金额/价格/数量/费率为 `TEXT` 十进制；时间 `TEXT` RFC3339 UTC。
@@ -206,9 +218,21 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - #20 交付数据库打开、WAL、事务边界与**唯一**迁移 runner（`schema_migrations` 一张表），以及它自己的最小持久化表。
 - #20 按自身 AC 预建最小 `order_intents` 与 `audit_events` 两张表（测试数据，不触发下单）；T2 迁移只**加列**，不改这两张表既有列名与语义。
-- 其余 8 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
+- 其余 9 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`、`instrument_authorizations`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
 - 不得另建迁移目录、不得另建第二张 `schema_migrations`；任何一方都不得重复 `CREATE TABLE` 已由对方创建的表。
-- 表数量：11 张（10 张业务表 + `schema_migrations`）。
+- 表数量：12 张（11 张业务表 + `schema_migrations`）。`app_config` / `short_cache` 是本地基础设施表，不计入此契约口径。
+- `instrument_authorizations` 由增量 Up 迁移创建，主键 `(mode, account_id, base_ccy, product)`，`base_ccy` 存大写规范值，`product` 限制为 `spot` / `perp`。该迁移为已存在的每条 `trading_accounts` 记录插入 BTC/ETH × `spot`/`perp` 四种固定授权；不得依赖账户无授权记录时的全开默认值。新账户创建须在同一事务中插入相同四条固定授权。任何其他币种/产品组合只有显式插入授权行后才允许新增风险。
+- 授权查询无匹配行一律按未授权处理（包括固定组合缺行）；迁移/账户创建保证正常账户拥有四条固定行，缺失固定行须 fail closed 并报告一致性问题，不能隐式补授权。Down 迁移仅在 `instrument_authorizations` 无数据时删除表；有授权行则拒绝回滚并保留数据。版本化迁移与校验和仍由唯一 runner 管理。
+
+### 8.1 产品授权与白名单（REQ-T2-04，#35）
+
+- `instrument_authorizations` 是独立的授权实体，而非 `trading_accounts` 元数据：授权粒度是 `(mode, account_id, base_ccy, product)`，同一基础币的现货与永续授权彼此独立。
+- BTC 与 ETH 的现货、永续四种组合是系统固定授权，不能通过用户操作移除；其保护由交易领域授权策略层统一执行，手动与自动风险增加入口必须调用同一判定。存储层保留授权事实，不得将绕过授权检查视为合法调用。移除固定授权的请求以 `whitelist_denied` 拒绝且不改库。
+- 新账户初始仅授权 BTC/ETH 的现货与永续；其他币种/产品默认未授权。新增其他组合须显式授权；授权变更按 `(mode, account_id)` 隔离。被移除授权仅阻止该组合的新增风险，不撤销已有保护，不阻止减仓、平仓或撤单。
+- 产品类别只允许由已校验的标的标识推导为 `spot` 或 `perp`；无法识别的产品 fail closed，不得通过白名单获得授权。现货做空继续以 `short_not_supported` 拒绝。
+- 未授权组合的新增风险请求返回稳定领域码 `product_unauthorized`；白名单变更拒绝（包括移除固定授权）返回 `whitelist_denied`。不新增领域码。
+- 每次成功的授权新增/移除，以及被拒绝的移除固定授权尝试，均追加 `config.change` 审计事件，`entity_type='instrument_authorization'`，作用域、目标 `base_ccy`、`product`、变更前后授权状态、操作者、时间、`request_id` 必须齐全；拒绝事件 `reason_code='whitelist_denied'`。拒绝未授权交易的审计事件沿用 `risk.reject`，记录目标基础币/产品及 `product_unauthorized`，不得记录凭证或完整原始请求。
+- #35 的实现文件边界：授权策略及共享判定在 `apps/desktop/src/trade/`；主进程负责将仓储查询与授权变更接入手动、自动入口，renderer 不持有授权事实；迁移只由 `apps/desktop/src/storage/migrations.ts` 唯一 runner 管理。至少覆盖手动 `manual-desk.ts` 与自动提交路径，并测试跨模式/账户隔离、缺行拒绝、四种固定组合不能移除、只阻止增风险及既有保护持续管理。更新 `apps/desktop/test/trade-migration.test.mjs` 的契约表数断言为 12，并保留基础设施表不计数的断言。
 
 ## 9. 审计事件与原因码
 
@@ -222,7 +246,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
   "mode": "sandbox",
   "account_id": "acct_...",
   "action": "order_intent.submit | order.cancel | risk.reject | protection.update | config.change | host.toggle",
-  "entity_type": "order_intent | order | position | protection | config",
+  "entity_type": "order_intent | order | position | protection | config | risk_state | instrument_authorization",
   "entity_id": "...",
   "request_id": "...",
   "client_intent_id": "... | null",
@@ -249,6 +273,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - `intent_expired` 与 `setup_expired` 不得互相顶替：`intent_expired` **只**表示「触发收盘到提交 ≥ 30 秒」（§6，落在 intent 行上）；`setup_expired` **只**表示「setup 在第 13 根 `5m` 未触发即到期」（§10.4，未触发时没有 intent 行）。
 - `same_bar_stop_first` 是**同根结算的顺序标记**（回放输出 `ReplayOutput.same_bar_stop_first` 布尔字段），**不是领域码**，不在本表内，也不写 `reason_code`（见 §9.3、§11）。
+- `whitelist_denied` 与 `product_unauthorized` 分工（#35）：`product_unauthorized` **只**表示「新增风险请求的目标 `(base_ccy, product)` 当前无授权」；`whitelist_denied` **只**表示「授权变更请求本身被拒」（含移除 BTC/ETH 固定授权）。两者不得互相顶替，也不得用于参数层错误。
 
 ### 9.2.1 尺寸入口新增码（REQ-T2-07，#37）
 
@@ -274,7 +299,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 ### 9.3 过程追踪 `rule_trace`（非领域码）
 
-`rule_trace` 是策略 A **扫描与结算的过程留痕**，回答「为什么没做 / 为什么这样做」。它落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`），元素形如 `<动词>:<参数>`（如 `expired:<bar>`、`intake:1h:<close_time>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）。它是流水，**不是** SQLite 表（§8 表数量固定为 11 张），**不是** §9.2 的领域码：不得写入 `reason_code`，不得当作拒绝原因对外暴露。与 `audit_events`（§9.1，审计事件）并行但不同层。
+`rule_trace` 是策略 A **扫描与结算的过程留痕**，回答「为什么没做 / 为什么这样做」。它落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`），元素形如 `<动词>:<参数>`（如 `expired:<bar>`、`intake:1h:<close_time>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）。它是流水，**不是** SQLite 表（§8 表数量固定为 12 张），**不是** §9.2 的领域码：不得写入 `reason_code`，不得当作拒绝原因对外暴露。与 `audit_events`（§9.1，审计事件）并行但不同层。
 
 - **领域码的唯一出口是 `rejection_reason`**；`rule_trace` 只回答「怎么走到这一步的」。
 - **两种到期在 `rule_trace` 上可分辨**：setup 到期（§10.4）只有 `expired:<bar>`，**没有** `signal:` / `submit:`；30 秒提交超时（§6）一定有 `signal:<trigger_close_time>` 与 `submit:<submit_time>`。

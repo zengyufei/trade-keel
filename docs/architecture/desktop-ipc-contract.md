@@ -157,7 +157,7 @@ TradeSnapshot
   orders[]             见下
   budget               见下
   halted               boolean
-  halt_flags           string（冻结枚举；无停机为 none）
+  halt_flags           string（none；或按 daily_stop,weekly_stop,drawdown_stop 固定次序逗号连接的非空子集；旧值 '' / '0' / '[]' / null 归一化为 none；未知值 fail closed）
   ledger_entry_count   number
   consistency_ok       boolean
   consistency_issues[] string[]（只含问题类型与简短说明，不含被拒值）
