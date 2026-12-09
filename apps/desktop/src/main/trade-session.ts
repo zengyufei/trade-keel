@@ -13,6 +13,7 @@
 
 import { SqliteDriver } from '../storage';
 import { TradeError } from '../trade/errors';
+import { normalizeHaltFlags } from '../trade/account-risk';
 import {
   MANUAL_ORDER_ID_PREFIX,
   ManualDesk,
@@ -120,7 +121,10 @@ export class TradeSession implements TradeSessionPort {
       realized_pnl: riskState?.realized_pnl ?? '0.00000000',
     };
 
-    const haltFlags = riskState?.halt_flags ?? 'none';
+    const normalizedHaltFlags = normalizeHaltFlags(riskState?.halt_flags ?? null);
+    const haltFlags = normalizedHaltFlags.kind === 'valid' ? normalizedHaltFlags.halt_flags : 'drawdown_stop';
+    const consistencyIssues = consistency.issues.map(issue => `${issue.kind}: ${issue.detail}`);
+    if (normalizedHaltFlags.kind === 'invalid') consistencyIssues.push('halt_flags: risk state requires reconciliation');
 
     return {
       mode: identity.mode,
@@ -159,32 +163,46 @@ export class TradeSession implements TradeSessionPort {
       halted: haltFlags !== 'none',
       halt_flags: haltFlags,
       ledger_entry_count: consistency.ledger_entry_count,
-      consistency_ok: consistency.ok,
-      consistency_issues: consistency.issues.map(issue => `${issue.kind}: ${issue.detail}`),
+      consistency_ok: consistency.ok && normalizedHaltFlags.kind === 'valid',
+      consistency_issues: consistencyIssues,
     };
   }
 
   /** 提交一笔手动委托（只有沙盘可执行）。 */
   submitIntent(request: TradeIntentRequest): TradeIntentResult {
     this.assertSessionMatches(request.mode, request.account_id);
-  const sample = findOfflineSample(request.inst_id);
+    const sample = findOfflineSample(request.inst_id);
     if (!sample) {
       throw new TradeError('trade_instrument_incomplete', '标的不在离线样本内，拒绝发单', {
         instId_length: request.inst_id.length,
       });
     }
     const clientIntentId = this.nextIntentId();
-    const result = this.desk.submit({
-      client_intent_id: clientIntentId,
-      client_order_id: `${MANUAL_ORDER_ID_PREFIX}${clientIntentId}`,
-      instId: request.inst_id,
-      side: request.side,
-      order_type: request.order_type,
-      limit_price: request.limit_price,
-      quantity: request.quantity,
-      reference_price: sample.reference_price,
-      slippage_rate: request.slippage_rate,
-    });
+    let result;
+    try {
+      result = this.desk.submit({
+        client_intent_id: clientIntentId,
+        client_order_id: `${MANUAL_ORDER_ID_PREFIX}${clientIntentId}`,
+        instId: request.inst_id,
+        side: request.side,
+        order_type: request.order_type,
+        limit_price: request.limit_price,
+        quantity: request.quantity,
+        reference_price: sample.reference_price,
+        slippage_rate: request.slippage_rate,
+      });
+    } catch (error) {
+      if (error instanceof TradeError && error.code === 'trade_state_conflict' && typeof error.detail.reason_code === 'string') {
+        this.driver.run(
+          `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
+             request_id, before_state, after_state, reason_code, payload)
+           VALUES (?, ?, ?, ?, 'manual', 'risk.reject', 'risk_state', ?, ?, NULL, NULL, ?, NULL)`,
+          [this.mode, this.accountId, `risk.reject:${clientIntentId}`, this.nowIso(),
+            `${this.mode}:${this.accountId}`, clientIntentId, error.detail.reason_code],
+        );
+      }
+      throw error;
+    }
     return {
       client_intent_id: result.client_intent_id,
       state: result.state,
