@@ -45,6 +45,19 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+// KlinesHandler returns the handler of the history query alone. A caller
+// that serves more than one contract surface mounts it next to the other
+// handlers instead of using Handler.
+func (s *Server) KlinesHandler() http.Handler {
+	return http.HandlerFunc(s.handleKlines)
+}
+
+// UnknownPathHandler refuses every path outside the contract surface. A
+// caller that mounts its own multiplexer uses it as the catch all.
+func (s *Server) UnknownPathHandler() http.Handler {
+	return http.HandlerFunc(s.handleUnknownPath)
+}
+
 // handleUnknownPath refuses every path outside the contract surface. The
 // contract lists no other resource, so an unknown path is an invalid
 // request and never a second, undocumented answer.

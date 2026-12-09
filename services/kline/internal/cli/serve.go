@@ -16,9 +16,12 @@ import (
 
 	"github.com/zengyufei/trade-keel/services/kline/internal/collect"
 	"github.com/zengyufei/trade-keel/services/kline/internal/config"
+	"github.com/zengyufei/trade-keel/services/kline/internal/contract"
 	"github.com/zengyufei/trade-keel/services/kline/internal/history"
 	"github.com/zengyufei/trade-keel/services/kline/internal/httpapi"
+	"github.com/zengyufei/trade-keel/services/kline/internal/instrument"
 	"github.com/zengyufei/trade-keel/services/kline/internal/pgwire"
+	"github.com/zengyufei/trade-keel/services/kline/internal/stream"
 )
 
 const (
@@ -98,10 +101,35 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 	}
 	defer listener.Close()
 
+	streamOptions, err := stream.OptionsFromEnvironment()
+	if err != nil {
+		fmt.Fprintln(stderr, err.Error())
+		return 1
+	}
+	streamOptions.Logger = log.New(stderr, "stream ", log.LstdFlags)
 	now := func() time.Time { return time.Now() }
 	service := history.NewService(read, now)
 	server := httpapi.NewServer(service, now, log.New(stderr, "http ", log.LstdFlags))
-	httpServer := &http.Server{Handler: server.Handler(), ReadHeaderTimeout: readHeaderTimeout}
+	subscription := stream.NewServer(streamOptions)
+	mux := http.NewServeMux()
+	mux.Handle(httpapi.KlinesPath, server.KlinesHandler())
+	mux.Handle(stream.Path, subscription)
+	mux.Handle("/", server.UnknownPathHandler())
+	httpServer := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
+
+	// The poller turns the stored candles into the events of the
+	// subscription surface. It reads the same rows as the REST query, so
+	// the two surfaces can never disagree about a candle.
+	poller := stream.NewPoller(stream.PollerOptions{
+		Store:    read,
+		Broker:   subscription.Broker(),
+		Channels: streamChannels(cfg),
+		Now:      now,
+	})
+	pollCtx, stopPoller := context.WithCancel(context.Background())
+	defer stopPoller()
+	pollerDone := make(chan error, 1)
+	go func() { pollerDone <- poller.Run(pollCtx) }()
 
 	fmt.Fprintf(stdout, "listening addr=%s\n", listener.Addr().String())
 	done := make(chan error, 1)
@@ -117,8 +145,16 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 			return 1
 		}
 		return 0
+	case err := <-pollerDone:
+		stopPoller()
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		return 0
 	case <-signals:
 	}
+	stopPoller()
 	timeout := time.Duration(cfg.ShutdownTimeoutSeconds) * time.Second
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -127,6 +163,29 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 		return 1
 	}
 	return 0
+}
+
+// streamChannels returns the channels the subscription surface publishes.
+// The channels are the instruments and the bars of the configuration that
+// the instrument catalog knows, so the poller never publishes a channel
+// the contract does not serve.
+func streamChannels(cfg config.Config) []stream.Key {
+	if cfg.OKX == nil {
+		return nil
+	}
+	channels := make([]stream.Key, 0, len(cfg.OKX.InstIDs)*len(cfg.OKX.Bars))
+	for _, instID := range cfg.OKX.InstIDs {
+		if _, known := instrument.Lookup(instID); !known {
+			continue
+		}
+		for _, bar := range cfg.OKX.Bars {
+			if !contract.ValidBar(bar) {
+				continue
+			}
+			channels = append(channels, stream.Key{InstID: instID, Bar: bar})
+		}
+	}
+	return channels
 }
 
 // listenPort reads the listen port from the environment. The port must be
