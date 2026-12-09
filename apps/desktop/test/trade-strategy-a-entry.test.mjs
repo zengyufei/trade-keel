@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { buildBuyLimitPrice, Decimal, makeScope, planEntry, replayStrategyAV01, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
+import { buildBuyLimitPrice, Decimal, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
 import { buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
@@ -13,7 +13,20 @@ const CLOSE = '2026-12-08T00:00:00.125Z';
 const at = (offsetMs) => new Date(Date.parse(CLOSE) + offsetMs).toISOString();
 const SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T5V';
 const OTHER_SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T6V';
-const OPTIONS = { initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '671', halt_flags: '[]' } };
+const OPTIONS = {
+  initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: '[]' },
+  risk_evidence: {
+    max_age_ms: 1000,
+    lockedRisk: () => '3.355',
+    boundary: (scope, at) => ({ ...scope, at, unit: 'USDT', source: 'sandbox_history', reference: 'fixture-capital',
+      day_budget: '357', swing_budget: '314', equity_ex_unrealized: '1000' }),
+    snapshot: ({ mode, account_id, at, instId }) => ({ mode, account_id, evaluated_at: at, stop_risk_unit: 'USDT',
+      products: [{ mode, account_id, instId, observed_at: at, source: 'sandbox_book',
+        mark: { price: '100', unit: 'USDT/base', reference: 'sandbox_mark' }, positions: [],
+        pnl: { unit: 'USDT', reference: 'sandbox_pnl', fee_basis: 'unbooked_only', gross: '0',
+          unbooked_fee: '0', unbooked_funding: '0' } }] }),
+  },
+};
 const RESERVED_CAPITAL = '300.59940000';
 const RESERVED_RISK = '2.39790000';
 
@@ -114,7 +127,7 @@ test('AC1/AC4 29.999 秒提交一次，保留实际确认及同作用域全成�
     assert.equal(row.mode, SCOPE.mode);
     assert.equal(row.account_id, SCOPE.account_id);
   }
-  assert.deepEqual(counts(db), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 1, risk_state: 1 });
+  assert.deepEqual(counts(db), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 3, risk_state: 1 });
   assert.ok(Object.values(counts(db, OTHER)).every(count => count === 0));
 });
 
@@ -155,7 +168,7 @@ test('AC2 现货优先，重放及换请求标识提交永续败选均返回持�
     candidates: [candidate({ product: 'perp' })], request: 'req-switch', suffix: OTHER_SUFFIX, now: at(30001),
   })), first);
   assert.equal(calls.length, 1);
-  assert.deepEqual(counts(reopened), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 1, risk_state: 1 });
+  assert.deepEqual(counts(reopened), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 3, risk_state: 1 });
 });
 
 test('AC2 胜出产品被拒且已释放额度，败选仍不能换请求标识补单', context => {
@@ -182,7 +195,7 @@ for (const { base, expected } of [{ base: 'BTC', expected: 'display_only' }, { b
     const calls = [];
     const competingCalls = [];
     const competingService = createEntry(contender, competingCalls);
-    const secondInput = batch({ base, close: at(1000), suffix: OTHER_SUFFIX, request: 'req-contender' });
+    const secondInput = batch({ base, close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: 'req-contender' });
     const contenders = [];
     let lockChecked = false;
     const port = {
@@ -316,4 +329,163 @@ test('AC4 撮合落库后丢失确认，重启查单查成交，重复回报不�
   assert.deepEqual(counts(reopened), beforeCounts);
   assert.equal(calls.length, 1);
   assert.equal(new TradeRepository(reopened, SCOPE).getRiskState(SCOPE).day_reserved, RESERVED_CAPITAL);
+});
+
+test('风险输入缺失或过期时拒单，不调用撮合；同周期锚点可经重启复用', context => {
+  const { db, open } = fixture(context);
+  let submits = 0;
+  const first = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot: () => null },
+    submit_local: () => { submits++; },
+  }).enter(batch());
+  assert.equal(first.intent.reason_code, 'risk_unknown_position');
+  const saved = new TradeRepository(db, SCOPE).getRiskState(SCOPE);
+  assert.equal(JSON.parse(saved.day_anchor).e, '671.00000000');
+  db.close();
+  const reopened = open();
+  const after = new StrategyAEntry(reopened, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, boundary: () => assert.fail('重启不得改写同周期锚点'),
+      snapshot(input) {
+        const snapshot = OPTIONS.risk_evidence.snapshot(input);
+        return { ...snapshot, products: snapshot.products.map(product => ({ ...product, observed_at: at(0) })) };
+      },
+    },
+    submit_local: () => { submits++; },
+  }).enter(batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: 'stale-observation' }));
+  assert.equal(after.intent.reason_code, 'risk_unknown_position');
+  assert.equal(submits, 0);
+  assert.equal(counts(reopened).orders, 0);
+  assert.deepEqual(new TradeRepository(reopened, SCOPE).getRiskState(SCOPE), saved);
+});
+
+test('错过边界后从同账户账本重建：不把盘中入金算进日周初 E', context => {
+  const { db } = fixture(context);
+  const repository = new TradeRepository(db, SCOPE);
+  const checkpoint = '2026-12-06T10:00:00Z';
+  repository.upsertRiskState(SCOPE, { ...SCOPE, base_equity: '1000', ratio: '0.329', total_equity: '1000',
+    realized_pnl: '0', net_deposit: '0', day_reserved: '0', swing_reserved: '0', day_anchor: '2026-12-06:671',
+    week_anchor: '', high_water: '1000', halt_flags: 'weekly_stop', updated_at: checkpoint });
+  for (const [entry_id, amount, occurred_at] of [
+    ['before-monday', '100', '2026-12-06T15:00:00Z'],
+    ['after-monday', '200', '2026-12-06T16:30:00Z'],
+    ['after-tuesday', '100', '2026-12-07T16:30:00Z'],
+  ]) repository.appendLedgerEntry(SCOPE, { ...SCOPE, entry_id, amount, occurred_at, entry_type: 'deposit',
+    currency: 'USDT', instId: null, reference_id: null, created_at: occurred_at });
+  const result = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, boundary: () => assert.fail('已有可核对的本地账本') },
+  }).enter(batch());
+  assert.equal(result.intent.reason_code, 'risk_weekly_stop');
+  const saved = repository.getRiskState(SCOPE);
+  assert.deepEqual(JSON.parse(saved.day_anchor), { period_start: '2026-12-08T00:00:00+08:00', e: '872.30000000' });
+  assert.deepEqual(JSON.parse(saved.week_anchor), { period_start: '2026-12-07T00:00:00+08:00', e: '738.10000000' });
+  assert.equal(saved.halt_flags, 'weekly_stop');
+  assert.equal(saved.total_equity, '1400.00000000');
+});
+
+function lossEntry(db, gross = '-9') {
+  return new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot(input) {
+      const snapshot = OPTIONS.risk_evidence.snapshot(input);
+      return { ...snapshot, products: snapshot.products.map(product => ({ ...product,
+        pnl: { ...product.pnl, gross, unbooked_fee: '1', unbooked_funding: '-1' },
+      })) };
+    } },
+    submit_local: () => assert.fail('停机不得调用撮合'),
+  });
+}
+
+function riskAudits(db, request) {
+  return db.all(`SELECT reason_code, payload FROM audit_events
+    WHERE mode = ? AND account_id = ? AND request_id = ? AND action = 'config.change' AND entity_type = 'risk_state'`,
+  [SCOPE.mode, SCOPE.account_id, request]);
+}
+
+test('AC3 未实现净亏损停机：open 入场单撤销与 config.change 一起提交或回滚', context => {
+  const { db, open } = fixture(context);
+  const observer = open();
+  const repository = new TradeRepository(db, SCOPE);
+  const pending = new SandboxExecutor(repository).execute({ scope: SCOPE, intent_id: 'existing-entry',
+    client_order_id: 'pending-entry', instrument: candidate({ base: 'ETH' }).entry.instrument,
+    request: { client_order_id: 'pending-entry', instId: 'ETH-USDT', side: 'buy', order_type: 'limit',
+      limit_price: '10', quantity: '1', reference_price: '100', matched_at: at(0) },
+  });
+  assert.equal(pending.order.state, 'open');
+  const input = batch();
+  const service = lossEntry(db);
+  const observedRepository = new TradeRepository(observer, SCOPE);
+  const observe = () => observer.readTransaction(() => ({
+    order: observedRepository.getOrder(SCOPE, 'pending-entry').state,
+    flags: observedRepository.getRiskState(SCOPE)?.halt_flags,
+    stopAudit: riskAudits(observer, input.request_id).find(row => row.reason_code === 'risk_daily_stop'),
+  }));
+  const before = observe();
+  assert.deepEqual(before, { order: 'open', flags: undefined, stopAudit: undefined });
+  db.exec(`CREATE TEMP TRIGGER reject_halt_after_cancel BEFORE INSERT ON audit_events
+    WHEN NEW.action = 'risk.reject' AND NEW.entity_type = 'risk_state' AND NEW.reason_code = 'risk_daily_stop'
+    BEGIN
+      SELECT CASE WHEN NOT EXISTS (
+        SELECT 1 FROM orders WHERE mode = NEW.mode AND account_id = NEW.account_id
+          AND client_order_id = 'pending-entry' AND state = 'canceled'
+      ) THEN RAISE(ABORT, 'halt did not cancel open entry') END;
+      SELECT CASE WHEN NOT EXISTS (
+        SELECT 1 FROM audit_events WHERE mode = NEW.mode AND account_id = NEW.account_id
+          AND request_id = NEW.request_id AND action = 'config.change' AND entity_type = 'risk_state'
+          AND reason_code = 'risk_daily_stop'
+      ) THEN RAISE(ABORT, 'halt config.change missing') END;
+      SELECT RAISE(ABORT, 'halt rollback fixture');
+    END`);
+  assert.throws(() => service.enter(input), error => {
+    assert.equal(error.code, 'storage_sql_error');
+    assert.match(error.detail.reason, /halt rollback fixture/);
+    return true;
+  });
+  assert.deepEqual(observe(), before);
+  assert.deepEqual(riskAudits(observer, input.request_id), []);
+
+  db.exec('DROP TRIGGER reject_halt_after_cancel');
+  const result = service.enter(input);
+  assert.equal(result.intent.reason_code, 'risk_daily_stop');
+  const committed = observe();
+  assert.equal(committed.order, 'canceled');
+  assert.equal(committed.flags, 'daily_stop');
+  assert.equal(JSON.parse(committed.stopAudit.payload).threshold, '10.065');
+  assert.equal(JSON.parse(committed.stopAudit.payload).observed, '11');
+});
+
+test('同一 request_id 首次建锚并触发日锁，跨批次重试只保留一次 config.change', context => {
+  const { db, open } = fixture(context);
+  const input = batch();
+  const service = lossEntry(db);
+  const first = service.enter(input);
+  assert.equal(first.intent.reason_code, 'risk_daily_stop');
+  const observer = open();
+  const repository = new TradeRepository(observer, SCOPE);
+  const saved = repository.getRiskState(SCOPE);
+  const retry = batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: input.request_id });
+  const repeated = lossEntry(observer, '-20').enter(retry);
+  const audits = riskAudits(observer, input.request_id);
+  assert.deepEqual(audits.map(row => row.reason_code), ['risk_daily_stop']);
+  assert.equal(repeated.intent.reason_code, 'risk_daily_stop');
+  assert.deepEqual(repository.getRiskState(SCOPE), saved);
+  assert.deepEqual(JSON.parse(audits[0].payload).anchors.map(anchor => anchor.period), ['day', 'week']);
+  const persisted = counts(observer);
+  assert.deepEqual(service.enter(input), first);
+  assert.deepEqual(counts(observer), persisted);
+});
+
+test('只有 risk.reject 的请求重试仍可触发停机', context => {
+  const { db } = fixture(context);
+  const missing = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot: () => null },
+    submit_local: () => assert.fail('缺少快照不得调用撮合'),
+  });
+  assert.equal(missing.enter(batch()).intent.reason_code, 'risk_unknown_position');
+  const request = 'req-rejected-then-halted';
+  const rejected = missing.enter(batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request }));
+  assert.equal(rejected.intent.reason_code, 'risk_unknown_position');
+  assert.deepEqual(riskAudits(db, request), []);
+  assert.ok(db.get("SELECT 1 FROM audit_events WHERE action = 'risk.reject' AND entity_type = 'risk_state' AND request_id = ?", [request]));
+  const retried = lossEntry(db).enter(batch({ close: at(2000), now: at(30001), suffix: '01HQZX9K7F3M2N8P4Q6R1S0T7V', request }));
+  assert.equal(retried.intent.reason_code, 'risk_daily_stop');
+  assert.deepEqual(riskAudits(db, request).map(row => row.reason_code), ['risk_daily_stop']);
 });

@@ -255,6 +255,8 @@ export function findIntentTransitionPath(
  * - `exchange_rejected`：提交被拒（模拟撮合或交易所拒单）。
  */
 export type OrderIntentReasonCode =
+  | import('./account-risk').AccountRiskRejection
+  | 'risk_trading_disarmed'
   | 'duplicate_intent'
   | 'intent_expired'
   | 'unknown_state_reconcile_required'

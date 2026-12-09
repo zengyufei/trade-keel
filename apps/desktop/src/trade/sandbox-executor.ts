@@ -12,6 +12,7 @@
  */
 
 import { Decimal } from './decimal';
+import { haltRejection } from './account-risk';
 import { TradeError } from './errors';
 import { buildFeeEntry, buildRealizedPnlEntry } from './ledger';
 import type { TradeScope } from './modes';
@@ -145,6 +146,11 @@ export class SandboxExecutor {
     const clientOrderId = input.request.client_order_id;
 
     return this.repository.writeTransaction(() => {
+      if (input.request.reduce_only !== true) {
+        const risk = this.repository.getRiskState(scope);
+        const reason = haltRejection(risk?.halt_flags ?? null);
+        if (reason) throw new TradeError('trade_state_conflict', '账户停机或风控状态待核对', { reason_code: reason });
+      }
       this.repository.ensureOrderIntent(
         scope,
         input.intent_id,
@@ -154,6 +160,7 @@ export class SandboxExecutor {
           instId: input.request.instId,
           side: input.request.side,
           order_type: input.request.order_type,
+          reduce_only: input.request.reduce_only === true,
         }),
         now,
       );

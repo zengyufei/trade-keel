@@ -29,6 +29,7 @@
  */
 
 import { Decimal } from './decimal';
+import { requireNormalizedHaltFlags } from './account-risk';
 import { TradeError } from './errors';
 import type { AppendOnlyLedger, LedgerEntryDraft } from './ledger';
 import { assertScope, makeScope, type TradeScope } from './modes';
@@ -991,7 +992,7 @@ export interface RiskStateRiskFields {
   readonly day_anchor: string;
   readonly week_anchor: string;
   readonly high_water: string;
-  readonly halt_flags: string;
+  readonly halt_flags: string | null;
   readonly updated_at: string;
 }
 
@@ -1024,7 +1025,7 @@ export function toRiskStateRow(
     day_anchor: risk.day_anchor,
     week_anchor: risk.week_anchor,
     high_water: risk.high_water,
-    halt_flags: risk.halt_flags,
+    halt_flags: requireNormalizedHaltFlags(risk.halt_flags),
     updated_at: risk.updated_at,
   };
 }
