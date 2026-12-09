@@ -109,7 +109,6 @@ func buildWSClient(cfg config.Config) (*okx.WSClient, error) {
 	return okx.NewWSClient(okx.WSConfig{
 		URL:               settings.WebSocketURL,
 		RequestTimeout:    time.Duration(cfg.OKX.RequestTimeoutSeconds) * time.Second,
-		HeartbeatInterval: time.Duration(settings.HeartbeatSeconds) * time.Second,
 		RequestsPerSecond: settings.FramesPerSecond,
 		Proxy:             proxy,
 	})

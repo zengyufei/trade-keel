@@ -114,9 +114,6 @@ type WSConfig struct {
 	URL string
 	// RequestTimeout bounds the dial and the handshake.
 	RequestTimeout time.Duration
-	// HeartbeatInterval is the expected interval between frames. The
-	// contract marks the real interval as pending calibration.
-	HeartbeatInterval time.Duration
 	// RequestsPerSecond paces the frames the client sends.
 	RequestsPerSecond int
 	// Proxy is the explicit outbound proxy. A nil value keeps the direct

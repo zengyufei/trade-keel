@@ -4,10 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestWSConfigCarriesNoHeartbeatField(t *testing.T) {
+	typeOfConfig := reflect.TypeOf(WSConfig{})
+	wantFields := []string{"URL", "RequestTimeout", "RequestsPerSecond", "Proxy", "TLSConfig", "Clock"}
+	if typeOfConfig.NumField() != len(wantFields) {
+		t.Fatalf("WSConfig has %d fields, want %d", typeOfConfig.NumField(), len(wantFields))
+	}
+	for index, want := range wantFields {
+		if got := typeOfConfig.Field(index).Name; got != want {
+			t.Fatalf("WSConfig field %d=%q, want %q", index, got, want)
+		}
+	}
+}
 
 func TestChannelNameUsesFrozenBarMapping(t *testing.T) {
 	cases := map[string]string{"5m": "candle5m", "1h": "candle1H", "4h": "candle4H", "1d": "candle1Dutc"}
