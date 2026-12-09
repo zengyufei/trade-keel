@@ -917,7 +917,18 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
   const executor = new SandboxExecutor(
     new TradeRepository(driver, DEMO_SCOPE),
   );
-  const port = makeSubmitPort(executor, 'accepted');
+  const executorPort = makeSubmitPort(executor, 'accepted');
+  let portError;
+  const port = {
+    submit(request) {
+      try {
+        return executorPort.submit(request);
+      } catch (error) {
+        portError = error;
+        throw error;
+      }
+    },
+  };
   const manager = new OrderIntentManager(new OrderIntentStore(driver, DEMO_SCOPE), { submit: port });
 
   const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
@@ -930,8 +941,11 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
     },
   );
   assert.equal(thrownError.code, 'trade_mode_not_executable');
+  assert.notEqual(thrownError, portError);
+  assert.equal(thrownError.message, portError.message);
   assert.equal(thrownError.detail.termination_recorded, true);
   assert.equal(thrownError.detail.mode, DEMO_SCOPE.mode);
+  assert.deepEqual(portError.detail, { mode: DEMO_SCOPE.mode });
   const rejected = manager.get(intentId);
   assert.equal(rejected.state, 'canceled');
   assert.equal(rejected.reason_code, null);
@@ -954,7 +968,18 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
 test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () => {
   const driver = openDb(tempDbPath());
   const executor = new SandboxExecutor(new TradeRepository(driver, DEMO_SCOPE));
-  const port = makeSubmitPort(executor, 'accepted');
+  const executorPort = makeSubmitPort(executor, 'accepted');
+  let portError;
+  const port = {
+    submit(request) {
+      try {
+        return executorPort.submit(request);
+      } catch (error) {
+        portError = error;
+        throw error;
+      }
+    },
+  };
   const manager = new OrderIntentManager(new OrderIntentStore(driver, DEMO_SCOPE), { submit: port });
   const advance = manager.advance.bind(manager);
   const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
@@ -975,14 +1000,84 @@ test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () =
       return error.code === 'trade_mode_not_executable';
     },
   );
+  assert.notEqual(thrownError, portError);
+  assert.equal(thrownError.message, portError.message);
   assert.equal(thrownError.detail.termination_recorded, false);
   assert.equal(thrownError.detail.intent_state, 'submitted');
   assert.equal(thrownError.detail.mode, DEMO_SCOPE.mode);
+  assert.deepEqual(portError.detail, { mode: DEMO_SCOPE.mode });
   assert.doesNotMatch(JSON.stringify(thrownError.detail), /injected transition failure/);
   assert.equal(terminationWrites, 1);
   const failed = manager.get(intentId);
   assert.equal(failed.state, 'submitted');
   assert.equal(failed.history.some(entry => entry.state === 'cancel_pending'), false);
+  driver.close();
+});
+
+test('#170 存储层终结写失败时 intent_state 读取真实库状态', () => {
+  const driver = openDb(tempDbPath());
+  const executor = new SandboxExecutor(new TradeRepository(driver, DEMO_SCOPE));
+  const port = makeSubmitPort(executor, 'accepted');
+  const store = new OrderIntentStore(driver, DEMO_SCOPE);
+  const manager = new OrderIntentManager(store, { submit: port });
+  const update = store.update.bind(store);
+  const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
+  let thrownError;
+  store.update = row => {
+    if (row.state === 'canceled') throw new Error('injected storage write failure');
+    return update(row);
+  };
+
+  assert.throws(
+    () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: intentId })),
+    error => {
+      thrownError = error;
+      return error.code === 'trade_mode_not_executable';
+    },
+  );
+  assert.equal(thrownError.detail.termination_recorded, false);
+  assert.equal(thrownError.detail.intent_state, store.find(intentId).state);
+  assert.equal(thrownError.detail.intent_state, 'submitted');
+  assert.doesNotMatch(JSON.stringify(thrownError.detail), /injected storage write failure/);
+  driver.close();
+});
+
+test('#170 终结状态读取失败时不伪造 intent_state 且稳定错误码不变', () => {
+  const driver = openDb(tempDbPath());
+  const executor = new SandboxExecutor(new TradeRepository(driver, DEMO_SCOPE));
+  const port = makeSubmitPort(executor, 'accepted');
+  const store = new OrderIntentStore(driver, DEMO_SCOPE);
+  const manager = new OrderIntentManager(store, { submit: port });
+  const find = store.find.bind(store);
+  const advance = manager.advance.bind(manager);
+  const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
+  let failStateRead = false;
+  let thrownError;
+  store.find = clientIntentId => {
+    const row = find(clientIntentId);
+    if (failStateRead && row?.state === 'submitted') throw new Error('injected state read failure');
+    return row;
+  };
+  manager.advance = (...args) => {
+    if (args[1] === 'canceled') {
+      failStateRead = true;
+      throw new Error('injected transition failure');
+    }
+    return advance(...args);
+  };
+
+  assert.throws(
+    () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: intentId })),
+    error => {
+      thrownError = error;
+      return error.code === 'trade_mode_not_executable';
+    },
+  );
+  assert.equal(thrownError.detail.termination_recorded, false);
+  assert.equal(Object.hasOwn(thrownError.detail, 'intent_state'), false);
+  assert.doesNotMatch(JSON.stringify(thrownError.detail), /injected state read failure/);
+  failStateRead = false;
+  assert.equal(manager.get(intentId).state, 'submitted');
   driver.close();
 });
 
