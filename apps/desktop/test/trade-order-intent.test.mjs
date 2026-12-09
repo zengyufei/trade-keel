@@ -930,6 +930,8 @@ test('REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意�
     },
   );
   assert.equal(thrownError.code, 'trade_mode_not_executable');
+  assert.equal(thrownError.detail.termination_recorded, true);
+  assert.equal(thrownError.detail.mode, DEMO_SCOPE.mode);
   const rejected = manager.get(intentId);
   assert.equal(rejected.state, 'canceled');
   assert.equal(rejected.reason_code, null);
@@ -957,6 +959,7 @@ test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () =
   const advance = manager.advance.bind(manager);
   const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
   let terminationWrites = 0;
+  let thrownError;
   manager.advance = (...args) => {
     if (args[1] === 'cancel_pending' || args[1] === 'canceled') {
       terminationWrites += 1;
@@ -967,10 +970,19 @@ test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () =
 
   assert.throws(
     () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: intentId })),
-    error => error.code === 'trade_mode_not_executable',
+    error => {
+      thrownError = error;
+      return error.code === 'trade_mode_not_executable';
+    },
   );
+  assert.equal(thrownError.detail.termination_recorded, false);
+  assert.equal(thrownError.detail.intent_state, 'submitted');
+  assert.equal(thrownError.detail.mode, DEMO_SCOPE.mode);
+  assert.doesNotMatch(JSON.stringify(thrownError.detail), /injected transition failure/);
   assert.equal(terminationWrites, 1);
-  assert.equal(manager.get(intentId).state, 'submitted');
+  const failed = manager.get(intentId);
+  assert.equal(failed.state, 'submitted');
+  assert.equal(failed.history.some(entry => entry.state === 'cancel_pending'), false);
   driver.close();
 });
 
