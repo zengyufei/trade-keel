@@ -232,7 +232,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - 产品类别只允许由已校验的标的标识推导为 `spot` 或 `perp`；无法识别的产品 fail closed，不得通过白名单获得授权。现货做空继续以 `short_not_supported` 拒绝。
 - 未授权组合的新增风险请求返回稳定领域码 `product_unauthorized`；白名单变更拒绝（包括移除固定授权）返回 `whitelist_denied`。不新增领域码。
 - 每次成功的授权新增/移除，以及被拒绝的移除固定授权尝试，均追加 `config.change` 审计事件，`entity_type='instrument_authorization'`，作用域、目标 `base_ccy`、`product`、变更前后授权状态、操作者、时间、`request_id` 必须齐全；拒绝事件 `reason_code='whitelist_denied'`。拒绝未授权交易的审计事件沿用 `risk.reject`，记录目标基础币/产品及 `product_unauthorized`，不得记录凭证或完整原始请求。
-- #35 的实现文件边界：授权策略及共享判定在 `apps/desktop/src/trade/`；主进程负责将仓储查询与授权变更接入手动、自动入口，renderer 不持有授权事实；迁移只由 `apps/desktop/src/storage/migrations.ts` 唯一 runner 管理。至少覆盖手动 `manual-desk.ts` 与自动提交路径，并测试跨模式/账户隔离、缺行拒绝、四种固定组合不能移除、只阻止增风险及既有保护持续管理。更新 `apps/desktop/test/trade-migration.test.mjs` 的契约表数断言为 12，并保留基础设施表不计数的断言。
+- #35 的实现文件边界：授权策略及共享判定在 `apps/desktop/src/trade/`。**授权判定**（仓储查询）必须同时接入手动与自动两条风险增加入口，至少覆盖 `manual-desk.ts` 的 `submit()` 与自动提交路径。**授权变更入口独立于交易入口**，按 `(mode, account_id)` 隔离、可审计、有测试；renderer 不持有授权事实。**#35 首版不新增 renderer IPC 通道**：授权变更入口落在领域层与主进程，renderer 的授权管理面另开票（走设计流程）；将来若确需通道，必须按 §12 走 ADR-0009 且单独开票，不得在 #35 内顺手加。迁移只由 `apps/desktop/src/storage/migrations.ts` 唯一 runner 管理。测试须覆盖跨模式/账户隔离、缺行拒绝、四种固定组合不能移除、只阻止增风险及既有保护持续管理。更新 `apps/desktop/test/trade-migration.test.mjs` 的契约表数断言为 12，并保留基础设施表不计数的断言。
 
 ## 9. 审计事件与原因码
 
