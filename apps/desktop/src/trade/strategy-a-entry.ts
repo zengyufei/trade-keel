@@ -353,19 +353,23 @@ export class StrategyAEntry {
     };
     const saved = this.repository.getRiskState(this.scope);
     const normalized = normalizeHaltFlags(saved ? saved.halt_flags : this.options.initial_risk_state.halt_flags);
+    if (normalized.kind === 'invalid' || !riskReference(input.request_id)) {
+      return reject('unknown_state_reconcile_required', '风险状态或请求标识无法核对');
+    }
+    const locked = normalized.halt_flags === 'none' ? null
+      : evaluateAccountRisk({ action: 'increase_risk', halt_flags: normalized.halt_flags });
+    if (wasRiskChangeApplied(this.db, this.scope, input.request_id)) {
+      return locked && !locked.allowed
+        ? reject(locked.reason_code, locked.detail)
+        : reject('unknown_state_reconcile_required', '该请求的风险状态变更已提交');
+    }
     const unavailable = (reason: OrderIntentReasonCode, detail: string) => {
-      const locked = normalized.kind === 'valid' && normalized.halt_flags !== 'none'
-        ? evaluateAccountRisk({ action: 'increase_risk', halt_flags: normalized.halt_flags }) : null;
       if (locked && !locked.allowed) {
         this.cancelPendingEntries(input.now);
         return reject(locked.reason_code, locked.detail);
       }
       return reject(reason, detail);
     };
-    if (normalized.kind === 'invalid' || !riskReference(input.request_id) ||
-        wasRiskChangeApplied(this.db, this.scope, input.request_id)) {
-      return reject('unknown_state_reconcile_required', '风险状态或请求标识无法核对');
-    }
     const now = riskTime(input.now);
     if (!Number.isFinite(now) || (saved && !(riskTime(saved.updated_at) <= now))) {
       return unavailable('unknown_state_reconcile_required', '风险状态时点无法核对');
@@ -408,10 +412,9 @@ export class StrategyAEntry {
     const before = saved ?? { ...state, halt_flags: normalized.halt_flags, day_anchor: '', week_anchor: '' };
     const nextState = { ...state, halt_flags: normalized.halt_flags,
       day_anchor: JSON.stringify(anchors.day.anchor), week_anchor: JSON.stringify(anchors.week.anchor) };
-    const changes: Parameters<typeof writeRiskChanges>[5][number][] = [];
-    for (const [period, result] of [['day', anchors.day], ['week', anchors.week]] as const) {
-      if (result.changed) changes.push({ reason_code: null, evidence: { period, anchor: result.anchor, basis: result.evidence } });
-    }
+    const anchorEvidence = ([['day', anchors.day], ['week', anchors.week]] as const)
+      .flatMap(([period, result]) => result.changed ? [{ period, anchor: result.anchor, basis: result.evidence }] : []);
+    const anchorChanges = anchorEvidence.map(evidence => ({ reason_code: null, evidence }));
     const positions = this.db.all<Pick<PositionRow, 'position_id' | 'instId' | 'ownership' | 'quote_ccy' | 'quantity'>>(
       `SELECT position_id, instId, ownership, quote_ccy, quantity FROM positions
         WHERE mode = ? AND account_id = ? AND state <> 'closed'`,
@@ -424,7 +427,7 @@ export class StrategyAEntry {
     const lockedAmount = port?.lockedRisk(this.scope);
     const lockedRisk = lockedAmount === undefined || lockedAmount === null ? null : riskDecimal(lockedAmount);
     if (!verified || !lockedRisk?.isPositive()) {
-      writeRiskChanges(this.db, this.scope, context, before, toRiskStateRow(this.scope, budget, nextState), changes);
+      writeRiskChanges(this.db, this.scope, context, before, toRiskStateRow(this.scope, budget, nextState), anchorChanges);
       return !verified
         ? unavailable('risk_unknown_position', '风险快照缺失、过期或无法归属')
         : unavailable('risk_trading_disarmed', '缺少本次启用周期锁定的计划风险金额');
@@ -446,8 +449,11 @@ export class StrategyAEntry {
     });
     nextState.halt_flags = assessment.halt_flags;
     nextState.high_water = Decimal.max(highWater, adjustedEquity).toString();
-    for (const change of assessment.changes) changes.push({ reason_code: change.reason_code,
-      evidence: { ...change, unit: 'USDT', locked_r: lockedRisk.toString(), sources: verified.sources } });
+    const changes = assessment.changes.length === 0 ? anchorChanges : assessment.changes.map((change, index) => ({
+      reason_code: change.reason_code,
+      evidence: { ...change, unit: 'USDT', locked_r: lockedRisk.toString(), sources: verified.sources,
+        ...(index === 0 && anchorEvidence.length > 0 ? { anchors: anchorEvidence } : {}) },
+    }));
     const row = toRiskStateRow(this.scope, budget, nextState);
     writeRiskChanges(this.db, this.scope, context, before, row, changes);
     if (assessment.halt_flags !== 'none') this.cancelPendingEntries(input.now);

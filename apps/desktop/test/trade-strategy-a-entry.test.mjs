@@ -382,8 +382,27 @@ test('错过边界后从同账户账本重建：不把盘中入金算进日周�
   assert.equal(saved.total_equity, '1400.00000000');
 });
 
-test('未实现净亏损触发停机，撤掉沙盘未成交入场单并记录阈值', context => {
-  const { db } = fixture(context);
+function lossEntry(db, gross = '-9') {
+  return new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot(input) {
+      const snapshot = OPTIONS.risk_evidence.snapshot(input);
+      return { ...snapshot, products: snapshot.products.map(product => ({ ...product,
+        pnl: { ...product.pnl, gross, unbooked_fee: '1', unbooked_funding: '-1' },
+      })) };
+    } },
+    submit_local: () => assert.fail('停机不得调用撮合'),
+  });
+}
+
+function riskAudits(db, request) {
+  return db.all(`SELECT reason_code, payload FROM audit_events
+    WHERE mode = ? AND account_id = ? AND request_id = ? AND action = 'config.change' AND entity_type = 'risk_state'`,
+  [SCOPE.mode, SCOPE.account_id, request]);
+}
+
+test('AC3 未实现净亏损停机：open 入场单撤销与 config.change 一起提交或回滚', context => {
+  const { db, open } = fixture(context);
+  const observer = open();
   const repository = new TradeRepository(db, SCOPE);
   const pending = new SandboxExecutor(repository).execute({ scope: SCOPE, intent_id: 'existing-entry',
     client_order_id: 'pending-entry', instrument: candidate({ base: 'ETH' }).entry.instrument,
@@ -391,22 +410,82 @@ test('未实现净亏损触发停机，撤掉沙盘未成交入场单并记录�
       limit_price: '10', quantity: '1', reference_price: '100', matched_at: at(0) },
   });
   assert.equal(pending.order.state, 'open');
-  const service = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
-    risk_evidence: { ...OPTIONS.risk_evidence, snapshot(input) {
-      const snapshot = OPTIONS.risk_evidence.snapshot(input);
-      return { ...snapshot, products: snapshot.products.map(product => ({ ...product,
-        pnl: { ...product.pnl, gross: '-9', unbooked_fee: '1', unbooked_funding: '-1' },
-      })) };
-    } },
-    submit_local: () => assert.fail('停机不得调用撮合'),
+  const input = batch();
+  const service = lossEntry(db);
+  const observedRepository = new TradeRepository(observer, SCOPE);
+  const observe = () => observer.readTransaction(() => ({
+    order: observedRepository.getOrder(SCOPE, 'pending-entry').state,
+    flags: observedRepository.getRiskState(SCOPE)?.halt_flags,
+    stopAudit: riskAudits(observer, input.request_id).find(row => row.reason_code === 'risk_daily_stop'),
+  }));
+  const before = observe();
+  assert.deepEqual(before, { order: 'open', flags: undefined, stopAudit: undefined });
+  db.exec(`CREATE TEMP TRIGGER reject_halt_after_cancel BEFORE INSERT ON audit_events
+    WHEN NEW.action = 'risk.reject' AND NEW.entity_type = 'risk_state' AND NEW.reason_code = 'risk_daily_stop'
+    BEGIN
+      SELECT CASE WHEN NOT EXISTS (
+        SELECT 1 FROM orders WHERE mode = NEW.mode AND account_id = NEW.account_id
+          AND client_order_id = 'pending-entry' AND state = 'canceled'
+      ) THEN RAISE(ABORT, 'halt did not cancel open entry') END;
+      SELECT CASE WHEN NOT EXISTS (
+        SELECT 1 FROM audit_events WHERE mode = NEW.mode AND account_id = NEW.account_id
+          AND request_id = NEW.request_id AND action = 'config.change' AND entity_type = 'risk_state'
+          AND reason_code = 'risk_daily_stop'
+      ) THEN RAISE(ABORT, 'halt config.change missing') END;
+      SELECT RAISE(ABORT, 'halt rollback fixture');
+    END`);
+  assert.throws(() => service.enter(input), error => {
+    assert.equal(error.code, 'storage_sql_error');
+    assert.match(error.detail.reason, /halt rollback fixture/);
+    return true;
   });
-  const result = service.enter(batch());
+  assert.deepEqual(observe(), before);
+  assert.deepEqual(riskAudits(observer, input.request_id), []);
+
+  db.exec('DROP TRIGGER reject_halt_after_cancel');
+  const result = service.enter(input);
   assert.equal(result.intent.reason_code, 'risk_daily_stop');
-  assert.equal(repository.getOrder(SCOPE, 'pending-entry').state, 'canceled');
-  const trigger = db.get("SELECT payload FROM audit_events WHERE action = 'config.change' AND reason_code = 'risk_daily_stop'");
-  assert.equal(JSON.parse(trigger.payload).threshold, '10.065');
-  assert.equal(JSON.parse(trigger.payload).observed, '11');
-  const saved = counts(db);
-  assert.deepEqual(service.enter(batch()), result);
-  assert.deepEqual(counts(db), saved);
+  const committed = observe();
+  assert.equal(committed.order, 'canceled');
+  assert.equal(committed.flags, 'daily_stop');
+  assert.equal(JSON.parse(committed.stopAudit.payload).threshold, '10.065');
+  assert.equal(JSON.parse(committed.stopAudit.payload).observed, '11');
+});
+
+test('同一 request_id 首次建锚并触发日锁，跨批次重试只保留一次 config.change', context => {
+  const { db, open } = fixture(context);
+  const input = batch();
+  const service = lossEntry(db);
+  const first = service.enter(input);
+  assert.equal(first.intent.reason_code, 'risk_daily_stop');
+  const observer = open();
+  const repository = new TradeRepository(observer, SCOPE);
+  const saved = repository.getRiskState(SCOPE);
+  const retry = batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: input.request_id });
+  const repeated = lossEntry(observer, '-20').enter(retry);
+  const audits = riskAudits(observer, input.request_id);
+  assert.deepEqual(audits.map(row => row.reason_code), ['risk_daily_stop']);
+  assert.equal(repeated.intent.reason_code, 'risk_daily_stop');
+  assert.deepEqual(repository.getRiskState(SCOPE), saved);
+  assert.deepEqual(JSON.parse(audits[0].payload).anchors.map(anchor => anchor.period), ['day', 'week']);
+  const persisted = counts(observer);
+  assert.deepEqual(service.enter(input), first);
+  assert.deepEqual(counts(observer), persisted);
+});
+
+test('只有 risk.reject 的请求重试仍可触发停机', context => {
+  const { db } = fixture(context);
+  const missing = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot: () => null },
+    submit_local: () => assert.fail('缺少快照不得调用撮合'),
+  });
+  assert.equal(missing.enter(batch()).intent.reason_code, 'risk_unknown_position');
+  const request = 'req-rejected-then-halted';
+  const rejected = missing.enter(batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request }));
+  assert.equal(rejected.intent.reason_code, 'risk_unknown_position');
+  assert.deepEqual(riskAudits(db, request), []);
+  assert.ok(db.get("SELECT 1 FROM audit_events WHERE action = 'risk.reject' AND entity_type = 'risk_state' AND request_id = ?", [request]));
+  const retried = lossEntry(db).enter(batch({ close: at(2000), now: at(30001), suffix: '01HQZX9K7F3M2N8P4Q6R1S0T7V', request }));
+  assert.equal(retried.intent.reason_code, 'risk_daily_stop');
+  assert.deepEqual(riskAudits(db, request).map(row => row.reason_code), ['risk_daily_stop']);
 });
