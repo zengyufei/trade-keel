@@ -1,0 +1,10 @@
+### git diff --check 0f91fafd4f86d8058d6978c8548696b0b97330b5..HEAD
+output/issue-180/red-test-run.txt:60: trailing whitespace.
++
+output/issue-180/red-test-run.txt:67: trailing whitespace.
++
+output/issue-180/red-test-run.txt:87: trailing whitespace.
++
+output/issue-180/red-test-run.txt:92: trailing whitespace.
++
+exit=2
