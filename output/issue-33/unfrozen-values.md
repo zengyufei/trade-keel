@@ -10,4 +10,4 @@
 
 取值校验：非法值（非正整数）直接报错退出，不会静默回落到默认值——保留窗口被静默改小会改变所有游标的含义。另强制不变量 `SendQueue >= Retention`：未显式设置发送队列时自动抬到保留窗口；显式设置过小的值时 `OptionsFromEnvironment()` 报错退出。这条不变量保证「保留窗口内的游标不会因为实时队列溢出而被关连接」（ReviewBot 返工 Blocker 的修复方向 b，未改变 `cursor_expired` 的语义）。
 
-实测用例：`TestOptionsFromEnvironmentReadsTheThreeAdjustableValues`、`TestOptionsFromEnvironmentKeepsTheDefaults`、`TestOptionsFromEnvironmentRefusesAnInvalidValue`、`TestSendQueueIsAtLeastTheRetentionWindow`、`TestExplicitSendQueueBelowRetentionIsRejected`、`TestCursorInsideTheRetainedWindowIsAlwaysServable`（发布 300 条、从 `cursor=0` 重放，完整收到 300 条）。
+实测用例：`TestOptionsFromEnvironmentReadsTheThreeAdjustableValues`、`TestOptionsFromEnvironmentKeepsTheDefaults`、`TestOptionsFromEnvironmentRefusesAnInvalidValue`、`TestOptionsFromEnvironmentRefusesAQueueSmallerThanTheWindow`、`TestDefaultsKeepTheQueueAtLeastAsLargeAsTheWindow`、`TestWithDefaultsRaisesAQueueSmallerThanTheWindow`。窗口内游标完整重放由 `TestRestoreAfterALongDisconnectReplaysEveryEvent` 覆盖（发布 300 条并恢复全部事件）。

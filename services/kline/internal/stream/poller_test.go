@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -12,13 +13,24 @@ import (
 )
 
 type fakeChangeStore struct {
-	mu   sync.Mutex
-	rows []store.CandleRow
+	mu          sync.Mutex
+	rows        []store.CandleRow
+	queryErrors []error
+	queryCount  int
+	latestCount int
 }
 
 func (f *fakeChangeStore) QueryCandles(_ context.Context, filter store.CandleFilter) ([]store.CandleRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.queryCount++
+	if len(f.queryErrors) > 0 {
+		err := f.queryErrors[0]
+		f.queryErrors = f.queryErrors[1:]
+		if err != nil {
+			return nil, err
+		}
+	}
 	rows := make([]store.CandleRow, 0, len(f.rows))
 	for _, row := range f.rows {
 		if row.InstID != filter.InstID || row.Bar != filter.Bar {
@@ -38,6 +50,7 @@ func (f *fakeChangeStore) QueryCandles(_ context.Context, filter store.CandleFil
 func (f *fakeChangeStore) LatestClosedOpenTime(_ context.Context, _, instID, bar string) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.latestCount++
 	latest := ""
 	for _, row := range f.rows {
 		if row.InstID != instID || row.Bar != bar || row.State != contract.StateClosed {
@@ -54,6 +67,18 @@ func (f *fakeChangeStore) set(rows []store.CandleRow) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rows = rows
+}
+
+func (f *fakeChangeStore) queryCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.queryCount
+}
+
+func (f *fakeChangeStore) latestCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.latestCount
 }
 
 func closedRow(openTime string, revision int64) store.CandleRow {
@@ -222,5 +247,57 @@ func TestPollerNeverRepublishesAClosedCandleAsProvisional(t *testing.T) {
 		if frame["type"] == TypeKlineUpdate {
 			t.Fatalf("a closed candle was published as kline.update: %s", payload)
 		}
+	}
+}
+
+func TestPollerRunRetriesAfterAReadError(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
+	read := &fakeChangeStore{queryErrors: []error{errors.New("temporary read failure"), nil}}
+	read.set([]store.CandleRow{closedRow("2026-12-09T09:00:00Z", 1)})
+	server := NewServer(Options{Retention: 16, Now: func() time.Time { return now }})
+	key := Key{InstID: "BTC-USDT-SWAP", Bar: "1h"}
+	poller := NewPoller(PollerOptions{
+		Store:    read,
+		Broker:   server.Broker(),
+		Channels: []Key{key},
+		Interval: 5 * time.Millisecond,
+		Now:      func() time.Time { return now },
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- poller.Run(ctx) }()
+
+	deadline := time.After(time.Second)
+	for read.queryCalls() < 2 || read.latestCalls() < 1 {
+		select {
+		case <-deadline:
+			cancel()
+			<-done
+			t.Fatal("poller did not execute a successful pass after the read error")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run() error = %v, want nil after cancellation", err)
+	}
+	if got := read.queryCalls(); got < 2 {
+		t.Fatalf("QueryCandles calls = %d, want at least two", got)
+	}
+	if got := read.latestCalls(); got != 1 {
+		t.Fatalf("LatestClosedOpenTime calls = %d, want one successful pass", got)
+	}
+}
+
+func TestPollerEvictsSeenOutsideLookbackWindow(t *testing.T) {
+	key := Key{InstID: "BTC-USDT-SWAP", Bar: "1h"}
+	row := closedRow("2026-12-09T08:00:00Z", 1)
+	poller := NewPoller(PollerOptions{})
+	if !poller.changed(key, row) {
+		t.Fatal("first row should be treated as unseen")
+	}
+	poller.prune(key, "2026-12-09T09:00:00Z")
+	if !poller.changed(key, row) {
+		t.Fatal("row outside the advanced lookback window should be treated as unseen after eviction")
 	}
 }
