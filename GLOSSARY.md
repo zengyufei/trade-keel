@@ -27,6 +27,7 @@
 | 健康检查命令 | `health` | K1 CLI 子命令名：报告「进程就绪 / 配置有效 / 各外部依赖状态」三类，不监听端口；与 `data_health` 的四态语义无关，不得混用 | status、healthz、alive、data_health | ADR-0007、REQ-K1-01 |
 | 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
+| 未解决缺口段数 | `unresolved_gaps` | 某 `(instId, bar)` 仍未补齐的真实数据缺口**段数**（不是根数）；未收盘尾部不计，判定基准是最新已收盘 K 线的收盘时刻 | 缺口根数、`gap_count`、`missing_bars` | #33、行情契约 §9.3、§9.4 |
 | 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |
 | 回补游标 | `backfill_cursor` | K1 持久化的「最后确认的 `open_time`」，按 `(instId, bar, task)` 记录回补进度；是时间点，不是事件序号 | `seq`、offset、cursor_id、last_id | ADR-0002、REQ-K1-02、#15 |
 | 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键唯一，重复提交返回既有行（含终态），不新建 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
@@ -139,3 +140,5 @@
 | 当前资金基数 | `capital_base` | 当前作用域的 `T`，按初始本金、已实现盈亏及入出金计算 | `budget_base`、`initial_capital`、`available_balance` | #31、执行契约 §4 |
 | 日内与波段占用 | `day_occupied` / `swing_occupied` | 各桶由订单和持仓占用的资金，已成交部分从订单转入持仓时计一次 | `reserved`、`reserved_margin`、桶余量 | #31、执行契约 §4 |
 | 账户可用余额 | `available_balance` | 当前作用域可用于下单的账户余额，与各桶剩余额度分别检查 | `available`、`day_remaining`、`swing_remaining` | #31、执行契约 §4 |
+| 停机标记 | `halt_flags` | 账户风险停机状态的规范字符串：`none` 或按固定顺序逗号连接的 `daily_stop`、`weekly_stop`、`drawdown_stop` 非空子集；各停机锁独立保留与解除，具体规则见执行契约 §5 | halt_reason、无序/重复的停机码字符串 | #34、执行契约 §5 |
+| 产品授权 | `instrument_authorization` | 某交易作用域对一个基础币和一个产品类别（`spot` / `perp`）新增风险的明确许可；未授权不代表禁止管理已有风险 | 币种白名单、交易品种、产品开关 | #35、执行契约 §8.1 |

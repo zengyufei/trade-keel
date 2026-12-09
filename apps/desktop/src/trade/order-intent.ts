@@ -741,6 +741,11 @@ function parseSubmitAck(value: unknown): VerifiedSubmitAck | undefined {
       !('exchange_order_id' in value) || (value.exchange_order_id !== null && typeof value.exchange_order_id !== 'string')) {
     return undefined;
   }
+  try {
+    Decimal.parse(value.filled_quantity);
+  } catch {
+    return undefined;
+  }
   return {
     order_state: value.order_state,
     filled_quantity: value.filled_quantity,
@@ -1127,9 +1132,33 @@ export class OrderIntentManager {
         now,
       });
     } catch (error) {
-      // 「本模式不可执行」是确定性的前置失败（不可能有订单在途），原样抛给调用方。
+      // 「本模式不可执行」是确定性的前置失败（不可能有订单在途），终结后保留稳定错误码并标记终结结果。
       if (isTradeError(error) && error.code === 'trade_mode_not_executable') {
-        throw error;
+        try {
+          this.advance(
+            input.client_intent_id,
+            'canceled',
+            now,
+            null,
+            '模式不可执行，确定性前置失败，无订单在途',
+          );
+        } catch {
+          let intentState: string | undefined;
+          try {
+            intentState = this.store.find(input.client_intent_id)?.state;
+          } catch {
+            intentState = undefined;
+          }
+          throw new TradeError(error.code, error.message, {
+            ...error.detail,
+            termination_recorded: false,
+            ...(intentState === undefined ? {} : { intent_state: intentState }),
+          });
+        }
+        throw new TradeError(error.code, error.message, {
+          ...error.detail,
+          termination_recorded: true,
+        });
       }
       // 其余异常（撮合进程崩溃、通道异常…）一律按「提交结果未知」处理：
       // 意图停在 `unknown`、占用保留，等查单 / 查成交对账。**绝不重发。**
@@ -1190,10 +1219,24 @@ export class OrderIntentManager {
       };
     }
 
+    let ackFilledQuantity: Decimal;
+    try {
+      ackFilledQuantity = Decimal.parse(ack.filled_quantity);
+    } catch {
+      this.advance(input.client_intent_id, 'unknown', now, 'unknown_state_reconcile_required', '受理回报缺少一致的订单与成交证据');
+      return {
+        outcome: 'created',
+        intent: this.requireReport(input.client_intent_id),
+        reason_code: 'unknown_state_reconcile_required',
+        plan_conflict: false,
+        port_called: true,
+      };
+    }
+
     const order = this.store.findOrderByClientOrderId(clientOrderId);
     if (order?.intent_id !== input.client_intent_id || order.state !== ack.order_state ||
         !this.orderEvidenceMatches(order, this.recordedQuantity(order)) ||
-        !Decimal.parse(order.filled_quantity).equals(Decimal.parse(ack.filled_quantity))) {
+        !Decimal.parse(order.filled_quantity).equals(ackFilledQuantity)) {
       this.advance(input.client_intent_id, 'unknown', now, 'unknown_state_reconcile_required', '受理回报缺少一致的订单与成交证据');
       return {
         outcome: 'created',
