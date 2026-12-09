@@ -1196,13 +1196,8 @@ export class OrderIntentManager {
     }
 
     if (ack.status === 'rejected') {
-      this.advance(
-        input.client_intent_id,
-        'cancel_pending',
-        now,
-        'exchange_rejected',
-        '提交被拒',
-      );
+      // 终结只做**一次**写库：历史按 §6 迁移路径逐条追加 `cancel_pending` 与 `canceled`，
+      // 状态一次落到 `canceled`。写失败时意图保持原状态并抛错，不留 `cancel_pending` 悬挂。
       this.advance(
         input.client_intent_id,
         'canceled',

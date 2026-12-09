@@ -1,0 +1,54 @@
+### node --test test/trade-order-intent.test.mjs (改动后)
+(node:47764) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AC1 意图标识形态固定为 intent_<mode>_<account_id>_<ulid>，作用域含模式与账户 (0.561875ms)
+✔ AC1 标识里的模式 / 账户与作用域不一致时按命名空间越界拒绝 (4.656334ms)
+✔ AC1 重复提交同一 client_intent_id 返回既有意图，不新建订单也不重复记账 (6.047583ms)
+✔ AC1 同一标识但计划不同：仍然是同一意图，如实报冲突，不新建订单 (4.871542ms)
+✔ AC2 提交超时（回报丢失）：只查单查成交并对账，不重发，占用先保留 (4.471167ms)
+✔ #171 不可解析的受理成交量转 unknown 且不持久化 submit_ack (9.108042ms)
+✔ #171 恢复历史 payload 时丢弃不可解析的 submit_ack (4.025958ms)
+✔ AC2 提交超时且查单查成交都没有结果：状态不明、占用保留，重复请求不补发 (3.414917ms)
+✔ AC2 延迟回报推进意图状态，重复回报不二次记账，迟到回报不倒退 (4.254666ms)
+✔ AC2 意图已终结后到达的成交回报不得复活意图（状态不倒退） (3.548542ms)
+✔ AC2 提交端口抛错按失败注入处理：意图转 unknown、占用保留 (3.313917ms)
+✔ AC2 没有落库证据的成交回报不能确认订单或释放占用 (3.456791ms)
+✔ §6 submitted → filled 按落库证据裁决：missing (3.46275ms)
+✔ §6 submitted → filled 按落库证据裁决：inconsistent (8.929792ms)
+✔ §6 submitted → filled 按落库证据裁决：overfilled (3.56675ms)
+✔ §6 submitted → filled 按落库证据裁决：consistent (3.5485ms)
+✔ §6 submitted → filled 按落库证据裁决：state_mismatch (3.625125ms)
+✔ §6 submitted → filled 按落库证据裁决：quantity_mismatch (3.390542ms)
+✔ §6 acknowledged → filled 按落库证据裁决：missing (3.796291ms)
+✔ §6 acknowledged → filled 按落库证据裁决：inconsistent (3.656708ms)
+✔ §6 acknowledged → filled 按落库证据裁决：overfilled (3.692208ms)
+✔ §6 acknowledged → filled 按落库证据裁决：consistent (3.532417ms)
+✔ AC3 部分成交只交接已成交敞口，未成交余量重启后仍占用 (4.83775ms)
+✔ AC3 提交调用前已落库标记，订单落库后回报处理被中断也能重启对账 (4.972958ms)
+✔ AC3 余量金额只在最终向上取整，证据不符保留占用，终结对清才释放 (4.26725ms)
+✔ P2 明确区分调用提交端口和实际订单，落库拒单经对账返回拒单原因 (3.906792ms)
+✔ AC3 重启后识别已有意图及已确认结果；同一意图不重复下单也不重复记账 (5.038625ms)
+✔ AC3 重启后状态不明的意图被识别为待对账，继续走查单查成交而不是重发 (4.131292ms)
+✔ REQ-G-04 模式隔离：demo 作用域看不到 sandbox 的意图，反之亦然 (3.4075ms)
+✔ REQ-G-04 非 sandbox 模式不执行本地撮合，确定性拒绝后意图终结 (3.141375ms)
+✔ #170 终结迁移失败时仍优先抛出 trade_mode_not_executable (3.375125ms)
+✔ #170 存储层终结写失败时 intent_state 读取真实库状态 (2.961208ms)
+✔ #170 终结状态读取失败时不伪造 intent_state 且稳定错误码不变 (4.190708ms)
+✔ #180 受理回报 rejected 单次 advance 直达 canceled：历史保留两步且只写库一次 (4.630333ms)
+✔ #180 受理回报 rejected 终结写失败时意图保持 submitted，不留 cancel_pending 悬挂 (3.406958ms)
+✔ #180 原子终结后重复提交仍幂等：不重发、不重复终结、不追加历史 (3.084083ms)
+✔ 契约 §6 意图状态机：合法迁移成立，非法迁移与状态倒退被拒 (0.160167ms)
+✔ 契约 §6 触发收盘到提交 ≥ 30 秒：意图作废，不提交也不补单 (3.77025ms)
+✔ AC4 意图明细只存白名单字段：保留关联标识，不含任何敏感值 (4.418292ms)
+✔ AC4 失败注入与持久化重启下的证据保留关联标识、可复算 (4.052208ms)
+✔ #30 复用入口：createOrderIntentManager 一个对象完成生成标识、提交与查询 (3.455833ms)
+✔ 时间入参非法时拒绝，不让 30 秒提交窗口被无声跳过 (2.529792ms)
+ℹ tests 42
+ℹ suites 0
+ℹ pass 42
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 241.424167
+exit=0

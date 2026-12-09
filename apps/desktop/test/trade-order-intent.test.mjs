@@ -1081,6 +1081,122 @@ test('#170 终结状态读取失败时不伪造 intent_state 且稳定错误码�
   driver.close();
 });
 
+// ================================================== #180 受理回报 rejected 原子终结
+
+test('#180 受理回报 rejected 单次 advance 直达 canceled：历史保留两步且只写库一次', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  const store = new OrderIntentStore(driver, SCOPE);
+  const update = store.update.bind(store);
+  const terminationWrites = [];
+  store.update = row => {
+    if (row.state === 'cancel_pending' || row.state === 'canceled') {
+      terminationWrites.push(row.state);
+    }
+    return update(row);
+  };
+  let portCalls = 0;
+  const manager = new OrderIntentManager(store, {
+    submit: {
+      submit: () => {
+        portCalls += 1;
+        return { status: 'rejected', reason_code: null };
+      },
+    },
+  });
+  const advance = manager.advance.bind(manager);
+  const advanceTargets = [];
+  manager.advance = (...args) => {
+    advanceTargets.push(args[1]);
+    return advance(...args);
+  };
+
+  const result = manager.submit(makeSubmitInput());
+  assert.equal(result.outcome, 'created');
+  assert.equal(result.port_called, true);
+  assert.equal(result.reason_code, 'exchange_rejected');
+  assert.equal(portCalls, 1);
+  assert.equal(result.intent.state, 'canceled');
+  assert.equal(result.intent.reason_code, 'exchange_rejected');
+  // 历史仍按 §6 迁移路径逐条追加两步。
+  assert.deepEqual(result.intent.history.slice(-2).map(entry => entry.state), [
+    'cancel_pending',
+    'canceled',
+  ]);
+  assert.deepEqual(result.intent.history.slice(-2).map(entry => entry.reason_code), [
+    'exchange_rejected',
+    'exchange_rejected',
+  ]);
+  assert.match(result.intent.history.at(-1).note, /提交被拒/);
+  // 单次 advance、一次写库：不存在「先写 cancel_pending 再写 canceled」的中间窗口。
+  assert.deepEqual(advanceTargets, ['awaiting_submit', 'submitted', 'canceled']);
+  assert.deepEqual(terminationWrites, ['canceled']);
+  assert.equal(result.intent.occupied_risk, '0.00000000');
+  assert.equal(result.intent.occupancy_retained, false);
+  assert.equal(countRows(driver, 'orders'), 0);
+  assert.equal(manager.list('cancel_pending').length, 0);
+  assert.equal(manager.list('canceled').length, 1);
+});
+
+test('#180 受理回报 rejected 终结写失败时意图保持 submitted，不留 cancel_pending 悬挂', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  const store = new OrderIntentStore(driver, SCOPE);
+  const update = store.update.bind(store);
+  const terminationAttempts = [];
+  store.update = row => {
+    if (row.state === 'cancel_pending' || row.state === 'canceled') {
+      terminationAttempts.push(row.state);
+    }
+    if (row.state === 'canceled') {
+      throw new Error('injected storage write failure');
+    }
+    return update(row);
+  };
+  const manager = new OrderIntentManager(store, {
+    submit: { submit: () => ({ status: 'rejected', reason_code: null }) },
+  });
+
+  assert.throws(
+    () => manager.submit(makeSubmitInput()),
+    /injected storage write failure/,
+  );
+  // 只尝试过一次终结写，且写失败后没有任何中间态残留。
+  assert.deepEqual(terminationAttempts, ['canceled']);
+  const failed = manager.get(INTENT_ID);
+  assert.equal(failed.state, 'submitted');
+  assert.equal(failed.history.some(entry => entry.state === 'cancel_pending'), false);
+  assert.equal(failed.history.some(entry => entry.state === 'canceled'), false);
+  assert.equal(manager.list('cancel_pending').length, 0);
+  assert.equal(countRows(driver, 'orders'), 0);
+});
+
+test('#180 原子终结后重复提交仍幂等：不重发、不重复终结、不追加历史', t => {
+  const driver = openDb(tempDbPath());
+  t.after(() => driver.close());
+  let portCalls = 0;
+  const manager = createOrderIntentManager(driver, SCOPE, {
+    submit: () => {
+      portCalls += 1;
+      return { status: 'rejected', reason_code: null };
+    },
+  });
+
+  const first = manager.submit(makeSubmitInput());
+  assert.equal(first.intent.state, 'canceled');
+  const historyCount = first.intent.history.length;
+  const duplicate = manager.submit(makeSubmitInput());
+  assert.equal(duplicate.outcome, 'duplicate');
+  assert.equal(duplicate.port_called, false);
+  assert.equal(duplicate.reason_code, 'duplicate_intent');
+  assert.equal(duplicate.intent.state, 'canceled');
+  assert.equal(duplicate.intent.reason_code, 'exchange_rejected');
+  assert.equal(duplicate.intent.history.length, historyCount);
+  assert.equal(portCalls, 1);
+  assert.equal(countRows(driver, 'order_intents'), 1);
+  assert.equal(countRows(driver, 'orders'), 0);
+});
+
 test('契约 §6 意图状态机：合法迁移成立，非法迁移与状态倒退被拒', () => {
   assert.deepEqual([...ORDER_INTENT_STATES].sort(), [
     'acknowledged',
