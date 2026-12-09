@@ -27,6 +27,7 @@
 | 健康检查命令 | `health` | K1 CLI 子命令名：报告「进程就绪 / 配置有效 / 各外部依赖状态」三类，不监听端口；与 `data_health` 的四态语义无关，不得混用 | status、healthz、alive、data_health | ADR-0007、REQ-K1-01 |
 | 覆盖比例 | `coverage_ratio` | 请求区间内实际有数据的时长占比，缺失时小于 1，并给出缺失区间 | completeness、fill_rate | 技术方案 §3.4、REQ-K2-03 |
 | 断线补齐 | `gap_fill` | 断线恢复时先用 REST 拉 `[最后确认的 open_time, now)`，再带游标恢复订阅的顺序 | backfill、replay、补数 | 技术方案 §3.4 |
+| 未解决缺口段数 | `unresolved_gaps` | 某 `(instId, bar)` 仍未补齐的真实数据缺口**段数**（不是根数）；未收盘尾部不计，判定基准是最新已收盘 K 线的收盘时刻 | 缺口根数、`gap_count`、`missing_bars` | #33、行情契约 §9.3、§9.4 |
 | 游标 | `seq` | 按 `(instId, bar)` 单调递增的事件序号，用于续订与去重 | offset、cursor_id、last_id | REQ-K2-04 |
 | 回补游标 | `backfill_cursor` | K1 持久化的「最后确认的 `open_time`」，按 `(instId, bar, task)` 记录回补进度；是时间点，不是事件序号 | `seq`、offset、cursor_id、last_id | ADR-0002、REQ-K1-02、#15 |
 | 采集任务 | `collect_task` | K1 单 worker 的采集任务记录：幂等键、状态、重试与优先级；同一幂等键唯一，重复提交返回既有行（含终态），不新建 | job、worker_task | ADR-0002、REQ-K1-02、#15 |
