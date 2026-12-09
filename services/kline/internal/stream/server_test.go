@@ -180,7 +180,7 @@ func (s *blockingSink) Close() error {
 }
 
 func TestSlowConsumerReceivesErrorAndIsClosed(t *testing.T) {
-	server := NewServer(Options{Retention: 64, SendQueue: 2})
+	server := NewServer(Options{Retention: 2, SendQueue: 2})
 	sink := &blockingSink{release: make(chan struct{})}
 	client := newConnection(server, sink)
 	go client.writeLoop()
@@ -224,5 +224,41 @@ func TestSlowConsumerReceivesErrorAndIsClosed(t *testing.T) {
 	}
 	if frame["op"] != OpError || frame["code"] != CodeSlowConsumer {
 		t.Fatalf("last frame=%v, want slow_consumer error", frame)
+	}
+}
+
+// TestCursorInsideTheRetainedWindowIsAlwaysServable is the regression of
+// the review finding: with the default options a cursor that is far
+// behind the newest event must be replayed in full instead of being
+// killed as a slow consumer.
+func TestCursorInsideTheRetainedWindowIsAlwaysServable(t *testing.T) {
+	httpServer, server := startTestServer(t, Options{})
+	key := Key{InstID: "BTC-USDT-SWAP", Bar: "1h"}
+	for index := 0; index < 300; index++ {
+		openTime := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC).Add(time.Duration(index) * time.Hour).Format("2006-01-02T15:04:05Z")
+		if _, err := server.Broker().PublishKline(key, TypeKlineClosed, contract.Candle{
+			OpenTime: openTime,
+			State:    contract.StateClosed,
+			Revision: 1,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn := dialTestServer(t, httpServer)
+	if err := conn.WriteMessage(`{"op":"subscribe","contract_version":"kline.contract/v1","channels":[{"channel":"kline","instId":"BTC-USDT-SWAP","bar":"1h","cursor":0}]}`); err != nil {
+		t.Fatal(err)
+	}
+	answer := readTestFrame(t, conn)
+	if answer["op"] != OpSubscribed || answer["from_seq"] != float64(1) {
+		t.Fatalf("answer=%v, want subscribed from_seq=1", answer)
+	}
+	for index := 1; index <= 300; index++ {
+		frame := readTestFrame(t, conn)
+		if frame["type"] == OpError {
+			t.Fatalf("frame %d=%v, want a replayed event", index, frame)
+		}
+		if frame["type"] != TypeKlineClosed || frame["seq"] != float64(index) {
+			t.Fatalf("frame %d=%v, want kline.closed seq %d", index, frame, index)
+		}
 	}
 }

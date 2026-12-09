@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -42,6 +43,7 @@ type ChangeStore interface {
 // broker of the subscription surface. It is the source of the kline.update,
 // kline.closed and service.status events of a single worker deployment.
 type Poller struct {
+	options  PollerOptions
 	store    ChangeStore
 	broker   *Broker
 	channels []Key
@@ -77,6 +79,8 @@ type PollerOptions struct {
 	LookbackBars int
 	// Now is the clock of the poller.
 	Now func() time.Time
+	// Logger is the log sink. A nil value discards the log lines.
+	Logger *log.Logger
 }
 
 // NewPoller builds the poller.
@@ -91,6 +95,7 @@ func NewPoller(options PollerOptions) *Poller {
 		options.Now = time.Now
 	}
 	return &Poller{
+		options:  options,
 		store:    options.Store,
 		broker:   options.Broker,
 		channels: options.Channels,
@@ -102,13 +107,24 @@ func NewPoller(options PollerOptions) *Poller {
 	}
 }
 
-// Run publishes the stored candles until the context ends.
+// logf writes one log line of the poller.
+func (p *Poller) logf(format string, args ...any) {
+	if p.options.Logger == nil {
+		return
+	}
+	p.options.Logger.Printf(format, args...)
+}
+
+// Run publishes the stored candles until the context ends. A pass that
+// fails is logged and retried on the next interval: the subscription
+// surface is an addition to the REST surface, so a transient read error
+// of the poller must never take the query server down.
 func (p *Poller) Run(ctx context.Context) error {
 	ticker := time.NewTicker(p.interval)
 	defer ticker.Stop()
 	for {
 		if err := p.Tick(ctx); err != nil && ctx.Err() == nil {
-			return err
+			p.logf("stream poller pass failed: %v", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -152,6 +168,7 @@ func (p *Poller) tickChannel(ctx context.Context, key Key) error {
 	}
 	closed := make([]string, 0, len(rows))
 	oldest := time.Time{}
+	p.prune(key, serverTime(start))
 	for _, row := range rows {
 		if opened, parseErr := time.Parse(timeLayout, row.OpenTime); parseErr == nil {
 			if oldest.IsZero() || opened.Before(oldest) {
@@ -173,6 +190,23 @@ func (p *Poller) tickChannel(ctx context.Context, key Key) error {
 		}
 	}
 	return p.publishStatus(ctx, key, bar, closed, oldest)
+}
+
+// prune drops the published state of the candles that fell out of the
+// lookback window, so the state of a long running poller stays bounded by
+// the window it reads.
+func (p *Poller) prune(key Key, windowStart string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	states, present := p.seen[key]
+	if !present {
+		return
+	}
+	for openTime := range states {
+		if openTime < windowStart {
+			delete(states, openTime)
+		}
+	}
 }
 
 // changed reports whether one row has to be published. A row is published

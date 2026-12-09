@@ -2,6 +2,7 @@ package streamclient
 
 import (
 	"testing"
+	"time"
 )
 
 func TestStoreDeduplicatesOverlapAndKeepsHighestClosedRevision(t *testing.T) {
@@ -49,5 +50,26 @@ func TestConsumerRefusesIncompatibleContractMajor(t *testing.T) {
 	}
 	if !compatibleVersion("kline.contract/v1.3") {
 		t.Fatal("compatible minor version was rejected")
+	}
+}
+
+// TestStoreDropsTheOldestCandlesBeyondItsBound keeps a long running
+// consumer from growing without bound.
+func TestStoreDropsTheOldestCandlesBeyondItsBound(t *testing.T) {
+	store := NewStoreWithLimit(4)
+	channel := Channel{InstID: "BTC-USDT-SWAP", Bar: "1h"}
+	for index := 0; index < 20; index++ {
+		store.Merge(channel, Candle{
+			OpenTime: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC).Add(time.Duration(index) * time.Hour).Format("2006-01-02T15:04:05Z"),
+			State:    "closed",
+			Revision: 1,
+		})
+	}
+	candles := store.Candles(channel)
+	if len(candles) > 5 {
+		t.Fatalf("stored candles=%d, want at most the bound plus the pruning slack", len(candles))
+	}
+	if candles[len(candles)-1].OpenTime != "2026-12-09T19:00:00Z" {
+		t.Fatalf("newest stored candle=%s, want the newest ones to survive", candles[len(candles)-1].OpenTime)
 	}
 }

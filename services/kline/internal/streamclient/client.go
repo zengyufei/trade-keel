@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -18,6 +20,11 @@ import (
 // not depend on. The consumer refuses the data instead of guessing the
 // meaning of a field.
 var ErrIncompatibleContract = errors.New("streamclient: the frame states an incompatible contract version")
+
+// ErrHeartbeatTimeout reports that the consumer saw no heartbeat frame
+// for three heartbeat intervals. The contract treats that as a dead
+// connection, so the consumer has to restore the channel.
+var ErrHeartbeatTimeout = errors.New("streamclient: no heartbeat for three intervals")
 
 // SequenceGapError reports a sequence number the consumer did not receive.
 // The consumer must restore the channel through REST before processing
@@ -43,6 +50,7 @@ type Config struct {
 	// HTTPBaseURL is the base URL of the REST query of the contract.
 	HTTPBaseURL string
 	// Timeout bounds the dial, the handshake and the read of one frame.
+	// It is only used when no heartbeat interval is configured.
 	Timeout time.Duration
 	// Now is the clock of the consumer.
 	Now func() time.Time
@@ -62,12 +70,20 @@ type Config struct {
 	// asks for more bars than the limit is refused, so the consumer
 	// splits it.
 	HistoryLimit int
+	// MaxStoredCandles is the number of merged candles one channel
+	// keeps. The oldest candles are dropped beyond it, so a long running
+	// consumer does not grow without bound; a dropped candle is read
+	// again by the next REST backfill.
+	MaxStoredCandles int
 }
 
 // withDefaults fills the unset values of the configuration.
 func (c Config) withDefaults() Config {
 	if c.Timeout <= 0 {
-		c.Timeout = 10 * time.Second
+		// The default is longer than three intervals of the default
+		// server heartbeat, so a quiet channel never looks like a dead
+		// connection to a consumer that states no heartbeat interval.
+		c.Timeout = 60 * time.Second
 	}
 	if c.Now == nil {
 		c.Now = time.Now
@@ -80,6 +96,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.HistoryLimit <= 0 {
 		c.HistoryLimit = 5000
+	}
+	if c.MaxStoredCandles <= 0 {
+		c.MaxStoredCandles = 5000
 	}
 	return c
 }
@@ -105,14 +124,20 @@ type Client struct {
 	conn   *wsconn.Conn
 	states map[Channel]*State
 	store  *Store
+	// lastHeartbeat is the moment the consumer last saw a heartbeat
+	// frame. Only heartbeats count as a sign of life: a server that
+	// stops its heartbeats while it keeps pushing events is a dead
+	// connection by the contract.
+	lastHeartbeat time.Time
 }
 
 // New builds the consumer.
 func New(config Config) *Client {
+	config = config.withDefaults()
 	return &Client{
-		config: config.withDefaults(),
+		config: config,
 		states: make(map[Channel]*State),
-		store:  NewStore(),
+		store:  NewStoreWithLimit(config.MaxStoredCandles),
 	}
 }
 
@@ -132,6 +157,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		return fmt.Errorf("streamclient: the connection failed: %w", err)
 	}
 	c.conn = conn
+	c.lastHeartbeat = time.Now()
 	return nil
 }
 
@@ -215,7 +241,14 @@ func (c *Client) Next(ctx context.Context) (Frame, error) {
 	// dead connection.
 	wait := c.config.Timeout
 	if c.config.HeartbeatInterval > 0 {
-		wait = 3 * c.config.HeartbeatInterval
+		c.mu.Lock()
+		last := c.lastHeartbeat
+		c.mu.Unlock()
+		wait = time.Until(last.Add(3 * c.config.HeartbeatInterval))
+		if wait <= 0 {
+			c.dropConnection(conn)
+			return Frame{}, ErrHeartbeatTimeout
+		}
 	}
 	deadline := time.Now().Add(wait)
 	if err := conn.SetReadDeadline(deadline); err != nil {
@@ -224,6 +257,12 @@ func (c *Client) Next(ctx context.Context) (Frame, error) {
 	payload, err := conn.ReadMessage()
 	if err != nil {
 		c.dropConnection(conn)
+		if c.config.HeartbeatInterval > 0 && isTimeout(err) {
+			// The read deadline is the moment three heartbeat intervals
+			// have passed without a heartbeat frame, so a timeout here
+			// is the dead connection of the contract.
+			return Frame{}, ErrHeartbeatTimeout
+		}
 		return Frame{}, err
 	}
 	frame, err := parseFrame([]byte(payload))
@@ -233,6 +272,11 @@ func (c *Client) Next(ctx context.Context) (Frame, error) {
 	if frame.Type != "" && frame.Type != opHeartbeat && !compatibleVersion(frame.ContractVersion) {
 		return Frame{}, ErrIncompatibleContract
 	}
+	if frame.Type == opHeartbeat {
+		c.mu.Lock()
+		c.lastHeartbeat = time.Now()
+		c.mu.Unlock()
+	}
 	if frame.Type == typeKlineUpdate || frame.Type == typeKlineClosed || frame.Type == typeServiceStatus {
 		if err := c.applyEvent(frame); err != nil {
 			return Frame{}, err
@@ -241,6 +285,15 @@ func (c *Client) Next(ctx context.Context) (Frame, error) {
 		return Frame{}, fmt.Errorf("streamclient: the frame type %q is not part of the contract", frame.Type)
 	}
 	return frame, nil
+}
+
+// isTimeout reports whether a read failed because the deadline passed.
+func isTimeout(err error) bool {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	return errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 // dropConnection forgets a connection after a failed read. A later Restore
@@ -305,10 +358,20 @@ func (c *Client) State(channel Channel) State {
 type Store struct {
 	mu      sync.Mutex
 	candles map[string]Candle
+	max     int
 }
 
-// NewStore builds an empty store.
-func NewStore() *Store { return &Store{candles: make(map[string]Candle)} }
+// NewStore builds an empty store with the default bound.
+func NewStore() *Store { return NewStoreWithLimit(5000) }
+
+// NewStoreWithLimit builds an empty store that keeps at most max candles
+// per channel.
+func NewStoreWithLimit(max int) *Store {
+	if max <= 0 {
+		max = 5000
+	}
+	return &Store{candles: make(map[string]Candle), max: max}
+}
 
 // Merge stores one candle. It reports whether the candle changed the
 // store.
@@ -324,6 +387,7 @@ func (s *Store) Merge(channel Channel, candle Candle) bool {
 	existing, present := s.candles[key]
 	if !present {
 		s.candles[key] = candle
+		s.pruneLocked(channel)
 		return true
 	}
 	if candle.Revision < existing.Revision {
@@ -340,7 +404,28 @@ func (s *Store) Merge(channel Channel, candle Candle) bool {
 		return false
 	}
 	s.candles[key] = candle
+	s.pruneLocked(channel)
 	return true
+}
+
+// pruneLocked drops the oldest candles of one channel when the channel
+// grew past its bound. The pruning runs at a quarter above the bound, so
+// a long running consumer does not pay for it on every candle.
+func (s *Store) pruneLocked(channel Channel) {
+	prefix := channel.InstID + "|" + channel.Bar + "|"
+	keys := make([]string, 0, len(s.candles))
+	for key := range s.candles {
+		if strings.HasPrefix(key, prefix) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) <= s.max+s.max/4 {
+		return
+	}
+	sort.Strings(keys)
+	for _, key := range keys[:len(keys)-s.max] {
+		delete(s.candles, key)
+	}
 }
 
 // Candles returns the stored candles of one channel, ordered by the

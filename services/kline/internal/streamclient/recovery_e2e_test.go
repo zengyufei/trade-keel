@@ -376,3 +376,107 @@ func TestRestoreSplitsARangeTooLargeWindow(t *testing.T) {
 	}
 	assertContiguous(t, consumer.Store().Candles(h.channel), "2026-12-09T06:00:00Z", 4)
 }
+
+// TestRestoreDoesNotResumeOnUnavailableHealth covers the contract rule
+// that unavailable is an independent recovery blocker: a channel whose
+// REST window has no gap left still must not be subscribed again when
+// the service reports unavailable.
+func TestRestoreDoesNotResumeOnUnavailableHealth(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	h := newHarness(t, nil, 32, now)
+	ctx := context.Background()
+	// The stub answers the real REST path of the contract with a window
+	// that has no gap and a health of unavailable, which is what the
+	// service reports for a channel it does not collect.
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"contract_version":"kline.contract/v1","request_id":"req-test","generated_at":"2026-12-09T12:30:00Z","query":{"exchange":"okx","category":"SWAP","instId":"BTC-USDT-SWAP","bar":"1h","start":"2026-12-09T10:00:00Z","end":"2026-12-09T12:30:00Z","only_closed":true},"coverage":{"requested_start":"2026-12-09T10:00:00Z","requested_end":"2026-12-09T12:30:00Z","covered_ratio":1,"gaps":[]},"freshness":{"last_closed_open_time":null,"data_age_ms":null,"health":"unavailable"},"backfill":{"state":"idle","task_id":null},"candles":[]}`))
+	}))
+	defer stub.Close()
+	consumer := streamclient.New(streamclient.Config{
+		URL:         "ws" + strings.TrimPrefix(h.server.URL, "http") + stream.Path,
+		HTTPBaseURL: stub.URL,
+		Timeout:     500 * time.Millisecond,
+		Now:         func() time.Time { return now },
+	})
+	if err := consumer.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = consumer.Close() }()
+	recovery, err := consumer.Restore(ctx, h.channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovery.CoverageComplete || recovery.Resubscribed || recovery.Health != "unavailable" {
+		t.Fatalf("recovery=%+v, want unavailable and no subscription", recovery)
+	}
+	if len(recovery.Gaps) != 0 {
+		t.Fatalf("gaps=%+v, want no gap in the served window", recovery.Gaps)
+	}
+	if consumer.Connected() {
+		if frame, err := consumer.Next(ctx); err == nil && frame.Op == "subscribed" {
+			t.Fatal("the consumer subscribed to a channel the service reports as unavailable")
+		}
+	}
+}
+
+// TestRestoreAfterALongDisconnectReplaysEveryEvent is the regression of
+// the review finding: after 300 events accumulate during a disconnect,
+// the restore must replay every one of them instead of being closed as a
+// slow consumer.
+func TestRestoreAfterALongDisconnectReplaysEveryEvent(t *testing.T) {
+	now := time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC)
+	first := time.Date(2026, 12, 9, 5, 0, 0, 0, time.UTC)
+	openTimes := make([]string, 0, 301)
+	for index := 0; index <= 300; index++ {
+		openTimes = append(openTimes, first.Add(time.Duration(index)*time.Minute).Format("2006-01-02T15:04:05Z"))
+	}
+	rows := make([]store.CandleRow, 0, len(openTimes))
+	for _, openTime := range openTimes {
+		rows = append(rows, closedRow(openTime, 1))
+	}
+	h := newHarness(t, rows, 400, now)
+	ctx := context.Background()
+	consumer := h.client(t, streamclient.Config{Timeout: 5 * time.Second, InitialBackfillBars: 400, MaxBackfillBars: 800})
+	if err := consumer.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := consumer.Subscribe(ctx, h.channel, nil); err != nil {
+		t.Fatal(err)
+	}
+	if frame, err := consumer.Next(ctx); err != nil || frame.Op != "subscribed" {
+		t.Fatalf("subscribe frame=%+v err=%v", frame, err)
+	}
+	h.publish(t, openTimes[0], 1)
+	if frame, err := consumer.Next(ctx); err != nil || frame.Type != "kline.closed" {
+		t.Fatalf("event frame=%+v err=%v", frame, err)
+	}
+	if err := consumer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for index := 1; index <= 300; index++ {
+		h.publish(t, openTimes[index], 1)
+	}
+	recovery, err := consumer.Restore(ctx, h.channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !recovery.CoverageComplete || !recovery.Resubscribed || recovery.SlowConsumer {
+		t.Fatalf("recovery=%+v", recovery)
+	}
+	for index := 0; index < 300; index++ {
+		frame, err := consumer.Next(ctx)
+		if err != nil {
+			t.Fatalf("replayed event %d: %v", index, err)
+		}
+		if frame.Op == "error" || frame.Type != "kline.closed" {
+			t.Fatalf("replayed event %d=%+v, want a kline.closed event", index, frame)
+		}
+	}
+	if consumer.State(h.channel).LastSeq != 301 {
+		t.Fatalf("last seq=%d, want 301", consumer.State(h.channel).LastSeq)
+	}
+	if consumer.Store().Count(h.channel) != 301 {
+		t.Fatalf("stored candles=%d, want 301", consumer.Store().Count(h.channel))
+	}
+}

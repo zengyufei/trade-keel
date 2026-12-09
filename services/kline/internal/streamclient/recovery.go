@@ -243,6 +243,9 @@ type Recovery struct {
 	// Widened reports whether the window had to be widened because the
 	// cursor had left the retained window.
 	Widened bool
+	// SlowConsumer reports whether the server closed the connection
+	// because the consumer did not keep up with the replay.
+	SlowConsumer bool
 	// Resubscribed reports whether the subscription was accepted again.
 	Resubscribed bool
 }
@@ -281,6 +284,7 @@ func (c *Client) Restore(ctx context.Context, channel Channel) (Recovery, error)
 		}
 	}
 	recovery := Recovery{Channel: channel}
+	withoutCursor := false
 	for attempt := 0; attempt < 8; attempt++ {
 		result, err := recoverer.Backfill(ctx, channel, start, now)
 		if err != nil {
@@ -293,12 +297,22 @@ func (c *Client) Restore(ctx context.Context, channel Channel) (Recovery, error)
 		recovery.Gaps = unresolvedGaps(result, duration)
 		recovery.Health = result.Health
 		recovery.CoverageComplete = len(recovery.Gaps) == 0
+		if result.Health == healthUnavailable {
+			// The contract blocks the recovery on the health as well as
+			// on the gaps: a channel whose newest closed candle is
+			// missing, whose age cannot be measured or that this
+			// deployment does not collect is never declared recovered
+			// and is never subscribed again, even when the window has
+			// no gap left.
+			recovery.CoverageComplete = false
+			return recovery, nil
+		}
 		if !recovery.CoverageComplete {
 			// A gap stays unresolved, so the channel is not recovered.
 			return recovery, nil
 		}
 		var cursor *int64
-		if state.LastSeq > 0 && !recovery.Widened {
+		if state.LastSeq > 0 && !recovery.Widened && !withoutCursor {
 			value := state.LastSeq
 			cursor = &value
 		}
@@ -325,6 +339,25 @@ func (c *Client) Restore(ctx context.Context, channel Channel) (Recovery, error)
 			continue
 		case answer.Op == opRejected:
 			return Recovery{}, fmt.Errorf("streamclient: the subscription was refused with %s", answer.Code)
+		case answer.Op == opError && answer.Code == codeSlowConsumer:
+			// The server closed the connection because the consumer did
+			// not keep up with the replay. The channel is restored
+			// again: the connection is rebuilt, the window is read again
+			// and the consumer subscribes without a cursor, so the
+			// events that were not delivered are covered by the REST
+			// backfill instead of by a replay.
+			recovery.SlowConsumer = true
+			withoutCursor = true
+			if err := c.Close(); err != nil {
+				return Recovery{}, err
+			}
+			if err := c.EnsureConnected(ctx); err != nil {
+				return Recovery{}, err
+			}
+			state = c.State(channel)
+			continue
+		case answer.Op == opError:
+			return Recovery{}, fmt.Errorf("streamclient: the connection ended with %s", answer.Code)
 		default:
 			return Recovery{}, fmt.Errorf("streamclient: the subscription was answered with %q", answer.Op)
 		}
@@ -372,10 +405,8 @@ func (c *Client) readAnswer(ctx context.Context) (Frame, error) {
 			return Frame{}, err
 		}
 		switch frame.Op {
-		case opSubscribed, opUnsubscribed, opRejected:
+		case opSubscribed, opUnsubscribed, opRejected, opError:
 			return frame, nil
-		case opError:
-			return frame, fmt.Errorf("streamclient: the connection ended with %s", frame.Code)
 		default:
 			continue
 		}

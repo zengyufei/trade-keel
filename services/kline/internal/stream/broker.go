@@ -104,7 +104,12 @@ func (b *Broker) Publish(key Key, build func(seq int64) ([]byte, error)) (int64,
 	}
 	state.frames = append(state.frames, retainedFrame{seq: seq, payload: payload})
 	if len(state.frames) > b.options.Retention {
-		state.frames = state.frames[len(state.frames)-b.options.Retention:]
+		// The trimmed frames are copied into a fresh slice, so the
+		// payloads of the dropped events are not kept alive by the
+		// backing array of the window.
+		kept := make([]retainedFrame, b.options.Retention)
+		copy(kept, state.frames[len(state.frames)-b.options.Retention:])
+		state.frames = kept
 	}
 	for sub := range state.subs {
 		sub.delivery.Deliver(payload)

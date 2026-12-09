@@ -125,6 +125,7 @@ func executeServe(cfg config.Config, configPath string, stdout, stderr io.Writer
 		Broker:   subscription.Broker(),
 		Channels: streamChannels(cfg),
 		Now:      now,
+		Logger:   log.New(stderr, "stream-poller ", log.LstdFlags),
 	})
 	pollCtx, stopPoller := context.WithCancel(context.Background())
 	defer stopPoller()

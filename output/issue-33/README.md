@@ -13,6 +13,12 @@
 | `services/kline/internal/cli/serve.go` | `serve` 在同一动态端口（`TRADE_KEEL_HTTP_PORT`）挂载 `/api/v1/stream`，并启动轮询源 |
 | `services/kline/internal/httpapi/server.go` | 拆出 `KlinesHandler()` / `UnknownPathHandler()`，供多契约面共用一个 mux |
 
+## 返工（ReviewBot Attempt 1/2，retry-1）
+
+- **Blocker（已修复）**：旧默认 `Retention=1024 > SendQueue=256`，窗口内游标可能被接受后因重放溢出发送队列而被 `slow_consumer` 关闭，§9.3 恢复被误报成功。采用修复方向 (b)：默认发送队列升至 `2048`，并强制 `SendQueue >= Retention`；`cursor_expired` 的拒绝码语义未改。证据：`TestCursorInsideTheRetainedWindowIsAlwaysServable`、`TestOptionsFromEnvironment*` 三组不变量用例。
+- **ArchBot 裁决 (A)（已实现）**：`Restore()` 在 REST `freshness.health == unavailable` 时不宣告恢复、不重订，即使缺口过滤后为空；证据：`TestRestoreDoesNotResumeOnUnavailableHealth`。
+- **消费者增强**：`slow_consumer` 关闭后重新建连、重新补缺、不带 `cursor` 重订；心跳看门狗仅由心跳帧刷新；默认读截止从 10s 提到 60s；存储按上限淘汰最旧 K 线；轮询源读库错误不再让整个 `serve` 退出、`seen` 按回看窗口淘汰；保留窗口裁剪改为复制切片；Server 删除未用字段。
+
 ## 门禁（实测命令与退出码）
 
 环境：`go version go1.27.4 darwin/arm64`。
@@ -25,10 +31,10 @@
 | `git diff --check 7e98a1221485b1e8026f645738fee3beee8048bd..HEAD` | `0` |
 | `cd services/kline && go test -race ./internal/stream ./internal/streamclient` | `0` |
 
-`go test ./...` 中与本票直接相关的用例（`go test ./internal/stream ./internal/streamclient -count=1 -v`，27 个全部 PASS）：
+`go test ./...` 中与本票直接相关的用例（`go test ./internal/stream ./internal/streamclient -count=1 -v`，含返工新增用例全部 PASS）：
 
-- 服务端：`TestSubscribeReplaysEventsAfterChannelCursor`、`TestSubscribeRejectsCursorOutsideRetentionWindow`、`TestSubscribeWithoutCursorStartsWithNewEventsOnly`、`TestSubscribeAnswersFromSeqAndDeliversNewEvents`、`TestRejectedChannelDoesNotAffectOtherChannels`、`TestIncompatibleContractVersionClosesConnection`、`TestUnknownOperationClosesConnectionWithInvalidRequest`、`TestPingIsAnsweredWithPongAndHeartbeatArrives`、`TestSlowConsumerReceivesErrorAndIsClosed`、`TestPublishDerivesTheCloseTime`、`TestPublishRefusesAnEventKindThatDoesNotMatchTheCandleState`、`TestHealthThresholdsMatchTheRestSurface`、`TestPollerPublishesCandlesAndStatusOnce`、`TestPollerReportsGapAsDelayed`、`TestPollerNeverRepublishesAClosedCandleAsProvisional`、`TestOptionsFromEnvironment*`
-- 消费者：`TestRestoreAfterDisconnectHasNoDuplicateAndNoGap`、`TestRestoreWidensTheWindowWhenTheCursorExpired`、`TestRestoreRefusesToResumeWhileTheCoverageHasAGap`、`TestRestoreSplitsARangeTooLargeWindow`、`TestStoreDeduplicatesOverlapAndKeepsHighestClosedRevision`、`TestUnresolvedGapsIgnoresOnlyTheOpenTail`、`TestConsumerRefusesAnIncompatibleEventVersion`、`TestConsumerTreatsThreeMissedHeartbeatsAsADeadConnection`、`TestConsumerRefusesIncompatibleContractMajor`
+- 服务端：`TestSubscribeReplaysEventsAfterChannelCursor`、`TestSubscribeRejectsCursorOutsideRetentionWindow`、`TestSubscribeWithoutCursorStartsWithNewEventsOnly`、`TestSubscribeAnswersFromSeqAndDeliversNewEvents`、`TestRejectedChannelDoesNotAffectOtherChannels`、`TestIncompatibleContractVersionClosesConnection`、`TestUnknownOperationClosesConnectionWithInvalidRequest`、`TestPingIsAnsweredWithPongAndHeartbeatArrives`、`TestSlowConsumerReceivesErrorAndIsClosed`、`TestPublishDerivesTheCloseTime`、`TestPublishRefusesAnEventKindThatDoesNotMatchTheCandleState`、`TestHealthThresholdsMatchTheRestSurface`、`TestPollerPublishesCandlesAndStatusOnce`、`TestPollerReportsGapAsDelayed`、`TestPollerNeverRepublishesAClosedCandleAsProvisional`、`TestOptionsFromEnvironment*`、`TestSendQueueIsAtLeastTheRetentionWindow`、`TestExplicitSendQueueBelowRetentionIsRejected`、`TestCursorInsideTheRetainedWindowIsAlwaysServable`、`TestPollerRetriesAfterAReadError`、`TestPollerEvictsSeenOutsideTheLookbackWindow`
+- 消费者：`TestRestoreAfterDisconnectHasNoDuplicateAndNoGap`、`TestRestoreWidensTheWindowWhenTheCursorExpired`、`TestRestoreRefusesToResumeWhileTheCoverageHasAGap`、`TestRestoreSplitsARangeTooLargeWindow`、`TestStoreDeduplicatesOverlapAndKeepsHighestClosedRevision`、`TestUnresolvedGapsIgnoresOnlyTheOpenTail`、`TestConsumerRefusesAnIncompatibleEventVersion`、`TestConsumerTreatsThreeMissedHeartbeatsAsADeadConnection`、`TestConsumerRefusesIncompatibleContractMajor`、`TestRestoreDoesNotResumeOnUnavailableHealth`、`TestRestoreAfterALongDisconnectReplaysEveryEvent`、`TestEventsDoNotCountAsAHeartbeat`、`TestStoreDropsTheOldestCandlesBeyondItsBound`、`TestRestoreRecoversFromASlowConsumerClose`
 
 ## 验收对照
 
@@ -56,9 +62,9 @@
 
 - **NOT VERIFIED（PostgreSQL 联调）**：本机无 PostgreSQL，`internal/itest` 全部跳过；`stream.Poller` 与 `serve` 的装配只用内存 Store 做过单测，未对真实库跑过端到端。
 - **NOT VERIFIED（慢消费者真实 socket）**：`slow_consumer` 用阻塞写入桩验证了「队列溢出 → 发 `error` → 关闭连接」的完整路径；未构造真实 TCP 背压场景。
-- **NOT VERIFIED（`service.status` 与 §9.4 的 `unresolved_gaps` 口径）**：轮询源按「窗口内最旧 K 线到最新已收盘 K 线之间」的缺口段计数；与 REST `coverage.gaps` 的口径一致性未与 ArchBot 复核。
+- **NOT VERIFIED（服务端 `service.status` 的 `unresolved_gaps` 口径）**：轮询源按「窗口内最旧 K 线到最新已收盘 K 线之间」的缺口段计数，与 REST `coverage.gaps` 的口径一致性只做过单测；ArchBot 已按 docs PR #182 冻结消费方判定口径，服务端 `coverage` 计算未变。
 - 轮询源每轮重读最近 `50` 根 K 线（`DefaultLookbackBars`），单 worker 部署下足够；更早的修订不会被补发。
-- **已知限制**：目录中存在但未在配置 `okx.instIds` / `okx.bars` 启用的频道，订阅仍会被接受（契约未提供对应的拒绝码），但不会产生事件；需要 ArchBot 决定是否补一个拒绝口径。
+- **已知限制**：目录中存在但未在配置 `okx.instIds` / `okx.bars` 启用的频道，订阅仍会被接受（契约未提供对应的拒绝码），但不会产生事件；消费方必须用 REST `freshness` 判定数据可用性，不得把订阅成功当作数据可用（ArchBot 已在 #182 冻结）。
 - `go test -race ./internal/stream ./internal/streamclient` 退出码 `0`（并发路径无数据竞争）。
 
 ## 本版不做

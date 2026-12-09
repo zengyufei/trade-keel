@@ -50,7 +50,12 @@ const (
 const (
 	codeCursorExpired = "cursor_expired"
 	codeRangeTooLarge = "range_too_large"
+	codeSlowConsumer  = "slow_consumer"
 )
+
+// healthUnavailable is the health value of a channel the deployment does
+// not serve or whose age cannot be measured.
+const healthUnavailable = "unavailable"
 
 // Channel is one subscribed channel of the contract.
 type Channel struct {
