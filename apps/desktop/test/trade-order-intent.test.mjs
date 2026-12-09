@@ -955,15 +955,22 @@ test('#170 终结迁移失败时仍优先抛出 trade_mode_not_executable', () =
   const port = makeSubmitPort(executor, 'accepted');
   const manager = new OrderIntentManager(new OrderIntentStore(driver, DEMO_SCOPE), { submit: port });
   const advance = manager.advance.bind(manager);
+  const intentId = makeClientIntentId(DEMO_SCOPE, ULID);
+  let terminationWrites = 0;
   manager.advance = (...args) => {
-    if (args[1] === 'canceled') throw new Error('injected transition failure');
+    if (args[1] === 'cancel_pending' || args[1] === 'canceled') {
+      terminationWrites += 1;
+      if (args[1] === 'canceled') throw new Error('injected transition failure');
+    }
     return advance(...args);
   };
 
   assert.throws(
-    () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: makeClientIntentId(DEMO_SCOPE, ULID) })),
+    () => manager.submit(makeSubmitInput({ scope: DEMO_SCOPE, client_intent_id: intentId })),
     error => error.code === 'trade_mode_not_executable',
   );
+  assert.equal(terminationWrites, 1);
+  assert.equal(manager.get(intentId).state, 'submitted');
   driver.close();
 });
 
