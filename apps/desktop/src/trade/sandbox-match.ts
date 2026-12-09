@@ -92,7 +92,7 @@ export interface SandboxMatchRequest {
 }
 
 export interface SandboxFill {
-  /** 后缀为原计划片的一基序号；跳过不可成交片时允许断号。 */
+  /** 后缀为计划片下标的一基序号，不是成交序号；跳号表示对应计划片未成交。 */
   readonly fill_id: string;
   readonly client_order_id: string;
   readonly instId: string;
@@ -105,7 +105,7 @@ export interface SandboxFill {
   readonly fee_currency: string;
   readonly liquidity: SandboxLiquidity;
   readonly filled_at: string;
-  /** 原计划片的零基下标；缺省计划的单片下标为 0。 */
+  /** 计划片的零基下标；跳过未成交片后仍保留原下标，缺省计划的单片下标为 0。 */
   readonly slice_index: number;
 }
 
@@ -121,7 +121,7 @@ export interface SandboxMatchResult {
   readonly remaining_quantity: string;
   /** 生效限价（限价单才有）。 */
   readonly limit_price: string | null;
-  /** 各片舍入至 8 位的名义额之和 ÷ 实际成交量，再舍入至 8 位；无成交时为 null。 */
+  /** 按片复算口径：各片已舍入至 8 位的名义额之和 ÷ 实际成交量，再舍入至 8 位；无成交时为 null。 */
   readonly average_price: string | null;
   readonly total_fee: string;
   readonly fee_currency: string;
