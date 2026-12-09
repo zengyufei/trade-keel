@@ -356,7 +356,7 @@
 
 1. 记录断线前最后一条已处理事件的 `seq` 与该 `(instId, bar)` 最后确认的 `closed` K 线 `open_time`。
 2. 用 REST `GET /api/v1/klines` 拉 `[最后确认 open_time, now)`，`only_closed=true`；若返回 `range_too_large`，按时间窗口切分直到覆盖完整区间。
-3. 校验 `coverage.gaps`：仍有缺口时不得宣告恢复；「仍有缺口」按本节末尾的**未收盘尾部口径**判定（服务端返回的原始 `gaps` 含尾部段，不等于缺失）；按 9.4 报告 `data_health`。
+3. 校验 REST `freshness` 与 `coverage.gaps`：`health == unavailable` 时**无条件不得宣告恢复、不得重新订阅**，即使缺口过滤后为空；该频道保持未恢复并按 9.4 报告 `data_health`。其它健康状态下仍有真实缺口时也不得宣告恢复；「真实缺口」按本节末尾的**未收盘尾部口径**判定（服务端返回的原始 `gaps` 含尾部段，不等于缺失）。
 4. 覆盖确认后，用 `cursor=最后处理的 seq` 重新订阅；服务端若回 `cursor_expired`，回到第 2 步扩大补齐窗口，再不带 cursor 重订。
 5. 订阅恢复后按 `(candle_key, revision)` 去重覆盖；重叠区间的 `closed` 只保留更大 `revision`。
 
@@ -366,6 +366,7 @@
 - 未解决缺口的判定基准是 `freshness.last_closed_open_time + bar 时长`（该 `(instId, bar)` 最新已收盘 K 线的收盘时刻）：gap 段的起点**早于**该时刻才算真实缺口；起点不早于该时刻的尾段不计。
 - 该口径**不改变服务端 `coverage` 的计算**（4.3 / 9.1 保持原样，服务端仍把尾部算进 `gaps` 与 `covered_ratio`）；过滤由消费方在判定「是否仍有缺口」时完成，服务端口径与消费方口径不得互相顶替。
 - `last_closed_open_time` 缺失或不可判定时（该窗口内没有任何已收盘 K 线），**不得**据此忽略任何 gap：全部 gap 视为真实缺口，该频道不得宣告恢复，且按 9.4 报 `unavailable`。
+- `health == unavailable` 是**独立的恢复阻断条件**，不要求同时存在 gap：包括 `data_age_ms=null`（时钟不可判定）、本部署未启用该标的采集等情形。消费方在该状态下不得宣告恢复、不得重新订阅，必须等后续 REST 检查得到非 `unavailable` 的健康状态后才可继续恢复。
 - 消费方用自身时钟计算窗口右端；若服务端以 `invalid_time_range` 拒绝（`end > now`），必须用错误信封里的 `generated_at` 作为**新的窗口右端**重试同一窗口（不是原样重发同一窗口），避免时钟偏差把补齐变成永久拒绝。
 
 ### 9.4 数据健康输出（#36）
