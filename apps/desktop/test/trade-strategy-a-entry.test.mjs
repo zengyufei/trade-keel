@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { buildBuyLimitPrice, Decimal, makeScope, planEntry, replayStrategyAV01, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
+import { buildBuyLimitPrice, Decimal, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
 import { buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
@@ -13,7 +13,20 @@ const CLOSE = '2026-12-08T00:00:00.125Z';
 const at = (offsetMs) => new Date(Date.parse(CLOSE) + offsetMs).toISOString();
 const SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T5V';
 const OTHER_SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T6V';
-const OPTIONS = { initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '671', halt_flags: '[]' } };
+const OPTIONS = {
+  initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: '[]' },
+  risk_evidence: {
+    max_age_ms: 1000,
+    lockedRisk: () => '3.355',
+    boundary: (scope, at) => ({ ...scope, at, unit: 'USDT', source: 'sandbox_history', reference: 'fixture-capital',
+      day_budget: '357', swing_budget: '314', equity_ex_unrealized: '1000' }),
+    snapshot: ({ mode, account_id, at, instId }) => ({ mode, account_id, evaluated_at: at, stop_risk_unit: 'USDT',
+      products: [{ mode, account_id, instId, observed_at: at, source: 'sandbox_book',
+        mark: { price: '100', unit: 'USDT/base', reference: 'sandbox_mark' }, positions: [],
+        pnl: { unit: 'USDT', reference: 'sandbox_pnl', fee_basis: 'unbooked_only', gross: '0',
+          unbooked_fee: '0', unbooked_funding: '0' } }] }),
+  },
+};
 const RESERVED_CAPITAL = '300.59940000';
 const RESERVED_RISK = '2.39790000';
 
@@ -114,7 +127,7 @@ test('AC1/AC4 29.999 秒提交一次，保留实际确认及同作用域全成�
     assert.equal(row.mode, SCOPE.mode);
     assert.equal(row.account_id, SCOPE.account_id);
   }
-  assert.deepEqual(counts(db), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 1, risk_state: 1 });
+  assert.deepEqual(counts(db), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 3, risk_state: 1 });
   assert.ok(Object.values(counts(db, OTHER)).every(count => count === 0));
 });
 
@@ -155,7 +168,7 @@ test('AC2 现货优先，重放及换请求标识提交永续败选均返回持�
     candidates: [candidate({ product: 'perp' })], request: 'req-switch', suffix: OTHER_SUFFIX, now: at(30001),
   })), first);
   assert.equal(calls.length, 1);
-  assert.deepEqual(counts(reopened), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 1, risk_state: 1 });
+  assert.deepEqual(counts(reopened), { order_intents: 1, orders: 1, fills: 1, ledger_entries: 1, audit_events: 3, risk_state: 1 });
 });
 
 test('AC2 胜出产品被拒且已释放额度，败选仍不能换请求标识补单', context => {
@@ -182,7 +195,7 @@ for (const { base, expected } of [{ base: 'BTC', expected: 'display_only' }, { b
     const calls = [];
     const competingCalls = [];
     const competingService = createEntry(contender, competingCalls);
-    const secondInput = batch({ base, close: at(1000), suffix: OTHER_SUFFIX, request: 'req-contender' });
+    const secondInput = batch({ base, close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: 'req-contender' });
     const contenders = [];
     let lockChecked = false;
     const port = {
@@ -316,4 +329,84 @@ test('AC4 撮合落库后丢失确认，重启查单查成交，重复回报不�
   assert.deepEqual(counts(reopened), beforeCounts);
   assert.equal(calls.length, 1);
   assert.equal(new TradeRepository(reopened, SCOPE).getRiskState(SCOPE).day_reserved, RESERVED_CAPITAL);
+});
+
+test('风险输入缺失或过期时拒单，不调用撮合；同周期锚点可经重启复用', context => {
+  const { db, open } = fixture(context);
+  let submits = 0;
+  const first = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot: () => null },
+    submit_local: () => { submits++; },
+  }).enter(batch());
+  assert.equal(first.intent.reason_code, 'risk_unknown_position');
+  const saved = new TradeRepository(db, SCOPE).getRiskState(SCOPE);
+  assert.equal(JSON.parse(saved.day_anchor).e, '671.00000000');
+  db.close();
+  const reopened = open();
+  const after = new StrategyAEntry(reopened, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, boundary: () => assert.fail('重启不得改写同周期锚点'),
+      snapshot(input) {
+        const snapshot = OPTIONS.risk_evidence.snapshot(input);
+        return { ...snapshot, products: snapshot.products.map(product => ({ ...product, observed_at: at(0) })) };
+      },
+    },
+    submit_local: () => { submits++; },
+  }).enter(batch({ close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: 'stale-observation' }));
+  assert.equal(after.intent.reason_code, 'risk_unknown_position');
+  assert.equal(submits, 0);
+  assert.equal(counts(reopened).orders, 0);
+  assert.deepEqual(new TradeRepository(reopened, SCOPE).getRiskState(SCOPE), saved);
+});
+
+test('错过边界后从同账户账本重建：不把盘中入金算进日周初 E', context => {
+  const { db } = fixture(context);
+  const repository = new TradeRepository(db, SCOPE);
+  const checkpoint = '2026-12-06T10:00:00Z';
+  repository.upsertRiskState(SCOPE, { ...SCOPE, base_equity: '1000', ratio: '0.329', total_equity: '1000',
+    realized_pnl: '0', net_deposit: '0', day_reserved: '0', swing_reserved: '0', day_anchor: '2026-12-06:671',
+    week_anchor: '', high_water: '1000', halt_flags: 'weekly_stop', updated_at: checkpoint });
+  for (const [entry_id, amount, occurred_at] of [
+    ['before-monday', '100', '2026-12-06T15:00:00Z'],
+    ['after-monday', '200', '2026-12-06T16:30:00Z'],
+    ['after-tuesday', '100', '2026-12-07T16:30:00Z'],
+  ]) repository.appendLedgerEntry(SCOPE, { ...SCOPE, entry_id, amount, occurred_at, entry_type: 'deposit',
+    currency: 'USDT', instId: null, reference_id: null, created_at: occurred_at });
+  const result = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, boundary: () => assert.fail('已有可核对的本地账本') },
+  }).enter(batch());
+  assert.equal(result.intent.reason_code, 'risk_weekly_stop');
+  const saved = repository.getRiskState(SCOPE);
+  assert.deepEqual(JSON.parse(saved.day_anchor), { period_start: '2026-12-08T00:00:00+08:00', e: '872.30000000' });
+  assert.deepEqual(JSON.parse(saved.week_anchor), { period_start: '2026-12-07T00:00:00+08:00', e: '738.10000000' });
+  assert.equal(saved.halt_flags, 'weekly_stop');
+  assert.equal(saved.total_equity, '1400.00000000');
+});
+
+test('未实现净亏损触发停机，撤掉沙盘未成交入场单并记录阈值', context => {
+  const { db } = fixture(context);
+  const repository = new TradeRepository(db, SCOPE);
+  const pending = new SandboxExecutor(repository).execute({ scope: SCOPE, intent_id: 'existing-entry',
+    client_order_id: 'pending-entry', instrument: candidate({ base: 'ETH' }).entry.instrument,
+    request: { client_order_id: 'pending-entry', instId: 'ETH-USDT', side: 'buy', order_type: 'limit',
+      limit_price: '10', quantity: '1', reference_price: '100', matched_at: at(0) },
+  });
+  assert.equal(pending.order.state, 'open');
+  const service = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot(input) {
+      const snapshot = OPTIONS.risk_evidence.snapshot(input);
+      return { ...snapshot, products: snapshot.products.map(product => ({ ...product,
+        pnl: { ...product.pnl, gross: '-9', unbooked_fee: '1', unbooked_funding: '-1' },
+      })) };
+    } },
+    submit_local: () => assert.fail('停机不得调用撮合'),
+  });
+  const result = service.enter(batch());
+  assert.equal(result.intent.reason_code, 'risk_daily_stop');
+  assert.equal(repository.getOrder(SCOPE, 'pending-entry').state, 'canceled');
+  const trigger = db.get("SELECT payload FROM audit_events WHERE action = 'config.change' AND reason_code = 'risk_daily_stop'");
+  assert.equal(JSON.parse(trigger.payload).threshold, '10.065');
+  assert.equal(JSON.parse(trigger.payload).observed, '11');
+  const saved = counts(db);
+  assert.deepEqual(service.enter(batch()), result);
+  assert.deepEqual(counts(db), saved);
 });

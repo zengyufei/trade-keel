@@ -7,6 +7,9 @@ import {
   type RiskStateRiskFields,
 } from './capital-budget';
 import { Decimal } from './decimal';
+import { evaluateAccountRisk, assessAccountHalt, calculateAccountRiskBase, normalizeHaltFlags, riskTime, riskReference } from './account-risk';
+import { resolveRiskAnchors, riskDecimal, verifyAccountRiskObservation, type StrategyRiskEvidencePort } from './account-risk-input';
+import { wasRiskChangeApplied, writeRiskChanges } from './account-risk-state';
 import { TradeError } from './errors';
 import type { LedgerEntryDraft } from './ledger';
 import { makeScope, type TradeScope } from './modes';
@@ -27,6 +30,8 @@ import {
   TradeRepository,
   type FillRow,
   type OrderRow,
+  type PositionRow,
+  type RiskStateRow,
   type TradeTransactionalPort,
 } from './repository';
 import { buildBuyLimitPrice, buildSellLimitPrice } from './rounding';
@@ -77,6 +82,7 @@ export interface StrategyAEntryEvidence extends OrderIntentResumeReport {
 export interface StrategyAEntryOptions {
   readonly capital?: Pick<CapitalBudgetOptions, 'initial_capital' | 'reserve_ratio'>;
   readonly initial_risk_state: Omit<RiskStateRiskFields, 'updated_at'>;
+  readonly risk_evidence?: StrategyRiskEvidencePort;
   /** 可装饰本地执行器以模拟回报丢失。生产缺省使用 SandboxExecutor。 */
   readonly submit_local?: (input: SandboxExecutionInput, execute: () => IntentSubmitAck) => IntentSubmitAck;
 }
@@ -189,8 +195,10 @@ export class StrategyAEntry {
       }, () => {
         const quoteRejection = this.checkQuote(entry, plan, input.now);
         if (quoteRejection !== null) return quoteRejection;
+        const admission = this.assessRisk(input, plan, eventId);
+        if (admission.kind === 'rejected') return admission.rejection;
+        const { book, state } = admission;
 
-        const { book, state } = this.loadBudget(input.now, input.request_id);
         const breakdown = entry.sizing.budget_breakdown;
         const perUnit = Decimal.max(
           Decimal.parse(breakdown.sub_budget_occupancy_per_unit),
@@ -338,18 +346,163 @@ export class StrategyAEntry {
     return { occurred_at: occurredAt, request_id: requestId, actor: 'strategy_a' };
   }
 
-  private loadBudget(now: string, requestId: string, release?: SandboxReservation) {
+  private assessRisk(input: StrategyAEntryInput, plan: IntentOrderPlan, eventId: string) {
+    const reject = (reason_code: OrderIntentReasonCode, detail: string) => {
+      this.recordRiskRejection(input, reason_code, detail, eventId);
+      return { kind: 'rejected' as const, rejection: { reason_code, detail } };
+    };
     const saved = this.repository.getRiskState(this.scope);
-    const book = new CapitalBudgetBook(this.scope, saved === undefined ? this.options.capital : {
-      initial_capital: saved.base_equity, reserve_ratio: saved.ratio,
+    const normalized = normalizeHaltFlags(saved ? saved.halt_flags : this.options.initial_risk_state.halt_flags);
+    const unavailable = (reason: OrderIntentReasonCode, detail: string) => {
+      const locked = normalized.kind === 'valid' && normalized.halt_flags !== 'none'
+        ? evaluateAccountRisk({ action: 'increase_risk', halt_flags: normalized.halt_flags }) : null;
+      if (locked && !locked.allowed) {
+        this.cancelPendingEntries(input.now);
+        return reject(locked.reason_code, locked.detail);
+      }
+      return reject(reason, detail);
+    };
+    if (normalized.kind === 'invalid' || !riskReference(input.request_id) ||
+        wasRiskChangeApplied(this.db, this.scope, input.request_id)) {
+      return reject('unknown_state_reconcile_required', '风险状态或请求标识无法核对');
+    }
+    const now = riskTime(input.now);
+    if (!Number.isFinite(now) || (saved && !(riskTime(saved.updated_at) <= now))) {
+      return unavailable('unknown_state_reconcile_required', '风险状态时点无法核对');
+    }
+    const ledger = this.readBudgetLedger();
+    if (ledger.some(row => row.currency !== 'USDT' || !Number.isFinite(riskTime(row.occurred_at)) ||
+        riskTime(row.occurred_at) > now || !riskDecimal(row.amount))) {
+      return unavailable('unknown_state_reconcile_required', '风险账本时点或口径无法核对');
+    }
+    const { book, state } = this.loadBudget(input.now, input.request_id, undefined, ledger, saved);
+    const budget = book.snapshot(this.scope);
+    const baseInput = (snapshot: typeof budget) => ({
+      day_budget: snapshot.allocation.day_budget.toString(), swing_budget: snapshot.allocation.swing_budget.toString(),
+      equity_ex_unrealized: snapshot.capital_base.total.toString(),
     });
-    const context = this.budgetContext(now, requestId);
-    const ledger = this.db.all<TradeScope & LedgerEntryDraft>(
+    const context = this.budgetContext(input.now, input.request_id);
+    const port = this.options.risk_evidence;
+    const checkpointAt = saved ? riskTime(saved.updated_at) : NaN;
+    const anchors = resolveRiskAnchors({
+      scope: this.scope, at: input.now, day_anchor: saved?.day_anchor, week_anchor: saved?.week_anchor,
+      boundary: (scope, boundaryAt) => {
+        if (saved && checkpointAt <= riskTime(boundaryAt)) {
+          const checkpoint = this.replayBudget(saved, ledger.filter(row => riskTime(row.occurred_at) <= checkpointAt),
+            context).snapshot(scope).capital_base;
+          if (checkpoint.total.equals(Decimal.parse(saved.total_equity)) &&
+              checkpoint.realized_pnl.equals(Decimal.parse(saved.realized_pnl)) &&
+              checkpoint.net_deposit.subtract(checkpoint.net_withdrawal).equals(Decimal.parse(saved.net_deposit))) {
+            const beforeBoundary = this.replayBudget(saved, ledger.filter(row => riskTime(row.occurred_at) < riskTime(boundaryAt)),
+              context).snapshot(scope);
+            return { ...scope, ...baseInput(beforeBoundary), at: boundaryAt, unit: 'USDT',
+              source: 'risk_state_and_ledger', reference: new Date(checkpointAt).toISOString() };
+          }
+        }
+        return port?.boundary(scope, boundaryAt) ?? null;
+      },
+    });
+    if (!anchors.day || !anchors.week) {
+      return unavailable('unknown_state_reconcile_required', '缺少可核对的上海日初或周初风险锚点');
+    }
+    const before = saved ?? { ...state, halt_flags: normalized.halt_flags, day_anchor: '', week_anchor: '' };
+    const nextState = { ...state, halt_flags: normalized.halt_flags,
+      day_anchor: JSON.stringify(anchors.day.anchor), week_anchor: JSON.stringify(anchors.week.anchor) };
+    const changes: Parameters<typeof writeRiskChanges>[5][number][] = [];
+    for (const [period, result] of [['day', anchors.day], ['week', anchors.week]] as const) {
+      if (result.changed) changes.push({ reason_code: null, evidence: { period, anchor: result.anchor, basis: result.evidence } });
+    }
+    const positions = this.db.all<Pick<PositionRow, 'position_id' | 'instId' | 'ownership' | 'quote_ccy' | 'quantity'>>(
+      `SELECT position_id, instId, ownership, quote_ccy, quantity FROM positions
+        WHERE mode = ? AND account_id = ? AND state <> 'closed'`,
+      [this.scope.mode, this.scope.account_id],
+    );
+    const verified = port && positions.every(position => position.quote_ccy === 'USDT' && riskDecimal(position.quantity)?.isPositive())
+      ? verifyAccountRiskObservation({ scope: this.scope, at: input.now, instId: plan.instId, positions,
+        max_age_ms: port.max_age_ms, snapshot: port.snapshot({ ...this.scope, at: input.now, instId: plan.instId, positions }) })
+      : null;
+    const lockedAmount = port?.lockedRisk(this.scope);
+    const lockedRisk = lockedAmount === undefined || lockedAmount === null ? null : riskDecimal(lockedAmount);
+    if (!verified || !lockedRisk?.isPositive()) {
+      writeRiskChanges(this.db, this.scope, context, before, toRiskStateRow(this.scope, budget, nextState), changes);
+      return !verified
+        ? unavailable('risk_unknown_position', '风险快照缺失、过期或无法归属')
+        : unavailable('risk_trading_disarmed', '缺少本次启用周期锁定的计划风险金额');
+    }
+    const pnlSince = (start: string) => ledger.filter(row => riskTime(row.occurred_at) >= riskTime(start) &&
+      row.entry_type !== 'deposit' && row.entry_type !== 'withdrawal')
+      .reduce((total, row) => total.add(Decimal.parse(row.amount)), verified.net_pnl).toString();
+    const adjustedEquity = budget.capital_base.total.subtract(budget.capital_base.net_deposit)
+      .add(budget.capital_base.net_withdrawal).add(verified.net_pnl);
+    const highWater = riskDecimal(state.high_water);
+    if (!highWater || highWater.isNegative()) {
+      return unavailable('unknown_state_reconcile_required', '资金高水位无法核对');
+    }
+    const assessment = assessAccountHalt({
+      at: input.now, halt_flags: normalized.halt_flags, locked_r: lockedRisk.toString(),
+      high_water: highWater.toString(), adjusted_equity: adjustedEquity.toString(),
+      day: { period: anchors.periods.day, opening_e: anchors.day.anchor.e, net_pnl: pnlSince(anchors.day.anchor.period_start) },
+      week: { period: anchors.periods.week, opening_e: anchors.week.anchor.e, net_pnl: pnlSince(anchors.week.anchor.period_start) },
+    });
+    nextState.halt_flags = assessment.halt_flags;
+    nextState.high_water = Decimal.max(highWater, adjustedEquity).toString();
+    for (const change of assessment.changes) changes.push({ reason_code: change.reason_code,
+      evidence: { ...change, unit: 'USDT', locked_r: lockedRisk.toString(), sources: verified.sources } });
+    const row = toRiskStateRow(this.scope, budget, nextState);
+    writeRiskChanges(this.db, this.scope, context, before, row, changes);
+    if (assessment.halt_flags !== 'none') this.cancelPendingEntries(input.now);
+    if (!changes.length && saved && row.high_water !== saved.high_water) this.repository.upsertRiskState(this.scope, row);
+    const retained = this.intents.list().filter(intent => intent.occupancy_retained && intent.source === 'strategy_a');
+    const unresolved = this.pendingOrders().some(order => order.reduce_only !== 1 &&
+      !retained.some(intent => intent.client_intent_id === order.intent_id && intent.instId === order.instId));
+    const entryRisk = evaluateAccountRisk({ action: 'increase_risk', halt_flags: assessment.halt_flags,
+      risk_base: calculateAccountRiskBase(baseInput(budget)), planned_risk: plan.reserved_risk,
+      position_risk: verified.position_risk,
+      known_positions: !unresolved, pending_entry_risk: retained.map(intent => intent.occupied_risk) });
+    return entryRisk.allowed ? { kind: 'accepted' as const, book, state: nextState } : reject(entryRisk.reason_code, entryRisk.detail);
+  }
+
+  private pendingOrders() {
+    return this.db.all<OrderRow & { reduce_only: 0 | 1 | null; source: string | null }>(
+      `SELECT orders.*, CASE WHEN json_valid(order_intents.payload) THEN
+          CASE json_type(order_intents.payload, '$.reduce_only') WHEN 'true' THEN 1 WHEN 'false' THEN 0 END END AS reduce_only,
+          CASE WHEN json_valid(order_intents.payload) THEN json_extract(order_intents.payload, '$.source') END AS source
+       FROM orders LEFT JOIN order_intents ON orders.mode = order_intents.mode
+         AND orders.account_id = order_intents.account_id AND orders.intent_id = order_intents.client_intent_id
+       WHERE orders.mode = ? AND orders.account_id = ? AND orders.state IN ('new','open','partially_filled')`,
+      [this.scope.mode, this.scope.account_id],
+    );
+  }
+
+  private cancelPendingEntries(now: string): void {
+    for (const order of this.pendingOrders()) {
+      if (order.reduce_only !== 0 || order.exchange_order_id !== null) continue;
+      this.repository.updateOrder(this.scope, { ...order, state: 'canceled', updated_at: now });
+      if (order.source === 'strategy_a') this.releaseAfterReconcile(this.intents.reconcile(order.intent_id, now).intent, now);
+    }
+  }
+
+  private readBudgetLedger() {
+    return this.db.all<TradeScope & LedgerEntryDraft>(
       `SELECT mode, account_id, entry_id, entry_type, amount, currency, instId, reference_id, occurred_at
          FROM ledger_entries WHERE mode = ? AND account_id = ? ORDER BY occurred_at, entry_id`,
       [this.scope.mode, this.scope.account_id],
-    );
+    ).sort((left, right) => riskTime(left.occurred_at) - riskTime(right.occurred_at));
+  }
+
+  private replayBudget(saved: RiskStateRow | undefined, ledger: readonly (TradeScope & LedgerEntryDraft)[],
+    context: ReturnType<StrategyAEntry['budgetContext']>) {
+    const book = new CapitalBudgetBook(this.scope, saved === undefined ? this.options.capital : {
+      initial_capital: saved.base_equity, reserve_ratio: saved.ratio,
+    });
     for (const row of ledger) book.applyLedgerEntry(this.scope, row, context);
+    return book;
+  }
+
+  private loadBudget(now: string, requestId: string, release?: SandboxReservation, ledger = this.readBudgetLedger(),
+    saved = this.repository.getRiskState(this.scope)) {
+    const context = this.budgetContext(now, requestId);
+    const book = this.replayBudget(saved, ledger, context);
     if (saved !== undefined) {
       for (const bucket of ['day', 'swing'] satisfies BudgetBucket[]) {
         const savedAmount = Decimal.parse(bucket === 'day' ? saved.day_reserved : saved.swing_reserved);
@@ -387,6 +540,18 @@ export class StrategyAEntry {
     );
   }
 
+  private recordRiskRejection(input: Pick<StrategyAEntryInput, 'now' | 'request_id'>, reason: string | null,
+    detail: string, eventId: string): void {
+    this.db.run(
+      `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
+       request_id, before_state, after_state, reason_code, payload)
+       VALUES (?, ?, ?, ?, 'strategy_a', 'risk.reject', 'risk_state', ?, ?, NULL, NULL, ?, ?)`,
+      [this.scope.mode, this.scope.account_id, `${eventId}:risk.reject`, input.now,
+        `${this.scope.mode}:${this.scope.account_id}`, input.request_id, reason,
+        JSON.stringify({ detail })],
+    );
+  }
+
   private releaseAfterReconcile(intent: OrderIntentResumeReport['intent'], now: string) {
     if (intent.source !== 'strategy_a' || intent.trigger_close_at === null) return;
     const eventId = `evt_a_entry:${deriveBaseCcy(intent.instId)}:${Date.parse(intent.trigger_close_at)}`;
@@ -403,7 +568,12 @@ export class StrategyAEntry {
     const releaseId = `${eventId}:released`;
     if (this.readReceipt(releaseId) !== undefined) return;
     const { book, state } = this.loadBudget(now, intent.request_id, receipt.reservation);
-    this.repository.upsertRiskState(this.scope, toRiskStateRow(this.scope, book.snapshot(this.scope), state));
+    const budget = book.snapshot(this.scope);
+    this.db.run(`UPDATE risk_state SET day_reserved = ?, swing_reserved = ?, total_equity = ?, realized_pnl = ?,
+      net_deposit = ? WHERE mode = ? AND account_id = ?`,
+    [budget.occupancy.day_occupied.toString(), budget.occupancy.swing_occupied.toString(),
+      budget.capital_base.total.toString(), budget.capital_base.realized_pnl.toString(),
+      budget.capital_base.net_deposit.subtract(budget.capital_base.net_withdrawal).toString(), this.scope.mode, this.scope.account_id]);
     this.recordReceipt(releaseId, { now, request_id: intent.request_id }, { ...receipt, reservation: null }, null);
   }
 }

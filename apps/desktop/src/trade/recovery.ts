@@ -20,6 +20,7 @@
  */
 
 import { Decimal } from './decimal';
+import { haltRejection, normalizeHaltFlags, type RiskReason } from './account-risk';
 import {
   PROTECTION_KINDS,
   assessProtection,
@@ -148,6 +149,7 @@ export interface RecoveryBudgetReport {
   readonly day_reserved: string | null;
   readonly swing_reserved: string | null;
   readonly halt_flags: string | null;
+  readonly halt_state_invalid?: true;
   /** 来自调用方提供的 `planEntry` 结果的计划风险合计（不重算）。 */
   readonly planned_risk_total: string;
   readonly planned_risk_by_position: readonly {
@@ -162,7 +164,8 @@ export interface RecoveryBudgetReport {
 export type RecoveryGateReasonCode =
   | 'unknown_state_reconcile_required'
   | 'protection_unconfirmed'
-  | 'risk_trading_disarmed';
+  | 'risk_trading_disarmed'
+  | RiskReason;
 
 export interface RecoveryReport {
   readonly mode: string;
@@ -244,6 +247,7 @@ export function recoverAfterRestart(
     `SELECT ${RISK_STATE_COLUMNS} FROM risk_state WHERE mode = ? AND account_id = ?`,
     [scope.mode, scope.account_id],
   );
+  const riskFlags = normalizeHaltFlags(riskState?.halt_flags ?? null);
 
   const reconciliation = reconcileFills(fills, orders);
   const recordedByOrder = new Map<string, Decimal>();
@@ -544,7 +548,8 @@ export function recoverAfterRestart(
     total_equity: riskState?.total_equity ?? null,
     day_reserved: riskState?.day_reserved ?? null,
     swing_reserved: riskState?.swing_reserved ?? null,
-    halt_flags: riskState?.halt_flags ?? null,
+    halt_flags: riskState && riskFlags.kind === 'valid' ? riskFlags.halt_flags : null,
+    ...(riskFlags.kind === 'invalid' ? { halt_state_invalid: true } : {}),
     planned_risk_total: plannedRiskTotal.toString(),
     planned_risk_by_position: plannedRiskByPosition,
   };
@@ -561,12 +566,13 @@ export function recoverAfterRestart(
     return uncovered.compare(max) > 0 ? uncovered : max;
   }, Decimal.ZERO);
 
+  const unknownState = unknowns.length > 0 || riskFlags.kind === 'invalid';
   const reasonCode: RecoveryGateReasonCode =
-    unknowns.length > 0
+    unknownState
       ? 'unknown_state_reconcile_required'
       : maxUncovered.isPositive()
         ? 'protection_unconfirmed'
-        : 'risk_trading_disarmed';
+        : haltRejection(budget.halt_flags) ?? 'risk_trading_disarmed';
 
   return {
     mode: scope.mode,
@@ -584,7 +590,7 @@ export function recoverAfterRestart(
     },
     budget,
     unknowns,
-    unknown_state: unknowns.length > 0,
+    unknown_state: unknownState,
     new_risk_allowed: false,
     new_risk_reason_code: reasonCode,
     max_uncovered_quantity: maxUncovered.toString(),
@@ -680,6 +686,11 @@ export function evaluateRiskGate(
       manual_review_required: manualReviewRequired,
     };
   }
+  const haltReason = haltRejection(report.budget.halt_flags);
+  if (haltReason) return {
+    action, allowed: false, reason_code: haltReason, uncovered_quantity: null, position_id: null,
+    manual_review_required: haltReason === 'unknown_state_reconcile_required',
+  };
   return {
     action,
     allowed: true,
