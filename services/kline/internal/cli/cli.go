@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	usage        = "usage: kline <validate|run|health|migrate> --config <path>"
+	usage        = "usage: kline <validate|run|health|migrate|serve> --config <path>"
 	migrateUsage = "usage: kline migrate <up|down|status> --config <path> [--to <version>] [--force]"
 	// databaseSecretEnv is the only source of the database secret.
 	databaseSecretEnv = "TRADE_KEEL_DB_PASSWORD"
@@ -31,7 +31,7 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	switch args[0] {
-	case "validate", "run", "health":
+	case "validate", "run", "health", "serve":
 		return executeRuntime(args[0], args[1:], stdout, stderr)
 	case "migrate":
 		return executeMigrate(args[1:], stdout, stderr)
@@ -87,6 +87,8 @@ func executeRuntime(command string, args []string, stdout, stderr io.Writer) int
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		<-ctx.Done()
+	case "serve":
+		return executeServe(cfg, *path, stdout, stderr)
 	}
 	return 0
 }
@@ -236,7 +238,7 @@ func executeCollectRun(cfg config.Config, configPath string, stdout, stderr io.W
 		return 1
 	}
 	defer conn.Close()
-	if err := prepareCollectionSchema(dialCtx, conn); err != nil {
+	if err := prepareSchema(dialCtx, conn); err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
@@ -300,9 +302,9 @@ func buildOKXClient(cfg config.Config) (*okx.Client, error) {
 	})
 }
 
-// prepareCollectionSchema applies the K1 migration and verifies that the
-// schema is at head. Both run modes share this boundary.
-func prepareCollectionSchema(ctx context.Context, conn *pgwire.Conn) error {
+// prepareSchema applies the K1 migration and verifies that the schema is at
+// head. Every mode that touches the database shares this boundary.
+func prepareSchema(ctx context.Context, conn *pgwire.Conn) error {
 	if err := migrate.Prepare(ctx, conn); err != nil {
 		return err
 	}

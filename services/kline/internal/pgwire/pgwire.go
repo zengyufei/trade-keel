@@ -141,6 +141,9 @@ func (c *Conn) Close() error {
 
 // SimpleQuery runs one simple-protocol query and collects every row.
 func (c *Conn) SimpleQuery(ctx context.Context, sql string) (*Result, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if c.broken {
 		return nil, errors.New("postgres: connection is no longer usable")
 	}
@@ -446,18 +449,24 @@ func (c *Conn) withContext(ctx context.Context, run func() error) error {
 		return err
 	}
 	done := make(chan struct{})
+	var interrupted chan bool
 	if ctx.Done() != nil {
+		interrupted = make(chan bool, 1)
 		go func() {
 			select {
 			case <-ctx.Done():
-				c.broken = true
 				_ = c.conn.SetDeadline(time.Now())
+				interrupted <- true
 			case <-done:
+				interrupted <- false
 			}
 		}()
 	}
 	err := run()
 	close(done)
+	if interrupted != nil && <-interrupted {
+		c.broken = true
+	}
 	_ = c.conn.SetDeadline(time.Time{})
 	return err
 }

@@ -40,7 +40,7 @@ func executeRealtimeRun(cfg config.Config, rest *okx.Client, stdout, stderr io.W
 		return 1
 	}
 	defer conn.Close()
-	if err := prepareCollectionSchema(dialCtx, conn); err != nil {
+	if err := prepareSchema(dialCtx, conn); err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
