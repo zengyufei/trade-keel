@@ -1132,22 +1132,24 @@ export class OrderIntentManager {
         now,
       });
     } catch (error) {
-      // 「本模式不可执行」是确定性的前置失败（不可能有订单在途），终结占位意图后原样抛给调用方。
+      // 「本模式不可执行」是确定性的前置失败（不可能有订单在途），终结后保留稳定错误码并标记终结结果。
       if (isTradeError(error) && error.code === 'trade_mode_not_executable') {
-        this.advance(
-          input.client_intent_id,
-          'cancel_pending',
-          now,
-          null,
-          '模式不可执行，确定性前置失败，无订单在途',
-        );
-        this.advance(
-          input.client_intent_id,
-          'canceled',
-          now,
-          null,
-          '模式不可执行，确定性前置失败，无订单在途',
-        );
+        try {
+          this.advance(
+            input.client_intent_id,
+            'canceled',
+            now,
+            null,
+            '模式不可执行，确定性前置失败，无订单在途',
+          );
+        } catch {
+          throw new TradeError(error.code, error.message, {
+            ...error.detail,
+            termination_recorded: false,
+            intent_state: 'submitted',
+          });
+        }
+        Object.assign(error.detail, { termination_recorded: true });
         throw error;
       }
       // 其余异常（撮合进程崩溃、通道异常…）一律按「提交结果未知」处理：
