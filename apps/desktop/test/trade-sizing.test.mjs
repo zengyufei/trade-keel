@@ -15,6 +15,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { Decimal, planEntry } from '../dist/trade/index.js';
@@ -86,6 +87,16 @@ function decimal(text) {
 // ---------------------------------------------------------------------------
 // AC1：止损距离硬上限
 // ---------------------------------------------------------------------------
+
+test('止损距离阈值只有 rounding.ts 单一来源', () => {
+  const sizingSource = readFileSync(new URL('../src/trade/sizing.ts', import.meta.url), 'utf8');
+  const roundingSource = readFileSync(new URL('../src/trade/rounding.ts', import.meta.url), 'utf8');
+
+  assert.match(sizingSource, /withinStopDistance\(planPrice, rawStopPrice, STOP_DISTANCE_LIMIT\)/);
+  assert.match(sizingSource, /withinStopDistance\(planPrice, stopPrice, STOP_DISTANCE_LIMIT\)/);
+  assert.doesNotMatch(sizingSource, /planPrice\.multiply\(Decimal\.parse\('0\.01'\)\)/);
+  assert.match(roundingSource, /export const STOP_DISTANCE_LIMIT = '0\.01';/);
+});
 
 test('AC1 止损距离硬上限：P=100/S=98.99 的 1.01% 直接拒绝，且不缩量放行', () => {
   const request = spotRequest({ stop_price: '98.99' });
