@@ -1,0 +1,23 @@
+(node:52052) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 手动未授权新增风险在本地执行前被拒绝 (7.393291ms)
+✔ 授权变更拒绝移除固定组合并隔离作用域，非固定授权变更可审计 (4.829625ms)
+(node:52053) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表 (1.476084ms)
+✔ Up：一次迁移到版本 4，9 张表全部 STRICT，主键与唯一键符合契约 (7.95475ms)
+✔ 唯一键：同名 (mode, account_id, instId, ownership) 冲突时拒绝 (3.386458ms)
+✔ 只追加触发器：fills / ledger_entries 的 UPDATE 与 DELETE 被拒绝 (3.189625ms)
+✔ Down：逆序回滚到版本 3，只删授权表；其他表保留 (4.947208ms)
+✔ Down 不静默丢数据：T2 表有数据时拒绝回滚（事务回滚后表仍在） (5.166125ms)
+✔ 超前版本 / 校验和漂移明确拒绝，不覆盖旧库 (3.104ms)
+✔ 迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖旧库 (3.901958ms)
+✔ LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径也拒绝 (2.966583ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89.610667

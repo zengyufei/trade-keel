@@ -345,6 +345,8 @@ export function openReplayDatabase(options = {}) {
     const repository = new TradeRepository(driver, scope);
     handle.repository = repository;
 
+    repository.upsertTradingAccount(scope, buildDeterministicTradingAccount(scope));
+
     if (options.tradingAccount) {
       const accountOverrides = options.tradingAccount === true ? {} : options.tradingAccount;
       repository.upsertTradingAccount(scope, buildDeterministicTradingAccount(scope, accountOverrides));

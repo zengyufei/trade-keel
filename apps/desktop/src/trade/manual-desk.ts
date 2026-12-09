@@ -16,6 +16,7 @@
 
 import { Decimal } from './decimal';
 import { TradeError } from './errors';
+import { InstrumentAuthorization } from './instrument-authorization';
 import { planFullExitQuantity, splitLotDust } from './exit-plan';
 import type { TradeScope } from './modes';
 import { floorToGrid, floorToLot } from './rounding';
@@ -132,6 +133,7 @@ export class ManualDesk {
   private readonly scope: TradeScope;
   private readonly instruments: readonly SandboxInstrument[];
   private readonly now: () => string;
+  private readonly authorization: InstrumentAuthorization;
   private intentSequence = 0;
 
   constructor(options: ManualDeskOptions) {
@@ -140,6 +142,7 @@ export class ManualDesk {
     this.scope = options.scope;
     this.instruments = options.instruments;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.authorization = new InstrumentAuthorization(options.repository, options.scope);
   }
 
   /** 当前命名空间。 */
@@ -155,6 +158,10 @@ export class ManualDesk {
   submit(request: ManualIntentRequest): ManualActionResult {
     this.assertExecutable();
     const instrument = this.instrumentOf(request.instId);
+    this.authorization.assertRiskIncrease(request.instId, request.side, request.reduce_only === true || request.close_position === true);
+    if (this.repository.listInstrumentAuthorizations(this.scope).length === 0) {
+      throw new TradeError('product_unauthorized', '账户授权缺失，新增风险关闭', { base_ccy: 'unknown', product: 'unknown' });
+    }
     const clientIntentId = request.client_intent_id ?? this.nextIntentId();
     this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 

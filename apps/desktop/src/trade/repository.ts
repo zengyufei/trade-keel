@@ -155,6 +155,14 @@ export interface RiskStateRow {
   readonly updated_at: string;
 }
 
+export interface InstrumentAuthorizationRow {
+  readonly mode: string;
+  readonly account_id: string;
+  readonly base_ccy: string;
+  readonly product: 'spot' | 'perp';
+  readonly created_at: string;
+}
+
 export interface ListFilter {
   readonly state?: string;
   readonly instId?: string;
@@ -203,6 +211,19 @@ export class TradeRepository {
     return body();
   }
 
+  appendAuditEvent(scope: TradeScope, input: {
+    readonly event_id: string; readonly occurred_at: string; readonly actor: string; readonly action: string;
+    readonly entity_type: string; readonly entity_id: string; readonly request_id: string;
+    readonly before_state: string | null; readonly after_state: string | null;
+    readonly reason_code: string | null; readonly payload: string | null;
+  }): void {
+    this.assertScope(scope);
+    this.db.run(
+      `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [this.boundScope.mode, this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action, input.entity_type, input.entity_id, input.request_id, input.before_state, input.after_state, input.reason_code, input.payload],
+    );
+  }
+
   private assertRowScope(row: { mode: string; account_id: string }): void {
     const candidate = { mode: row.mode as TradeScope['mode'], account_id: row.account_id };
     if (!scopeEquals(candidate, this.boundScope)) {
@@ -219,7 +240,8 @@ export class TradeRepository {
     row: Omit<TradingAccountRow, 'mode' | 'account_id'>,
   ): void {
     this.assertScope(scope);
-    this.db.run(
+    this.writeTransaction(() => {
+      this.db.run(
       `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (mode, account_id) DO UPDATE SET display_name = excluded.display_name, venue = excluded.venue, connection_state = excluded.connection_state, base_currency = excluded.base_currency, updated_at = excluded.updated_at`,
       [
         this.boundScope.mode,
@@ -231,7 +253,53 @@ export class TradeRepository {
         row.created_at,
         row.updated_at,
       ],
+      );
+      const authorizations = this.db.all<InstrumentAuthorizationRow>(
+        `SELECT mode, account_id, base_ccy, product, created_at FROM instrument_authorizations WHERE mode = ? AND account_id = ?`,
+        [this.boundScope.mode, this.boundScope.account_id],
+      );
+      if (authorizations.length === 0) {
+        for (const baseCcy of ['BTC', 'ETH']) {
+          for (const product of ['spot', 'perp'] as const) {
+            this.db.run(
+              `INSERT INTO instrument_authorizations (mode, account_id, base_ccy, product, created_at) VALUES (?, ?, ?, ?, ?)`,
+              [this.boundScope.mode, this.boundScope.account_id, baseCcy, product, row.created_at],
+            );
+          }
+        }
+      }
+    });
+  }
+
+  listInstrumentAuthorizations(scope: TradeScope): InstrumentAuthorizationRow[] {
+    this.assertScope(scope);
+    return this.db.all<InstrumentAuthorizationRow>(
+      `SELECT mode, account_id, base_ccy, product, created_at FROM instrument_authorizations WHERE mode = ? AND account_id = ? ORDER BY base_ccy, product`,
+      [this.boundScope.mode, this.boundScope.account_id],
     );
+  }
+
+  hasInstrumentAuthorization(scope: TradeScope, baseCcy: string, product: 'spot' | 'perp'): boolean {
+    this.assertScope(scope);
+    return this.db.get<{ readonly authorized: number }>(
+      `SELECT 1 AS authorized FROM instrument_authorizations WHERE mode = ? AND account_id = ? AND base_ccy = ? AND product = ?`,
+      [this.boundScope.mode, this.boundScope.account_id, baseCcy, product],
+    ) !== undefined;
+  }
+
+  setInstrumentAuthorization(scope: TradeScope, baseCcy: string, product: 'spot' | 'perp', authorized: boolean, createdAt: string): void {
+    this.assertScope(scope);
+    if (authorized) {
+      this.db.run(
+        `INSERT INTO instrument_authorizations (mode, account_id, base_ccy, product, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        [this.boundScope.mode, this.boundScope.account_id, baseCcy, product, createdAt],
+      );
+    } else {
+      this.db.run(
+        `DELETE FROM instrument_authorizations WHERE mode = ? AND account_id = ? AND base_ccy = ? AND product = ?`,
+        [this.boundScope.mode, this.boundScope.account_id, baseCcy, product],
+      );
+    }
   }
 
   getTradingAccount(scope: TradeScope): TradingAccountRow | undefined {
