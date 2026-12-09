@@ -1143,14 +1143,22 @@ export class OrderIntentManager {
             '模式不可执行，确定性前置失败，无订单在途',
           );
         } catch {
+          let intentState: string | undefined;
+          try {
+            intentState = this.store.find(input.client_intent_id)?.state;
+          } catch {
+            intentState = undefined;
+          }
           throw new TradeError(error.code, error.message, {
             ...error.detail,
             termination_recorded: false,
-            intent_state: 'submitted',
+            ...(intentState === undefined ? {} : { intent_state: intentState }),
           });
         }
-        Object.assign(error.detail, { termination_recorded: true });
-        throw error;
+        throw new TradeError(error.code, error.message, {
+          ...error.detail,
+          termination_recorded: true,
+        });
       }
       // 其余异常（撮合进程崩溃、通道异常…）一律按「提交结果未知」处理：
       // 意图停在 `unknown`、占用保留，等查单 / 查成交对账。**绝不重发。**
