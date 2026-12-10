@@ -1,0 +1,2 @@
+command: git diff --check 6eacafecbd9c4be6c321e43455c8ecb73d84edc4..HEAD
+exit: 0
