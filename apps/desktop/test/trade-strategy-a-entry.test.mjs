@@ -387,6 +387,31 @@ test('风险输入缺失或过期时拒单，不调用撮合；同周期锚点�
   assert.deepEqual(new TradeRepository(reopened, SCOPE).getRiskState(SCOPE), saved);
 });
 
+test('账户外部持仓进入真实策略风险快照；止损未知时拒单且不减仓', context => {
+  const { db } = fixture(context);
+  const repository = new TradeRepository(db, SCOPE);
+  repository.upsertPosition(SCOPE, { ...SCOPE, position_id: 'external-risk-position', instId: 'ETH-USDT',
+    base_ccy: 'ETH', quote_ccy: 'USDT', ownership: 'external', direction: 'long', state: 'external',
+    quantity: '2.00000000', average_entry_price: '100.00000000', realized_pnl: '0.00000000',
+    margin: '20.00000000', leverage: '10.00000000', opened_at: at(0), updated_at: at(0) });
+  let observed;
+  let submits = 0;
+  const result = new StrategyAEntry(db, SCOPE, { ...OPTIONS,
+    risk_evidence: { ...OPTIONS.risk_evidence, snapshot(input) {
+      observed = input.positions;
+      return null;
+    } },
+    submit_local: () => { submits += 1; },
+  }).enter(batch());
+  assert.equal(result.intent.reason_code, 'risk_unknown_position');
+  assert.deepEqual(observed.map(position => ({ position_id: position.position_id, ownership: position.ownership })),
+    [{ position_id: 'external-risk-position', ownership: 'external' }]);
+  assert.equal(submits, 0);
+  assert.equal(repository.getPosition(SCOPE, 'external-risk-position').quantity, '2.00000000');
+  assert.equal(db.get('SELECT COUNT(*) AS count FROM orders WHERE mode = ? AND account_id = ?',
+    [SCOPE.mode, SCOPE.account_id]).count, 0);
+});
+
 test('错过边界后从同账户账本重建：不把盘中入金算进日周初 E', context => {
   const { db } = fixture(context);
   const repository = new TradeRepository(db, SCOPE);
