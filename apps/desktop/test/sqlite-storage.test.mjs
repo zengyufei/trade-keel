@@ -71,6 +71,7 @@ function seedAuditEvent(database, overrides = {}) {
     entity_type: 'order_intent',
     entity_id: 'intent_sandbox_acct_test_0001',
     request_id: 'req_test_0001',
+    occurred_at: '2026-12-10T00:00:00.000Z',
     before_state: null,
     after_state: '{"state":"draft"}',
     ...overrides,
@@ -405,6 +406,28 @@ test('审计事件：五要素缺一不可写入', () => {
   database.close();
 });
 
+test('审计事件：时间与前后状态字段必须显式提供，显式 null 仍合法', () => {
+  const directory = makeTempDir();
+  const database = LocalDatabase.open({ filePath: dbPathIn(directory) });
+  const base = {
+    mode: 'sandbox', account_id: 'acct_test', actor: 'user', action: 'config.change',
+    entity_type: 'config', entity_id: 'cfg', request_id: 'req-explicit',
+  };
+  for (const event of [
+    { ...base, event_id: 'evt-no-time', before_state: null, after_state: null },
+    { ...base, event_id: 'evt-no-before', occurred_at: '2026-12-10T00:00:00.000Z', after_state: null },
+    { ...base, event_id: 'evt-no-after', occurred_at: '2026-12-10T00:00:00.000Z', before_state: null },
+  ]) {
+    assert.throws(() => database.data.appendAuditEvent(event), error => error.code === 'storage_invalid_argument');
+  }
+  const saved = database.data.appendAuditEvent({ ...base, event_id: 'evt-explicit-null',
+    occurred_at: '2026-12-10T00:00:00.000Z', before_state: null, after_state: null });
+  assert.equal(saved.before_state, null);
+  assert.equal(saved.after_state, null);
+  assert.equal(database.data.listAuditEvents('sandbox', 'acct_test').length, 1);
+  database.close();
+});
+
 // ------------------------------------------------------------------ 短缓存
 
 test('短缓存：到期即不可见，清理只删过期行', () => {
@@ -487,11 +510,14 @@ test('敏感值：凭证类键名与已登记敏感值都拒绝入库，DB 字�
         mode: 'sandbox',
         account_id: 'acct_test',
         event_id: 'evt_test_0003',
+        occurred_at: '2026-12-10T00:00:00.000Z',
         actor: 'user',
         action: 'config.change',
         entity_type: 'config',
         entity_id: 'cfg',
         request_id: 'req_test_0003',
+        before_state: null,
+        after_state: null,
         payload: JSON.stringify({ note: SYNTHETIC_SECRET_MARKER }),
       }),
     error => error.code === 'storage_sensitive_value_rejected',

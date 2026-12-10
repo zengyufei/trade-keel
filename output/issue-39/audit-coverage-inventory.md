@@ -26,3 +26,18 @@
 4. 以合成敏感标记穿过真实业务路径并扫描持久化字段，验证零泄漏；验证按请求/实体检索、时间顺序、mode/account 隔离与 append-only。
 
 如果进一步核验发现缺少契约要求的列，暂停并上报 ArchBot/PMBot；当前 schema 已包含 brief 所列全部要素，暂不计划改表。
+
+## 本次实现与剩余限制（partial / NOT VERIFIED）
+
+- `LocalStore.appendAuditEvent` 现在要求显式传入 `occurred_at`、`before_state`、`after_state`；状态允许显式 `null`，缺字段时在 SQL 前失败。新增测试验证缺时间/前状态/后状态均拒绝且合法 null 可写。
+- 本票不再给 `ProtectionManager` 合成 `actor='system'` 或 `protection:<id>` request_id。该管理器现有请求类型没有操作者/请求字段，无法满足 REQ-G-05 的调用级追溯；必须由真实入口补充字段后才能接入审计，当前列为接口缺口。
+- 托管启停真实写入口在 base 不存在，不能生成或伪造审计事件；列为接口缺口，需真实入口和操作者/请求标识后再接。
+- 分散在手动订单、配置及风险拒绝路径的 SQL 尚未迁移到统一辅助；本 incremental 交付只收紧存储层必填校验，不声称统一审计完成。
+- 不得据本文件宣称五类审计路径全覆盖、`REQ-G-05` 已完成或 Issue #39 可关闭。其余既有真实路径及原始缺口仍按上表记录。
+
+## 本轮验证
+
+- `npm ci`、`npm run typecheck`、`npm run build`、`npm test` 均已执行；`npm test` 全量通过，含 IPC/storage/trade 扫描 0 违规。
+- 针对新增内容：`node --test test/sqlite-storage.test.mjs` 22/22 通过。
+- 仓库级 `git diff --check cc3d83cc980ec8458c5fa6eaf2069d9f40de0991..HEAD`：0。
+- 未改 schema/migrations；无需迁移演练。
