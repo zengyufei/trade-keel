@@ -56,14 +56,14 @@ export interface AuditEventInput {
   readonly mode: string;
   readonly account_id: string;
   readonly event_id: string;
-  readonly occurred_at?: string;
+  readonly occurred_at: string;
   readonly actor: string;
   readonly action: string;
   readonly entity_type: string;
   readonly entity_id: string;
   readonly request_id: string;
-  readonly before_state?: string | null;
-  readonly after_state?: string | null;
+  readonly before_state: string | null;
+  readonly after_state: string | null;
   readonly reason_code?: string | null;
   readonly payload?: string | null;
 }
@@ -300,9 +300,14 @@ export class LocalStore {
     assertNonEmpty('entity_type', input.entity_type);
     assertNonEmpty('entity_id', input.entity_id);
     assertNonEmpty('request_id', input.request_id);
-    const occurredAt = input.occurred_at ?? new Date().toISOString();
-    const beforeState = input.before_state ?? null;
-    const afterState = input.after_state ?? null;
+    assertNonEmpty('occurred_at', input.occurred_at);
+    if (!Object.hasOwn(input, 'before_state') || !Object.hasOwn(input, 'after_state') ||
+        input.before_state === undefined || input.after_state === undefined) {
+      throw new StorageError('storage_invalid_argument', '审计事件必须显式提供前后状态字段', {});
+    }
+    const occurredAt = input.occurred_at;
+    const beforeState = input.before_state;
+    const afterState = input.after_state;
     const reasonCode = input.reason_code ?? null;
     const payload = input.payload ?? null;
     for (const [scope, value] of [
