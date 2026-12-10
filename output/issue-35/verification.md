@@ -10,4 +10,5 @@
 - `npm test` — exit 1, 481 tests: 478 passed / 3 failed. All failures are existing `trade-ipc.test.mjs` manual flow tests receiving `trade_invalid_argument`; the common session uses an unregistered account and the production `trade-session.ts` initialization is a #34 forbidden file. No renderer IPC or session snapshot changes were made.
 - `npm run scan:ipc`, `npm run scan:storage`, `npm run scan:trade` — all exit 0 (zero violations).
 - `git diff --check -- apps/desktop` — exit 0.
+- Commit/push: `a59910d3eb2c865983ab2a2eea298cf9ec68efcc`, pushed as fast-forward to `origin/feat/be-35-instrument-auth`; PR #185 now points to this exact head. Branch status clean after push.
 - Forbidden #34 files and read-side session snapshot untouched; no renderer IPC added. PR #185 remains open, not merge-ready; no merge authorization requested before same-SHA ReviewBot and QABot gates.
