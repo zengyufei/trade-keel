@@ -1,23 +1,46 @@
-(node:52052) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:69639) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ 手动未授权新增风险在本地执行前被拒绝 (7.393291ms)
-✔ 授权变更拒绝移除固定组合并隔离作用域，非固定授权变更可审计 (4.829625ms)
-(node:52053) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+✔ 快照规范化历史锁值、多锁与损坏值，且不回显损坏内容 (10.452458ms)
+✔ E 与 T 区分；单笔默认、硬上限与账户总限额均精确比较 (0.71225ms)
+✔ 上海日周边界与百分比/R 先到先锁；跨日不解锁且逐锁复核 (0.796416ms)
+✔ 锚点按证据重建旧值；上海日界仅刷新日，周一刷新两项 (0.72425ms)
+✔ 风险快照对齐账户、产品、持仓和时点；只扣未入账费用与资金费 (0.413333ms)
+✔ 逐锁解除核实证据与主体；审计失败回滚，旧请求不能再次解除 (9.277834ms)
+(node:69640) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ 迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表 (1.476084ms)
-✔ Up：一次迁移到版本 4，9 张表全部 STRICT，主键与唯一键符合契约 (7.95475ms)
-✔ 唯一键：同名 (mode, account_id, instId, ownership) 冲突时拒绝 (3.386458ms)
-✔ 只追加触发器：fills / ledger_entries 的 UPDATE 与 DELETE 被拒绝 (3.189625ms)
-✔ Down：逆序回滚到版本 3，只删授权表；其他表保留 (4.947208ms)
-✔ Down 不静默丢数据：T2 表有数据时拒绝回滚（事务回滚后表仍在） (5.166125ms)
-✔ 超前版本 / 校验和漂移明确拒绝，不覆盖旧库 (3.104ms)
-✔ 迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖旧库 (3.901958ms)
-✔ LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径也拒绝 (2.966583ms)
-ℹ tests 11
+✔ 手动未授权新增风险在本地执行前被拒绝 (10.263958ms)
+✔ 授权变更拒绝移除固定组合并隔离作用域，非固定授权变更可审计 (5.236666ms)
+(node:69641) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 未成交后撤销：委托 open → canceled，且不产生持仓 / 账本 / 资金占用 (10.393625ms)
+✔ 成交后平仓：持仓、资金占用与账本逐项一致 (8.93875ms)
+✔ 减仓比例向下取整，零头不显示为已卖出 (8.35525ms)
+✔ 只有 sandbox 可执行：demo / live 一律 trade_mode_not_executable，不回退 (4.381917ms)
+✔ 手动单不并入非手动持仓：同品种已有策略仓时拒绝开仓 (3.397334ms)
+✔ 撤单只能对未成交完的委托生效 (4.186834ms)
+(node:69642) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ #35 候选授权提示不能替代同一账户的持久化产品授权 (14.780916ms)
+✔ AC1/AC4 29.999 秒提交一次，保留实际确认及同作用域全成证据 (8.95425ms)
+✔ AC1 30.000 秒落 intent_expired，撮合及三类业务新增为零 (3.915042ms)
+✔ AC1 30.001 秒落 intent_expired，撮合及三类业务新增为零 (3.906083ms)
+✔ AC2 现货优先，重放及换请求标识提交永续败选均返回持久化结果 (5.465917ms)
+✔ AC2 胜出产品被拒且已释放额度，败选仍不能换请求标识补单 (4.758375ms)
+✔ AC3 两连接竞争 同币不同收盘 (5.21575ms)
+✔ AC3 两连接竞争 不同币共用账户额度 (5.123833ms)
+✔ AC3 在提交写事务末尾注入 SQL 失败，从另一连接读回占用、额度及决策全部回滚 (4.837458ms)
+✔ 演示 复用合成 K 线回放的已触发信号，由接线完成本地成交 (18.382375ms)
+✔ AC4 撮合落库后丢失确认，重启查单查成交，重复回报不增加业务行 (6.132041ms)
+✔ 风险输入缺失或过期时拒单，不调用撮合；同周期锚点可经重启复用 (4.28175ms)
+✔ 错过边界后从同账户账本重建：不把盘中入金算进日周初 E (3.874917ms)
+✔ AC3 未实现净亏损停机：open 入场单撤销与 config.change 一起提交或回滚 (4.327625ms)
+✔ 同一 request_id 首次建锚并触发日锁，跨批次重试只保留一次 config.change (3.891875ms)
+✔ 只有 risk.reject 的请求重试仍可触发停机 (3.97175ms)
+ℹ tests 30
 ℹ suites 0
-ℹ pass 11
+ℹ pass 30
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 89.610667
+ℹ duration_ms 202.210625

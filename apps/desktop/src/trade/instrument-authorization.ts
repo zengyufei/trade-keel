@@ -9,7 +9,7 @@ export interface AuthorizedInstrument {
   readonly product: InstrumentProduct;
 }
 
-const FIXED_COMBINATIONS: readonly AuthorizedInstrument[] = [
+export const FIXED_COMBINATIONS: readonly AuthorizedInstrument[] = [
   { base_ccy: 'BTC', product: 'spot' }, { base_ccy: 'BTC', product: 'perp' },
   { base_ccy: 'ETH', product: 'spot' }, { base_ccy: 'ETH', product: 'perp' },
 ];
@@ -25,24 +25,43 @@ export function parseInstrument(instId: string): AuthorizedInstrument | null {
 export class InstrumentAuthorization {
   constructor(private readonly repository: TradeRepository, private readonly scope: TradeScope) {}
 
-  assertRiskIncrease(instId: string, side: 'buy' | 'sell', reduceOnly = false): void {
-    if (reduceOnly) return;
+  checkRiskIncrease(instId: string, side: 'buy' | 'sell', reduceOnly = false): AuthorizationRejection | null {
+    if (reduceOnly) return null;
     const instrument = parseInstrument(instId);
-    if (!instrument || (instrument.product === 'spot' && side === 'sell') ||
-        !this.repository.hasInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product)) {
-      throw new TradeError(instrument?.product === 'spot' && side === 'sell' ? 'short_not_supported' : 'product_unauthorized', '目标产品未获准新增风险', {
-        base_ccy: instrument?.base_ccy ?? 'unknown', product: instrument?.product ?? 'unknown',
-      });
+    if (instrument?.product === 'spot' && side === 'sell') {
+      return { reason_code: 'short_not_supported', detail: '现货不支持做空', ...instrument };
     }
+    if (instrument && this.repository.hasInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product)) return null;
+    const fixed = instrument && FIXED_COMBINATIONS.some(item => item.base_ccy === instrument.base_ccy && item.product === instrument.product);
+    return { reason_code: 'product_unauthorized', detail: fixed ? '固定授权缺行，账户授权待核对' : '目标产品未获准新增风险',
+      base_ccy: instrument?.base_ccy ?? 'unknown', product: instrument?.product ?? 'unknown' };
+  }
+
+  assertRiskIncrease(instId: string, side: 'buy' | 'sell', reduceOnly = false): void {
+    const rejection = this.checkRiskIncrease(instId, side, reduceOnly);
+    if (rejection) throw new TradeError(rejection.reason_code, rejection.detail, {
+      base_ccy: rejection.base_ccy, product: rejection.product,
+    });
+  }
+
+  recordRejection(rejection: AuthorizationRejection, actor: string, requestId: string, intentId: string, occurredAt: string): void {
+    this.repository.appendAuditEvent(this.scope, {
+      event_id: `risk.reject:instrument:${intentId}`,
+      occurred_at: occurredAt, actor, action: 'risk.reject', entity_type: 'order_intent',
+      entity_id: intentId, request_id: requestId, before_state: null, after_state: null,
+      reason_code: rejection.reason_code,
+      payload: JSON.stringify({ base_ccy: rejection.base_ccy, product: rejection.product, detail: rejection.detail }),
+    }, { idempotent: true });
   }
 
   change(instrument: AuthorizedInstrument, authorized: boolean, actor: string, requestId: string, occurredAt: string): void {
     if (!/^[A-Z0-9]+$/.test(instrument.base_ccy)) throw new TradeError('trade_invalid_argument', '基础币格式无效');
     const fixed = FIXED_COMBINATIONS.some(item => item.base_ccy === instrument.base_ccy && item.product === instrument.product);
-    const before = this.repository.hasInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product);
+    if (instrument.product !== 'spot' && instrument.product !== 'perp') throw new TradeError('trade_invalid_argument', '产品类别无效');
     const decision = this.repository.writeTransaction(() => {
+      const before = this.repository.hasInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product);
       if (!authorized && fixed) {
-        this.audit(instrument, false, true, actor, requestId, occurredAt, 'whitelist_denied');
+        this.audit(instrument, before, before, actor, requestId, occurredAt, 'whitelist_denied');
         return false;
       }
       this.repository.setInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product, authorized, occurredAt);
@@ -61,4 +80,11 @@ export class InstrumentAuthorization {
       reason_code: reason, payload: JSON.stringify({ base_ccy: instrument.base_ccy, product: instrument.product }),
     });
   }
+}
+
+export interface AuthorizationRejection {
+  readonly reason_code: 'product_unauthorized' | 'short_not_supported';
+  readonly detail: string;
+  readonly base_ccy: string;
+  readonly product: InstrumentProduct | 'unknown';
 }

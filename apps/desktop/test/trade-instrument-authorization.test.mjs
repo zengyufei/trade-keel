@@ -12,12 +12,17 @@ const open = {
 };
 
 test('手动未授权新增风险在本地执行前被拒绝', () => {
-  withReplayDatabase(({ repository }) => {
+  withReplayDatabase(({ driver, repository }) => {
     const desk = new ManualDesk({ repository, executor: new SandboxExecutor(repository),
       scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now });
     assert.throws(() => desk.submit(open), { code: 'product_unauthorized' });
     assert.deepEqual(desk.snapshot().orders, []);
     assert.deepEqual(desk.snapshot().positions, []);
+    const rejection = driver.get(`SELECT reason_code, payload FROM audit_events WHERE action = 'risk.reject'
+      AND entity_type = 'order_intent'`);
+    assert.equal(rejection.reason_code, 'product_unauthorized');
+    assert.equal(JSON.parse(rejection.payload).base_ccy, 'SOL');
+    assert.equal(JSON.parse(rejection.payload).product, 'perp');
   });
 });
 

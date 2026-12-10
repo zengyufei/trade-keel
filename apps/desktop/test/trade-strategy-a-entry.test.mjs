@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { buildBuyLimitPrice, Decimal, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
-import { buildFixedSmokeCandles } from './replay-helpers.mjs';
+import { buildBuyLimitPrice, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
+import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
 const OTHER = makeScope('sandbox', 'acct_other');
@@ -46,6 +46,7 @@ function fixture(context) {
   }
   const db = open();
   migrateUp(db);
+  new TradeRepository(db, SCOPE).upsertTradingAccount(SCOPE, buildDeterministicTradingAccount(SCOPE));
   return { db, open };
 }
 
@@ -102,6 +103,34 @@ function createEntry(db, calls, onSubmit = (_input, execute) => execute()) {
     },
   });
 }
+
+test('#35 候选授权提示不能替代同一账户的持久化产品授权', context => {
+  const { db } = fixture(context);
+  const otherMode = makeScope('demo', SCOPE.account_id);
+  for (const scope of [OTHER, otherMode, SCOPE]) {
+    const repository = new TradeRepository(db, scope);
+    repository.upsertTradingAccount(scope, buildDeterministicTradingAccount(scope));
+    new InstrumentAuthorization(repository, scope).change({ base_ccy: 'SOL', product: scope === SCOPE ? 'spot' : 'perp' },
+      true, 'user', 'req-grant', at(0));
+  }
+  const calls = [];
+  const service = createEntry(db, calls);
+  const input = batch({ base: 'SOL', candidates: [candidate({ base: 'SOL', product: 'perp' })] });
+  const result = service.enter(input);
+  assert.equal(result.intent.state, 'risk_rejected');
+  assert.equal(result.intent.reason_code, 'product_unauthorized');
+  assert.equal(result.intent.occupied_risk, '0.00000000');
+  assert.equal(result.order, null);
+  assert.equal(calls.length, 0);
+  assert.equal(counts(db).risk_state, 0);
+  assert.deepEqual(service.enter(input), result);
+  const events = db.all(`SELECT payload FROM audit_events WHERE mode = ? AND account_id = ? AND request_id = ?
+    AND action = 'risk.reject' AND reason_code = 'product_unauthorized'`, [SCOPE.mode, SCOPE.account_id, input.request_id]);
+  assert.ok(events.some(event => {
+    const payload = JSON.parse(event.payload);
+    return payload?.base_ccy === 'SOL' && payload?.product === 'perp';
+  }));
+});
 
 test('AC1/AC4 29.999 秒提交一次，保留实际确认及同作用域全成证据', context => {
   const { db } = fixture(context);

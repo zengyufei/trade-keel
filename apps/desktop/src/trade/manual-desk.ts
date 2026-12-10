@@ -158,34 +158,18 @@ export class ManualDesk {
   submit(request: ManualIntentRequest): ManualActionResult {
     this.assertExecutable();
     const instrument = this.instrumentOf(request.instId);
-    this.authorization.assertRiskIncrease(request.instId, request.side, request.reduce_only === true || request.close_position === true);
-    if (this.repository.listInstrumentAuthorizations(this.scope).length === 0) {
-      throw new TradeError('product_unauthorized', '账户授权缺失，新增风险关闭', { base_ccy: 'unknown', product: 'unknown' });
-    }
     const clientIntentId = request.client_intent_id ?? this.nextIntentId();
     this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 
-    // 先把「本地台账登记」写进 order_intents.payload，再交给撮合执行器。
-    // `ensureOrderIntent` 是 ON CONFLICT DO NOTHING，因此这里的登记不会被覆盖；
-    // 展示层据此把持仓标为 `manual_sandbox`，不去猜库内 `ownership` 二值。
-    this.repository.ensureOrderIntent(
-      this.scope,
-      clientIntentId,
-      JSON.stringify({
-        source: MANUAL_SANDBOX_SOURCE,
-        client_order_id: request.client_order_id,
-        instId: request.instId,
-        side: request.side,
-        order_type: request.order_type,
-      }),
-      this.now(),
-    );
-
-    const executed = this.executor.execute({
+    let authorizationRejection: NonNullable<ReturnType<InstrumentAuthorization['checkRiskIncrease']>> | null = null;
+    let executed: SandboxExecutionResult;
+    try {
+      executed = this.executor.execute({
       scope: this.scope,
       intent_id: clientIntentId,
       client_order_id: request.client_order_id,
       instrument,
+      intentSource: MANUAL_SANDBOX_SOURCE,
       request: {
         client_order_id: request.client_order_id,
         instId: request.instId,
@@ -200,7 +184,20 @@ export class ManualDesk {
         fill_plan: request.fill_plan,
         matched_at: this.now(),
       },
-    });
+      authorizeRiskIncrease: () => {
+        authorizationRejection = this.authorization.checkRiskIncrease(request.instId, request.side,
+          request.reduce_only === true || request.close_position === true);
+        return authorizationRejection;
+      },
+      });
+    } catch (error) {
+      if (authorizationRejection !== null) {
+        const rejection = authorizationRejection;
+        this.repository.writeTransaction(() => this.authorization.recordRejection(rejection, 'manual',
+          clientIntentId, clientIntentId, this.now()));
+      }
+      throw error;
+    }
     return this.toResult(clientIntentId, executed);
   }
 
