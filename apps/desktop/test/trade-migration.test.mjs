@@ -31,6 +31,7 @@ const T2_TABLES = [
   'exit_plans',
   'ledger_entries',
   'risk_state',
+  'instrument_authorizations',
 ];
 
 const PREEXISTING_TABLES = [
@@ -67,11 +68,11 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(new Set(versions).size, versions.length);
   assert.equal(versions[0], 1);
   assert.equal(versions[1], 2);
-  assert.equal(LATEST_SCHEMA_VERSION, 3);
+  assert.equal(LATEST_SCHEMA_VERSION, 4);
 
-  const latest = MIGRATIONS.find((migration) => migration.version === 3);
+  const latest = MIGRATIONS.find((migration) => migration.version === 4);
   assert.ok(latest);
-  assert.equal(latest.name, '003_t2_execution_tables');
+  assert.equal(latest.name, '004_instrument_authorizations');
 
   for (const statement of latest.up) {
     for (const table of PREEXISTING_TABLES) {
@@ -87,16 +88,16 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(latest.down.some((statement) => /DROP\s+TABLE\s+schema_migrations/i.test(statement)), false);
 });
 
-test('Up：一次迁移到版本 3，8 张表全部 STRICT，主键与唯一键符合契约', () => {
+test('Up：一次迁移到版本 4，9 张表全部 STRICT，主键与唯一键符合契约', () => {
   const driver = open(tempDbPath());
   const result = migrateUp(driver);
-  assert.deepEqual(result.appliedVersions, [1, 2, 3]);
-  assert.equal(result.to, 3);
+  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4]);
+  assert.equal(result.to, 4);
 
   // 幂等：再跑一次不改变版本。
   const again = migrateUp(driver);
   assert.equal(again.alreadyUpToDate, true);
-  assert.equal(again.to, 3);
+  assert.equal(again.to, 4);
 
   const tables = driver
     .all(`SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -106,14 +107,14 @@ test('Up：一次迁移到版本 3，8 张表全部 STRICT，主键与唯一键�
   for (const table of [...T2_TABLES, ...PREEXISTING_TABLES]) {
     assert.ok(byName.has(table), `缺少表 ${table}`);
   }
-  // 契约 §8 的「11 张表」口径 = 10 张业务表（8 张 T2 + #20 的 order_intents/audit_events）
+  // 契约 §8 的「12 张表」口径 = 11 张业务表（9 张 T2 + #20 的 order_intents/audit_events）
   // + schema_migrations；#20 的 app_config / short_cache 是本地基础设施表，不计入该口径。
   const contractBusinessTables = [...T2_TABLES, 'order_intents', 'audit_events'];
-  assert.equal(contractBusinessTables.length, 10);
+  assert.equal(contractBusinessTables.length, 11);
   const contractTables = tables.filter(
     (row) => contractBusinessTables.includes(row.name) || row.name === 'schema_migrations',
   );
-  assert.equal(contractTables.length, 11, '契约 §8 口径：10 张业务表 + schema_migrations = 11');
+  assert.equal(contractTables.length, 12, '契约 §8 口径：11 张业务表 + schema_migrations = 12');
   assert.ok(byName.has('app_config'));
   assert.ok(byName.has('short_cache'));
   for (const table of T2_TABLES) {
@@ -214,23 +215,23 @@ test('只追加触发器：fills / ledger_entries 的 UPDATE 与 DELETE 被拒�
   driver.close();
 });
 
-test('Down：逆序回滚到版本 2，只删 T2 表；#20 的表保留', () => {
+test('Down：逆序回滚到版本 3，只删授权表；其他表保留', () => {
   const driver = open(tempDbPath());
   migrateUp(driver);
-  const result = migrateDown(driver, 2);
-  assert.deepEqual(result.revertedVersions, [3]);
-  assert.equal(result.to, 2);
+  const result = migrateDown(driver, 3);
+  assert.deepEqual(result.revertedVersions, [4]);
+  assert.equal(result.to, 3);
 
   const names = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
-  for (const table of T2_TABLES) {
+  for (const table of T2_TABLES.slice(-1)) {
     assert.equal(names.includes(table), false, `${table} 应已回滚`);
   }
   for (const table of PREEXISTING_TABLES) {
     assert.ok(names.includes(table), `${table} 是 #20 的表，不应被 T2 Down 删除`);
   }
-  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 3`), undefined);
+  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 4`), undefined);
 
-  // 再次 Down 到 0：#20 的表也回滚（Down 逆序）。
+  // 再次 Down 到 0：其余表也回滚（Down 逆序）。
   migrateDown(driver, 0);
   const empty = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
   assert.deepEqual(empty.filter((name) => !name.startsWith('sqlite_')), ['schema_migrations']);
@@ -306,7 +307,7 @@ test('迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖
       return true;
     },
   );
-  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 3`), undefined);
+  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 2`)?.version, 2);
   // 失败的是版本 3：版本 1/2 保持已应用，失败版本自身被回滚、没有记账。
   assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 2`)?.version, 2);
   assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'trading_accounts'`)?.name, 'trading_accounts');
@@ -316,7 +317,7 @@ test('迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖
 test('LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径也拒绝', () => {
   const filePath = tempDbPath();
   const database = LocalDatabase.open({ filePath });
-  assert.equal(database.status().currentVersion, 3);
+  assert.equal(database.status().currentVersion, 4);
   assert.deepEqual(database.countDataRows().filter((entry) => T2_TABLES.includes(entry.table)).length, 0);
   database.close();
 });

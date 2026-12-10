@@ -218,6 +218,13 @@ test('AC1 标识里的模式 / 账户与作用域不一致时按命名空间越�
   driver.close();
 });
 
+test('意图来源仅接受显式枚举，未知来源 fail closed', () => {
+  const driver = openDb(tempDbPath());
+  const manager = new OrderIntentManager(new OrderIntentStore(driver, SCOPE), { submit: makeSpyTransport() });
+  assert.throws(() => manager.submit(makeSubmitInput({ source: 'unknown' })), { code: 'trade_invalid_argument' });
+  driver.close();
+});
+
 test('AC1 重复提交同一 client_intent_id 返回既有意图，不新建订单也不重复记账', () => {
   const driver = openDb(tempDbPath());
   const transport = makeSpyTransport();

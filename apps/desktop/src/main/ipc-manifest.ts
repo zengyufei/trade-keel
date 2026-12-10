@@ -255,6 +255,9 @@ export const TRADE_IPC_ERROR_CODES = [
   'trade_reduce_only_violation',
   'trade_state_conflict',
   'trade_position_conflict',
+  'product_unauthorized',
+  'short_not_supported',
+  'whitelist_denied',
 ] as const;
 
 export type TradeIpcErrorCode = (typeof TRADE_IPC_ERROR_CODES)[number];
@@ -269,6 +272,9 @@ export const TRADE_ERROR_MESSAGES: Readonly<Record<TradeIpcErrorCode, string>> =
   trade_reduce_only_violation: 'trade_reduce_only_violation: reduce-only 约束被触发',
   trade_state_conflict: 'trade_state_conflict: 当前状态不允许该操作',
   trade_position_conflict: 'trade_position_conflict: 持仓归属或互斥约束冲突',
+  product_unauthorized: 'product_unauthorized: 目标产品未获准新增风险',
+  short_not_supported: 'short_not_supported: 现货不支持做空',
+  whitelist_denied: 'whitelist_denied: 固定授权不可移除',
 };
 
 export function isTradeIpcErrorCode(value: unknown): value is TradeIpcErrorCode {

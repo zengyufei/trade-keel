@@ -356,6 +356,34 @@ SELECT CASE WHEN (SELECT COUNT(*) FROM trading_accounts)
       `DROP TABLE trading_accounts`,
     ],
   },
+  {
+    version: 4,
+    name: '004_instrument_authorizations',
+    up: [
+      `CREATE TABLE instrument_authorizations (
+  mode TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  base_ccy TEXT NOT NULL CHECK (base_ccy = upper(base_ccy)),
+  product TEXT NOT NULL CHECK (product IN ('spot', 'perp')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id, base_ccy, product),
+  FOREIGN KEY (mode, account_id) REFERENCES trading_accounts (mode, account_id)
+) STRICT`,
+      `INSERT INTO instrument_authorizations (mode, account_id, base_ccy, product, created_at)
+SELECT mode, account_id, base_ccy, product, created_at FROM trading_accounts
+CROSS JOIN (SELECT 'BTC' AS base_ccy UNION ALL SELECT 'ETH')
+CROSS JOIN (SELECT 'spot' AS product UNION ALL SELECT 'perp')`,
+    ],
+    down: [
+      `CREATE TABLE _instrument_authorization_down_guard (
+  has_rows INTEGER NOT NULL CHECK (has_rows = 0)
+) STRICT`,
+      `INSERT INTO _instrument_authorization_down_guard
+SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM instrument_authorizations`,
+      `DROP TABLE _instrument_authorization_down_guard`,
+      `DROP TABLE instrument_authorizations`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS.reduce(

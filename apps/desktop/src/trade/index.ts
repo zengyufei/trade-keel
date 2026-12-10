@@ -99,6 +99,7 @@ export {
   type TradeTransactionalPort,
   type TradingAccountRow,
 } from './repository';
+export { InstrumentAuthorization, parseInstrument, type AuthorizedInstrument, type InstrumentProduct } from './instrument-authorization';
 export {
   SandboxExecutor,
   type SandboxExecutionInput,

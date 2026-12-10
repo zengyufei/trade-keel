@@ -16,6 +16,7 @@
 
 import { Decimal } from './decimal';
 import { TradeError } from './errors';
+import { FIXED_COMBINATIONS, InstrumentAuthorization } from './instrument-authorization';
 import { planFullExitQuantity, splitLotDust } from './exit-plan';
 import type { TradeScope } from './modes';
 import { floorToGrid, floorToLot } from './rounding';
@@ -132,6 +133,7 @@ export class ManualDesk {
   private readonly scope: TradeScope;
   private readonly instruments: readonly SandboxInstrument[];
   private readonly now: () => string;
+  private readonly authorization: InstrumentAuthorization;
   private intentSequence = 0;
 
   constructor(options: ManualDeskOptions) {
@@ -140,6 +142,7 @@ export class ManualDesk {
     this.scope = options.scope;
     this.instruments = options.instruments;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.authorization = new InstrumentAuthorization(options.repository, options.scope);
   }
 
   /** 当前命名空间。 */
@@ -158,27 +161,15 @@ export class ManualDesk {
     const clientIntentId = request.client_intent_id ?? this.nextIntentId();
     this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 
-    // 先把「本地台账登记」写进 order_intents.payload，再交给撮合执行器。
-    // `ensureOrderIntent` 是 ON CONFLICT DO NOTHING，因此这里的登记不会被覆盖；
-    // 展示层据此把持仓标为 `manual_sandbox`，不去猜库内 `ownership` 二值。
-    this.repository.ensureOrderIntent(
-      this.scope,
-      clientIntentId,
-      JSON.stringify({
-        source: MANUAL_SANDBOX_SOURCE,
-        client_order_id: request.client_order_id,
-        instId: request.instId,
-        side: request.side,
-        order_type: request.order_type,
-      }),
-      this.now(),
-    );
-
-    const executed = this.executor.execute({
+    let authorizationRejection: NonNullable<ReturnType<InstrumentAuthorization['checkRiskIncrease']>> | null = null;
+    let executed: SandboxExecutionResult;
+    try {
+      executed = this.executor.execute({
       scope: this.scope,
       intent_id: clientIntentId,
       client_order_id: request.client_order_id,
       instrument,
+      intentSource: MANUAL_SANDBOX_SOURCE,
       request: {
         client_order_id: request.client_order_id,
         instId: request.instId,
@@ -193,7 +184,20 @@ export class ManualDesk {
         fill_plan: request.fill_plan,
         matched_at: this.now(),
       },
-    });
+      authorizeRiskIncrease: () => {
+        authorizationRejection = this.authorization.checkRiskIncrease(request.instId, request.side,
+          request.reduce_only === true || request.close_position === true);
+        return authorizationRejection;
+      },
+      });
+    } catch (error) {
+      if (authorizationRejection !== null) {
+        const rejection = authorizationRejection;
+        this.repository.writeTransaction(() => this.authorization.recordRejection(rejection, 'manual',
+          clientIntentId, clientIntentId, this.now()));
+      }
+      throw error;
+    }
     return this.toResult(clientIntentId, executed);
   }
 
@@ -362,6 +366,17 @@ export class ManualDesk {
     const positions = this.repository.listPositions(this.scope);
     const ledgerEntries = this.repository.listLedgerEntries(this.scope);
     const fills = this.repository.listFills(this.scope);
+    const authorizationRows = this.repository.listInstrumentAuthorizations(this.scope);
+    const tradingAccount = this.repository.getTradingAccount(this.scope);
+    if (tradingAccount) {
+      for (const fixed of FIXED_COMBINATIONS) {
+        if (!authorizationRows.some(row => row.base_ccy === fixed.base_ccy && row.product === fixed.product)) {
+          issues.push({ kind: 'instrument_authorization_fixed_missing',
+            detail: `账户固定授权缺失 ${fixed.base_ccy}:${fixed.product}` });
+        }
+      }
+    }
+    checked.push('账户固定产品授权完整');
 
     let orderFeeTotal = Decimal.ZERO;
     for (const order of orders) {

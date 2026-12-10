@@ -35,6 +35,8 @@ export interface SandboxExecutionInput {
   readonly client_order_id: string;
   readonly instrument: SandboxInstrument;
   readonly request: SandboxMatchRequest;
+  readonly intentSource?: string;
+  readonly authorizeRiskIncrease?: () => import('./instrument-authorization').AuthorizationRejection | null;
 }
 
 export interface SandboxExecutionResult {
@@ -146,16 +148,21 @@ export class SandboxExecutor {
     const clientOrderId = input.request.client_order_id;
 
     return this.repository.writeTransaction(() => {
+      if (input.request.reduce_only !== true) this.repository.ensureDefaultSandboxAccountInTransaction(scope, now);
       if (input.request.reduce_only !== true) {
         const risk = this.repository.getRiskState(scope);
         const reason = haltRejection(risk?.halt_flags ?? null);
         if (reason) throw new TradeError('trade_state_conflict', '账户停机或风控状态待核对', { reason_code: reason });
+        const authorization = input.authorizeRiskIncrease?.();
+        if (authorization) throw new TradeError(authorization.reason_code, authorization.detail, {
+          base_ccy: authorization.base_ccy, product: authorization.product,
+        });
       }
       this.repository.ensureOrderIntent(
         scope,
         input.intent_id,
         JSON.stringify({
-          source: 'sandbox_sim',
+          source: input.intentSource ?? 'sandbox_sim',
           client_order_id: clientOrderId,
           instId: input.request.instId,
           side: input.request.side,

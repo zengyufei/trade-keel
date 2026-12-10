@@ -1,0 +1,7 @@
+database: /tmp/tk35-migrate.op0aZm/test.sqlite3
+current_version: 4
+known_latest_version: 4
+applied: 1:001_local_config_cache,2:002_execution_intent_tables,3:003_t2_execution_tables,4:004_instrument_authorizations
+pending: (none)
+unknown_versions: (none)
+ahead: false

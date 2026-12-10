@@ -10,6 +10,9 @@
  */
 
 export type TradeErrorCode =
+  | 'product_unauthorized'
+  | 'whitelist_denied'
+  | 'short_not_supported'
   /** 入参不满足领域约束（枚举取值、缺字段、重复标识…）。 */
   | 'trade_invalid_argument'
   /** 十进制字面量非法或超出标度。 */
