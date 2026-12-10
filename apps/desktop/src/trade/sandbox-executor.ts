@@ -148,6 +148,7 @@ export class SandboxExecutor {
     const clientOrderId = input.request.client_order_id;
 
     return this.repository.writeTransaction(() => {
+      if (input.request.reduce_only !== true) this.repository.ensureDefaultSandboxAccountInTransaction(scope, now);
       if (input.request.reduce_only !== true) {
         const risk = this.repository.getRiskState(scope);
         const reason = haltRejection(risk?.halt_flags ?? null);

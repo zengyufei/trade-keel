@@ -24,6 +24,20 @@ export interface TradeSqlPort {
   all<T = unknown>(sql: string, params?: readonly TradeSqlValue[]): T[];
 }
 
+export interface AuditEventRow {
+  readonly event_id: string;
+  readonly occurred_at: string;
+  readonly actor: string;
+  readonly action: string;
+  readonly entity_type: string;
+  readonly entity_id: string;
+  readonly request_id: string;
+  readonly before_state: string | null;
+  readonly after_state: string | null;
+  readonly reason_code: string | null;
+  readonly payload: string | null;
+}
+
 /** 支持事务的端口（真实驱动满足；测试替身可以只实现读）。 */
 export interface TradeTransactionalPort extends TradeSqlPort {
   writeTransaction<T>(body: () => T): T;
@@ -225,6 +239,15 @@ export class TradeRepository {
     );
   }
 
+  findAuditEventByRequest(scope: TradeScope, requestId: string, action: string, entityType: string): AuditEventRow | undefined {
+    this.assertScope(scope);
+    return this.db.get<AuditEventRow>(
+      `SELECT event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload
+       FROM audit_events WHERE mode = ? AND account_id = ? AND request_id = ? AND action = ? AND entity_type = ? LIMIT 1`,
+      [this.boundScope.mode, this.boundScope.account_id, requestId, action, entityType],
+    );
+  }
+
   private assertRowScope(row: { mode: string; account_id: string }): void {
     const candidate = { mode: row.mode as TradeScope['mode'], account_id: row.account_id };
     if (!scopeEquals(candidate, this.boundScope)) {
@@ -241,9 +264,14 @@ export class TradeRepository {
     row: Omit<TradingAccountRow, 'mode' | 'account_id'>,
   ): void {
     this.assertScope(scope);
-    this.writeTransaction(() => {
-      const isNew = this.getTradingAccount(scope) === undefined;
-      this.db.run(
+    this.writeTransaction(() => this.upsertTradingAccountInTransaction(scope, row));
+  }
+
+  /** Caller must already own the transaction; creates fixed grants atomically with a new account. */
+  upsertTradingAccountInTransaction(scope: TradeScope, row: Omit<TradingAccountRow, 'mode' | 'account_id'>): void {
+    this.assertScope(scope);
+    const isNew = this.getTradingAccount(scope) === undefined;
+    this.db.run(
       `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (mode, account_id) DO UPDATE SET display_name = excluded.display_name, venue = excluded.venue, connection_state = excluded.connection_state, base_currency = excluded.base_currency, updated_at = excluded.updated_at`,
       [
         this.boundScope.mode,
@@ -255,15 +283,23 @@ export class TradeRepository {
         row.created_at,
         row.updated_at,
       ],
-      );
-      if (isNew) {
-        for (const { base_ccy, product } of FIXED_COMBINATIONS) {
-          this.db.run(
-            `INSERT INTO instrument_authorizations (mode, account_id, base_ccy, product, created_at) VALUES (?, ?, ?, ?, ?)`,
-            [this.boundScope.mode, this.boundScope.account_id, base_ccy, product, row.created_at],
-          );
-        }
+    );
+    if (isNew) {
+      for (const { base_ccy, product } of FIXED_COMBINATIONS) {
+        this.db.run(
+          `INSERT INTO instrument_authorizations (mode, account_id, base_ccy, product, created_at) VALUES (?, ?, ?, ?, ?)`,
+          [this.boundScope.mode, this.boundScope.account_id, base_ccy, product, row.created_at],
+        );
       }
+    }
+  }
+
+  ensureDefaultSandboxAccountInTransaction(scope: TradeScope, occurredAt: string): void {
+    this.assertScope(scope);
+    if (scope.mode !== 'sandbox' || this.getTradingAccount(scope) !== undefined) return;
+    this.upsertTradingAccountInTransaction(scope, {
+      display_name: '本地沙盘账户', venue: 'sandbox_sim', connection_state: 'connected', base_currency: 'USDT',
+      created_at: occurredAt, updated_at: occurredAt,
     });
   }
 

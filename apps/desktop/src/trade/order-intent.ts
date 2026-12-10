@@ -650,7 +650,7 @@ export interface OrderIntentSubmitInput {
   readonly client_intent_id: string;
   /** 关联请求标识（REQ-G-05）。 */
   readonly request_id: string;
-  readonly source: string;
+  readonly source: 'sandbox_sim' | 'strategy_a';
   readonly strategy_version: string | null;
   readonly plan: IntentOrderPlan;
   /** 当前时刻（RFC3339 UTC）。 */
@@ -1008,6 +1008,9 @@ export class OrderIntentManager {
     this.store.assertScope(scope);
     assertClientIntentId(scope, input.client_intent_id);
     assertTimestamp(input.now, 'now');
+    if (input.source !== 'sandbox_sim' && input.source !== 'strategy_a') {
+      throw new TradeError('trade_invalid_argument', '意图来源无效');
+    }
     if (this.submitPort === null) {
       throw new TradeError('trade_invalid_argument', '未配置提交端口，不能新建意图', {});
     }
@@ -1037,6 +1040,13 @@ export class OrderIntentManager {
     const now = input.now;
     const deadlineAt =
       input.plan.trigger_close_at === null ? null : intentDeadline(input.plan.trigger_close_at);
+
+    const authorization = input.source === 'strategy_a'
+      ? this.store.authorization.checkRiskIncrease(input.plan.instId, input.plan.side, input.plan.reduce_only)
+      : null;
+    if (authorization) {
+      this.store.authorization.recordRejection(authorization, input.source, input.request_id, input.client_intent_id, now);
+    }
 
     const payload: OrderIntentPayload = {
       source: input.source,
@@ -1096,12 +1106,6 @@ export class OrderIntentManager {
       } };
     }
 
-    const authorization = input.source === 'strategy_a'
-      ? this.store.authorization.checkRiskIncrease(input.plan.instId, input.plan.side, input.plan.reduce_only)
-      : null;
-    if (authorization) {
-      this.store.authorization.recordRejection(authorization, input.source, input.request_id, input.client_intent_id, now);
-    }
     const riskAdmission = authorization ? null : input.source === 'strategy_a' && !input.plan.reduce_only && admission === undefined
       ? { reason_code: 'risk_trading_disarmed', detail: '自动新增风险缺少账户风险准入' } satisfies IntentAdmissionRejection
       : admission?.();

@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import { TradeSession } from '../dist/main/trade-session.js';
+import { TradeError } from '../dist/trade/errors.js';
 import { registerHostIpc } from '../dist/main/host-ipc.js';
 import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
 import { createEvent, createFakeIpcMain, createFrame } from './ipc-helpers.mjs';
@@ -238,6 +239,59 @@ test('重复撤销已撤委托走真实 IPC：trade_state_conflict', async () =>
       () => ipcMain.invoke(IPC_CHANNELS.tradeIntentCancel, createEvent(mainFrame), ...cancelArgs),
       error => error.code === 'trade_state_conflict',
     );
+  } finally {
+    session.close();
+  }
+});
+
+test('新沙盘账户自动初始化固定授权，未注册账户也可以手动交易', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_first_use');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.account_id, 'acct_sandbox_first_use');
+    assert.equal(snapshot.consistency_ok, true);
+    const submitted = await ipcMain.invoke(IPC_CHANNELS.tradeIntentSubmit, createEvent(mainFrame),
+      intent({ account_id: 'acct_sandbox_first_use' }));
+    assert.equal(submitted.state, 'filled');
+  } finally {
+    session.close();
+  }
+});
+
+test('产品授权和现货做空领域码以固定短句穿过真实 IPC 边界', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    await assert.rejects(() => ipcMain.invoke(IPC_CHANNELS.tradeIntentSubmit, createEvent(mainFrame), intent({ side: 'sell' })),
+      error => error.code === 'short_not_supported' && error.message === 'short_not_supported: 现货不支持做空');
+  } finally {
+    session.close();
+  }
+
+  const { ipcMain: unauthorizedIpc, mainFrame: unauthorizedFrame } = setup({
+    snapshot: () => { throw new Error('unused'); },
+    submitIntent: () => { throw new TradeError('product_unauthorized', 'sensitive detail must not cross IPC'); },
+    cancelIntent: () => { throw new Error('unused'); },
+    closePosition: () => { throw new Error('unused'); },
+  });
+  await assert.rejects(() => unauthorizedIpc.invoke(IPC_CHANNELS.tradeIntentSubmit,
+    createEvent(unauthorizedFrame), intent()), error =>
+    error.code === 'product_unauthorized' && error.message === 'product_unauthorized: 目标产品未获准新增风险');
+});
+
+test('固定授权缺行由交易快照一致性报告显式暴露', async () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_missing_grant');
+  const { ipcMain, mainFrame } = setup(session);
+  try {
+    session.repository.upsertTradingAccount(session.scope, {
+      display_name: '测试沙盘账户', venue: 'sandbox_sim', connection_state: 'connected',
+      base_currency: 'USDT', created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z',
+    });
+    session.repository.setInstrumentAuthorization(session.scope, 'BTC', 'spot', false, '2026-12-10T00:00:00Z');
+    const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
+    assert.equal(snapshot.consistency_ok, false);
+    assert.ok(snapshot.consistency_issues.some(issue => issue.includes('instrument_authorization_fixed_missing') && issue.includes('BTC:spot')));
   } finally {
     session.close();
   }

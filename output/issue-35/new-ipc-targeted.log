@@ -1,0 +1,12 @@
+(node:86556) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 新沙盘账户自动初始化固定授权，未注册账户也可以手动交易 (10.070708ms)
+✔ 产品授权和现货做空领域码以固定短句穿过真实 IPC 边界 (5.566ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 65.169625

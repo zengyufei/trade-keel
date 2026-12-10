@@ -56,9 +56,19 @@ export class InstrumentAuthorization {
 
   change(instrument: AuthorizedInstrument, authorized: boolean, actor: string, requestId: string, occurredAt: string): void {
     if (!/^[A-Z0-9]+$/.test(instrument.base_ccy)) throw new TradeError('trade_invalid_argument', '基础币格式无效');
+    if (!actor.trim() || !requestId.trim()) throw new TradeError('trade_invalid_argument', '授权变更主体和请求标识不能为空');
     const fixed = FIXED_COMBINATIONS.some(item => item.base_ccy === instrument.base_ccy && item.product === instrument.product);
     if (instrument.product !== 'spot' && instrument.product !== 'perp') throw new TradeError('trade_invalid_argument', '产品类别无效');
     const decision = this.repository.writeTransaction(() => {
+      const existing = this.repository.findAuditEventByRequest(this.scope, requestId, 'config.change', 'instrument_authorization');
+      if (existing) {
+        if (existing.entity_id !== `${instrument.base_ccy}:${instrument.product}`) {
+          throw new TradeError('trade_duplicate_id', '请求标识已用于不同的授权变更');
+        }
+        if (existing.reason_code === 'whitelist_denied' && !authorized && fixed) return false;
+        if (existing.reason_code === null && existing.after_state === JSON.stringify({ authorized })) return true;
+        throw new TradeError('trade_duplicate_id', '请求标识已用于不同的授权变更');
+      }
       const before = this.repository.hasInstrumentAuthorization(this.scope, instrument.base_ccy, instrument.product);
       if (!authorized && fixed) {
         this.audit(instrument, before, before, actor, requestId, occurredAt, 'whitelist_denied');

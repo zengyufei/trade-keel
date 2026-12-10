@@ -16,7 +16,7 @@
 
 import { Decimal } from './decimal';
 import { TradeError } from './errors';
-import { InstrumentAuthorization } from './instrument-authorization';
+import { FIXED_COMBINATIONS, InstrumentAuthorization } from './instrument-authorization';
 import { planFullExitQuantity, splitLotDust } from './exit-plan';
 import type { TradeScope } from './modes';
 import { floorToGrid, floorToLot } from './rounding';
@@ -366,6 +366,17 @@ export class ManualDesk {
     const positions = this.repository.listPositions(this.scope);
     const ledgerEntries = this.repository.listLedgerEntries(this.scope);
     const fills = this.repository.listFills(this.scope);
+    const authorizationRows = this.repository.listInstrumentAuthorizations(this.scope);
+    const tradingAccount = this.repository.getTradingAccount(this.scope);
+    if (tradingAccount) {
+      for (const fixed of FIXED_COMBINATIONS) {
+        if (!authorizationRows.some(row => row.base_ccy === fixed.base_ccy && row.product === fixed.product)) {
+          issues.push({ kind: 'instrument_authorization_fixed_missing',
+            detail: `账户固定授权缺失 ${fixed.base_ccy}:${fixed.product}` });
+        }
+      }
+    }
+    checked.push('账户固定产品授权完整');
 
     let orderFeeTotal = Decimal.ZERO;
     for (const order of orders) {
