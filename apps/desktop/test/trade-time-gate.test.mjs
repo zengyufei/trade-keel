@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calculateSchedule } from '../dist/trade/time-gate.js';
 
-test('纽约冬令时窗口映射为北京时间并包含起点不包含终点', () => {
+test('北京时间冬令时窗口包含起点不包含终点', () => {
   assert.equal(calculateSchedule('2026-01-12T20:45:00.000Z').matches_restricted_period, true);
   assert.equal(calculateSchedule('2026-01-12T21:15:00.000Z').matches_restricted_period, false);
   assert.equal(calculateSchedule('2026-01-12T22:00:00.000Z').matches_restricted_period, true);
   assert.equal(calculateSchedule('2026-01-12T23:00:00.000Z').matches_restricted_period, false);
 });
 
-test('纽约夏令时窗口映射为北京时间并包含起点不包含终点', () => {
+test('北京时间夏令时窗口包含起点不包含终点', () => {
   assert.equal(calculateSchedule('2026-07-13T19:45:00.000Z').matches_restricted_period, true);
   assert.equal(calculateSchedule('2026-07-13T20:15:00.000Z').matches_restricted_period, false);
   assert.equal(calculateSchedule('2026-07-13T21:00:00.000Z').matches_restricted_period, true);
@@ -21,7 +21,7 @@ test('北京时间周末区间从周六零点锁定到周一零点', () => {
   assert.equal(calculateSchedule('2026-01-18T16:00:00.000Z').matches_restricted_period, false);
 });
 
-test('夏令时生效日使用纽约本地 09:45 触发窗口映射', () => {
+test('夏令时生效日按北京时间使用提前一小时的窗口', () => {
   assert.equal(calculateSchedule('2026-03-09T13:45:00.000Z').matches_restricted_period, false);
   assert.equal(calculateSchedule('2026-03-09T21:45:00.000Z').matches_restricted_period, true);
 });

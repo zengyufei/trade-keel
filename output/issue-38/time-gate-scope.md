@@ -2,7 +2,8 @@
 
 ## 已交付
 
-- `apps/desktop/src/trade/time-gate.ts` 提供 pure schedule 计算：按 `America/New_York` 工作日计算 09:45–10:15、11:00–12:00 两个窗口，并以 `Asia/Shanghai` 给出数学上的候选下一个开放时刻。
+- `apps/desktop/src/trade/time-gate.ts` 提供 pure schedule 计算：按美东工作日计算北京时间冬令时 04:45–05:15、06:00–07:00 两个窗口，夏令时提前一小时为 03:45–04:15、05:00–06:00；并给出数学上的候选下一个开放时刻。
+- 上述北京时间窗口对应纽约本地 15:45–16:15、17:00–18:00（夏令时同样为该本地时段，因纽约时制同时前移一小时）。
 - 美东夏令时由 IANA 时区数据自动处理；北京时间周六 00:00 至周一 00:00 为独立禁入区间。
 - 输入必须是字段合法且带时区偏移或 `Z` 的 ISO 时间；`2026-02-30`、`24:00` 等会被 `Date.parse` 归一化的非法值也拒绝。
 - `ScheduleFacts` 只有 `input_valid`、`matches_restricted_period`、`next_open_candidate_beijing` 三个日程事实，不含 `blocked`、`reason`、`clock_status` 或可交易语义。
