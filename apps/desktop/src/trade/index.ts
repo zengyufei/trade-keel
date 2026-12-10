@@ -86,6 +86,8 @@ export {
 } from './transport';
 export {
   TradeRepository,
+  type AuditEventFilter,
+  type AuditEventRow,
   type ExitPlanRow,
   type FillRow,
   type LedgerEntryRow,

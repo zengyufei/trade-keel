@@ -161,10 +161,7 @@ export class ManualDesk {
     const clientIntentId = request.client_intent_id ?? this.nextIntentId();
     this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 
-    let authorizationRejection: NonNullable<ReturnType<InstrumentAuthorization['checkRiskIncrease']>> | null = null;
-    let executed: SandboxExecutionResult;
-    try {
-      executed = this.executor.execute({
+    const executed: SandboxExecutionResult = this.executor.execute({
       scope: this.scope,
       intent_id: clientIntentId,
       client_order_id: request.client_order_id,
@@ -184,20 +181,9 @@ export class ManualDesk {
         fill_plan: request.fill_plan,
         matched_at: this.now(),
       },
-      authorizeRiskIncrease: () => {
-        authorizationRejection = this.authorization.checkRiskIncrease(request.instId, request.side,
-          request.reduce_only === true || request.close_position === true);
-        return authorizationRejection;
-      },
-      });
-    } catch (error) {
-      if (authorizationRejection !== null) {
-        const rejection = authorizationRejection;
-        this.repository.writeTransaction(() => this.authorization.recordRejection(rejection, 'manual',
-          clientIntentId, clientIntentId, this.now()));
-      }
-      throw error;
-    }
+      authorizeRiskIncrease: () => this.authorization.checkRiskIncrease(request.instId, request.side,
+        request.reduce_only === true || request.close_position === true),
+    });
     return this.toResult(clientIntentId, executed);
   }
 

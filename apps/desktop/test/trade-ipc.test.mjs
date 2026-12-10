@@ -171,7 +171,7 @@ test('手动闭环走真实 IPC：下单成交 → 持仓行四要素 → 平仓
   }
 });
 test('未成交后撤销走真实 IPC：order open → cancel → canceled', async () => {
-  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  const { session, filePath } = makeSession('sandbox', 'acct_sandbox_ipc');
   const { ipcMain, mainFrame } = setup(session);
   try {
     const submitted = await ipcMain.invoke(
@@ -189,6 +189,14 @@ test('未成交后撤销走真实 IPC：order open → cancel → canceled', asy
     const snapshot = await ipcMain.invoke(IPC_CHANNELS.tradeSnapshot, createEvent(mainFrame));
     assert.equal(snapshot.orders[0].state, 'canceled');
     assert.equal(snapshot.positions.length, 0);
+    const auditDb = new SqliteDriver({ filePath });
+    auditDb.open();
+    try {
+      assert.equal(auditDb.get('SELECT COUNT(*) AS count FROM audit_events').count, 0,
+        '手动 IPC 没有真实请求标识；提交/撤单不得把实体 ID 填成请求 ID');
+    } finally {
+      auditDb.close();
+    }
   } finally {
     session.close();
   }
