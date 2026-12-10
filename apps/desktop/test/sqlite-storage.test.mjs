@@ -424,6 +424,9 @@ test('审计事件：时间与前后状态字段必须显式提供，显式 null
     occurred_at: '2026-12-10T00:00:00.000Z', before_state: null, after_state: null });
   assert.equal(saved.before_state, null);
   assert.equal(saved.after_state, null);
+  assert.throws(() => database.data.appendAuditEvent({ ...base, event_id: 'evt-undefined',
+    occurred_at: '2026-12-10T00:00:00.000Z', before_state: undefined, after_state: null }),
+  error => error.code === 'storage_invalid_argument');
   assert.equal(database.data.listAuditEvents('sandbox', 'acct_test').length, 1);
   database.close();
 });
