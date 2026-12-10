@@ -8,7 +8,7 @@
 
 ## 本票验证
 
-- 风险快照单测加入策略、手动（沙盘 ledger 来源归属）与外部三类持仓混合样本，确认三笔 stop-risk 均被完整计入。
+- 风险快照单测加入策略、手动沙盘仓（库内 `ownership=strategy`，由沙盘 manual 的来源/归属判定识别）与外部仓（`ownership=external`）三类持仓混合样本，确认三笔 stop-risk 均被完整计入。
 - 遗漏外部仓、ownership 冲突、止损字段缺失均使快照校验失败。
 - 真实 `StrategyAEntry.enter` 用例插入同账户外部仓；风险证据缺失时返回 `risk_unknown_position`，撮合调用数为零，外部仓数量保持不变且无新订单，验证入口在没有完整风险证据时无法创建任何减仓动作。
 - 未改共享契约、UI、schema、IPC、#34 风险/停机实现；只验证既有 `AccountRiskObservation` 和 `evaluateAccountRisk` 路径。
