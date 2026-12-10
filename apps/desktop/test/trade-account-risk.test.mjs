@@ -154,6 +154,32 @@ test('风险快照对齐账户、产品、持仓和时点；只扣未入账费�
   assert.equal(read(product, product), null);
 });
 
+test('混合策略/手动/外部持仓全部计入风险，归属冲突或止损未知时不可核对', () => {
+  const at = '2026-12-07T00:00:01+08:00';
+  const instId = 'BTC-USDT';
+  const positions = [
+    { instId, position_id: 'strategy-1', quantity: '1', ownership: 'strategy' },
+    { instId, position_id: 'manual-1', quantity: '2', ownership: 'strategy' },
+    { instId, position_id: 'external-1', quantity: '3', ownership: 'external' },
+  ];
+  const product = { ...scope, instId, observed_at: monday, source: 'account_snapshot',
+    mark: { price: '100', unit: 'USDT/base', reference: 'mark-ref' },
+    positions: positions.map((position, index) => ({ ...position, stop_price: '95',
+      stop_reference: `stop-${index}`, calculation_reference: `calc-${index}`, stop_risk: String(index + 1) })),
+    pnl: { unit: 'USDT', reference: 'pnl-ref', fee_basis: 'unbooked_only', gross: '0',
+      unbooked_fee: '0', unbooked_funding: '0' } };
+  const verify = observed => verifyAccountRiskObservation({ scope, at, instId, positions, max_age_ms: 1000,
+    snapshot: { ...scope, evaluated_at: at, products: [observed], stop_risk_unit: 'USDT' } });
+  const accepted = verify(product);
+  assert.deepEqual(accepted.position_risk, ['1.00000000', '2.00000000', '3.00000000']);
+  assert.equal(accepted.position_risk.reduce((total, value) => total + Number(value), 0), 6);
+  assert.equal(verify({ ...product, positions: product.positions.filter(row => row.position_id !== 'external-1') }), null);
+  assert.equal(verify({ ...product, positions: product.positions.map(row => row.position_id === 'external-1'
+    ? { ...row, ownership: 'strategy' } : row) }), null);
+  assert.equal(verify({ ...product, positions: product.positions.map(row => row.position_id === 'external-1'
+    ? { ...row, stop_price: '', stop_risk: '' } : row) }), null);
+});
+
 test('逐锁解除核实证据与主体；审计失败回滚，旧请求不能再次解除', () => {
   const directory = mkdtempSync(join(tmpdir(), 'tk-release-'));
   const db = new SqliteDriver({ filePath: join(directory, 'release.sqlite3') });
