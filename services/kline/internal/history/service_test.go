@@ -218,9 +218,10 @@ func TestQueryReportsTheDataAgeAndTheHealth(t *testing.T) {
 		health string
 		age    int64
 	}{
-		{name: "fresh", now: time.Date(2026, 12, 4, 9, 0, 1, 0, time.UTC), health: contract.HealthHealthy, age: 1000},
-		{name: "delayed", now: time.Date(2026, 12, 4, 9, 0, 10, 0, time.UTC), health: contract.HealthDelayed, age: 10000},
-		{name: "stale", now: time.Date(2026, 12, 4, 9, 0, 30, 0, time.UTC), health: contract.HealthStale, age: 30000},
+		{name: "fresh below delayed threshold", now: time.Date(2026, 12, 4, 9, 0, 9, 999000000, time.UTC), health: contract.HealthHealthy, age: 9999},
+		{name: "delayed at threshold", now: time.Date(2026, 12, 4, 9, 0, 10, 0, time.UTC), health: contract.HealthDelayed, age: 10000},
+		{name: "delayed below stale threshold", now: time.Date(2026, 12, 4, 9, 0, 29, 999000000, time.UTC), health: contract.HealthDelayed, age: 29999},
+		{name: "stale at threshold", now: time.Date(2026, 12, 4, 9, 0, 30, 0, time.UTC), health: contract.HealthStale, age: 30000},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

@@ -1,23 +1,36 @@
-# Issue #36 验证记录
+# Issue #36 verification (incremental candidate)
 
-- 固定基线：`0c39f01b6680db7f9a7efba8ba5bf31747067b40`
-- 契约：`kline.contract/v1`；未变更共享契约/架构文件、迁移或主版本。
-- 覆盖修改：REST freshness 仅将最新收盘边界之前的 coverage gap 计作未解决缺口，忽略尚未收盘尾段；健康阈值明确测得 10,000ms/30,000ms；REST 恢复消费者要求 coverage 完整且 health=healthy 后才恢复订阅。
-- 合成测试：受控时钟、synthetic candle/gap 数据；无公网行情、真实凭证或数据库包消费依赖。
+## Scope and candidate
 
-## 验证命令
+- Fixed baseline: `0c39f01b6680db7f9a7efba8ba5bf31747067b40`.
+- Previous candidate / parent: `1df1d8f7493e3e6ede21af84e073976032a638e`.
+- This increment changes only tests in `services/kline/internal/history/service_test.go`, `services/kline/internal/stream/poller_test.go`, `services/kline/internal/streamclient/recovery_e2e_test.go`, and this evidence file.
+- No CLI, external module, shared documentation, migration, credential, public endpoint, or out-of-allowlist production code changed. No dependency added.
 
-| 命令 | 退出码 | 摘要 |
+## Commands and exit codes
+
+| Command | Exit | Result |
 |---|---:|---|
-| `cd services/kline && go test ./...` | 0 | 全部 kline package 通过。 |
-| `cd services/kline && go test -race ./...` | 1 | K2/history、stream、streamclient 等测试通过；现有 `internal/cli/TestRunExitsOnSIGTERM` 检测到 race，位置 `cli_test.go:162-169`，`bytes.Buffer` 被 `os/exec` 输出 goroutine 写入时并发读取。未修改 CLI（范围外）。 |
-| `python3 scripts/check-kline-contract.py --check-sync` | 0 | `contracts/kline/v0.1/schema.json matches contract appendix A`。 |
-| `git diff --check` | 0 | 无空白错误。 |
+| `cd services/kline && go test ./...` | 0 | All packages passed. |
+| `cd services/kline && go test -race ./...` | 1 | Existing race in `internal/cli/TestRunExitsOnSIGTERM` at `cli_test.go:162-169` (shared `bytes.Buffer` accessed by `os/exec` and test). Candidate diff does not include CLI. |
+| `python3 scripts/check-kline-contract.py --check-sync` | 0 | Contract schema sync passed. |
+| `git diff --check` | 0 | No whitespace errors. |
+| `cd services/kline && go test ./internal/history ./internal/stream ./internal/streamclient ./internal/consumer` | 0 | Health/consumer focused packages passed. |
 
-## 未验证与不做
+The CLI race provenance check compared SHA-256 of `services/kline/internal/cli/cli_test.go` at fixed baseline, previous candidate, and current worktree; all three are `0ef23af7675ae86f5d8de0cd73156b9e6c5342e54f1eeb7aeff0d3aead7e9c2e`.
 
-- race 门禁整体未通过，因上述已有 CLI 测试竞态；建议下一责任人 ReviewBot 复核并另行决定是否修复。
-- 未运行真实 DB、OKX、公网端点或真实凭证验证；未声称已验证部署连接。
-- 不做：桌面/策略/账户/开仓闸门实现、迁移、共享契约文档、#29 REST schema/查询重复实现、凭证/外部日志留存。
+## Test coverage evidence
 
-仅使用固定合成时间与相对路径；本证据不包含地址、凭证或原始外部日志。
+- `internal/history.TestQueryReportsTheDataAgeAndTheHealth`: controlled clock, REST freshness at 9,999ms healthy, 10,000ms delayed, 29,999ms delayed, and 30,000ms stale; no sleeps.
+- `internal/stream.TestPollerServiceStatusUsesRESTFreshnessBoundaries`: controlled clock verifies versioned service.status at the same four boundaries; `internal/stream.TestHealthThresholdsMatchTheRestSurface` also asserts WS thresholds equal REST constants.
+- `internal/streamclient.TestRestoreDoesNotResumeOnDelayedOrStaleHealth`: versioned REST response with empty gaps and delayed/stale health yields complete coverage but no resubscription.
+- `internal/streamclient.TestRestoreDoesNotResumeOnUnavailableHealth`: unavailable with empty gaps blocks resubscription.
+- `internal/streamclient.TestRestoreRefusesToResumeWhileTheCoverageHasAGap`: unresolved REST coverage gap blocks resubscription.
+- `internal/streamclient.TestRestoreAfterDisconnectHasNoDuplicateAndNoGap`: versioned REST/WS recovery path covers provisional event, duplicate closed event, older revision, and higher revision closed event; after recovery the gap is absent only after REST coverage fill, and store revision is checked.
+- Existing `internal/consumer.Test...` contract validation cases include provisional candles and stale health; focused consumer tests passed.
+
+## Not verified / boundaries
+
+- `go test -race ./...` remains failing solely on the pre-existing CLI race documented above; it was not modified because CLI is outside scope.
+- No real exchange, external public endpoint, database package, device, or opening gate was exercised or connected.
+- This is not a claim that all gates pass. No push, PR, or merge performed.
