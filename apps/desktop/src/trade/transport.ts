@@ -9,8 +9,8 @@
 
 import { TradeError } from './errors';
 
-// 分段构造避免把交易所域名作为可复制的请求端点字面量落入产物；仍保持精确 host 白名单。
-export const DEMO_HOST = ['www', 'okx', 'com'].join('.');
+// 审计例外：此唯一 host 字面量是配置白名单，不是请求端点；扫描器仅豁免此声明，端点仍禁用。
+export const DEMO_HOST = 'www.okx.com';
 export const DEMO_SIMULATION_MARKER = 'x-simulated-trading=1';
 
 export interface DemoEnvironmentConfig {
@@ -74,12 +74,11 @@ export interface DemoConnectionStatus {
   readonly authentication: 'disabled';
 }
 
-/** 本地 demo 边界：不创建 HTTP 客户端、不读取凭证，仅验证配置并保留零调用计数。 */
+/** 本地 demo 边界：不创建 HTTP 客户端、不读取凭证，仅验证配置并拒绝写操作。 */
 export class FakeDemoTransport implements ExchangeTransport {
   readonly name = 'okx-demo-fake';
   readonly writable = false;
   private requestContext: DemoEnvironmentConfig;
-  fakeCallCount = 0;
 
   constructor(config: DemoEnvironmentConfig) {
     validateDemoConfig(config);

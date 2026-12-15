@@ -18,6 +18,7 @@ test('demo 连接器只接受精确 host、环境和模拟标记', () => {
   const transport = createDemoTransport(valid());
   assert.equal(transport.name, 'okx-demo-fake');
   assert.equal(transport.writable, false);
+  assert.equal('fakeCallCount' in transport, false, '不得以未递增的内部计数冒充零调用证据');
   assert.deepEqual(transport.connect(), {
     connected: true,
     environment: 'demo',
@@ -35,7 +36,7 @@ test('demo 连接器只接受精确 host、环境和模拟标记', () => {
   }
 });
 
-test('缺失或未知配置 fail closed，且不创建 fake 调用', async () => {
+test('缺失或未知配置 fail closed，写请求拒绝', async () => {
   for (const bad of [
     {},
     { ...valid(), credentialsAvailable: true },
@@ -46,12 +47,10 @@ test('缺失或未知配置 fail closed，且不创建 fake 调用', async () =>
   }
   const transport = createDemoTransport(valid());
   await assert.rejects(() => transport.submitOrder({ instrument: 'BTC-USDT', side: 'buy', quantity: '1', price: null }), error => error.code === 'trade_mode_not_executable');
-  assert.equal(transport.fakeCallCount, 0);
 });
 
 test('每次请求前重新校验边界，禁止生产 fallback', async () => {
   const transport = createDemoTransport(valid());
   transport.setRequestContext({ environment: 'live', host: DEMO_HOST, simulatedTrading: false });
   await assert.rejects(() => transport.cancelOrder({ exchange_order_id: 'order-1' }), error => error.code === 'demo_request_rejected');
-  assert.equal(transport.fakeCallCount, 0);
 });

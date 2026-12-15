@@ -31,6 +31,11 @@ test('静态扫描：注释里的能力描述不会被误判为真实调用', ()
   assert.ok(stripped.includes('const b = 2;'));
 });
 
+test('静态扫描：仅 transport 的审计白名单 host 字面量获准', () => {
+  const { violations } = scanTradeBoundary({ roots: ['src/trade/transport.ts'] });
+  assert.deepEqual(violations, []);
+});
+
 test('静态扫描：字符串字面量里的端点不会被当成注释吃掉', () => {
   const stripped = stripComments('const url = "https://example.test/api/v5/trade/order"; // 注释');
   assert.ok(stripped.includes('https://example.test/api/v5/trade/order'));

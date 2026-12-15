@@ -40,7 +40,7 @@ const FORBIDDEN_PATTERNS = [
   { id: 'WebSocket', re: /\bWebSocket\b/ },
   { id: 'XMLHttpRequest', re: /\bXMLHttpRequest\b/ },
   { id: '外部 URL', re: /\bhttps?:\/\// },
-  { id: '交易所域名', re: /\b(?:www\.)?okx\.com\b/i },
+  { id: '交易所域名', re: /\b(?:www\.)?okx\.com\b/i, allow: /DEMO_HOST\s*=\s*['"]www\.okx\.com['"]/ },
   { id: '交易所下单端点', re: /api\/v\d+\/(?:trade|account|asset)\b/i },
 ];
 
@@ -192,7 +192,12 @@ export function scanTradeBoundary(options = {}) {
 
       for (const pattern of FORBIDDEN_PATTERNS) {
         if (pattern.re.test(stripped)) {
-          violations.push({ id: pattern.id, file: relative(file), detail: pattern.re.source });
+          const isAuditedDemoHost = pattern.id === '交易所域名' &&
+            (file.endsWith(`${path.sep}src${path.sep}trade${path.sep}transport.ts`) && pattern.allow?.test(stripped) ||
+              file.endsWith(`${path.sep}dist${path.sep}trade${path.sep}transport.js`) && /DEMO_HOST\s*=\s*['"]www\.okx\.com['"]/.test(stripped));
+          if (!isAuditedDemoHost) {
+            violations.push({ id: pattern.id, file: relative(file), detail: pattern.re.source });
+          }
         }
       }
 

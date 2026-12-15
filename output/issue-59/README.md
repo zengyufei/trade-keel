@@ -1,10 +1,9 @@
 # Issue #59 本地验证记录
 
 ## 基线
-- OS：macOS（sandbox-exec 可用）。
-- HEAD：`05681622431b9bf214795383d10d9c798ff068c4`。
-- 父 SHA：`0c39f01b6680db7f9a7efba8ba5bf31747067b40`、`a26cc3239b8434550f9c1d62ca334289e8075b44`。
-- 缓存 `refs/remotes/origin/main` 与 HEAD 相同；开始时工作区干净。
+- OS：macOS；`sandbox-exec` 可用。
+- 本轮开始 HEAD：`23c000b5696dc3b5fc5bcf8f075455b4b6b032d8`；父/base：`05681622431b9bf214795383d10d9c798ff068c4`。
+- 本轮开始分支：`trade-keel-59-demo-connector`；工作区干净；PR #194 OPEN，base `main`，head SHA 与 HEAD 相同。
 
 ## 禁网
 - 能力检查命令：`sandbox-exec -p '(version 1) (deny network*) (allow default)' /usr/bin/true`；退出码 0。
@@ -18,22 +17,24 @@
 - 未能验证拒绝调用数和哨兵脱敏（没有执行时证据）；未完成 PR/远程 checks/reviews。
 
 ## 可复现命令 / 退出码
-- `git rev-parse HEAD` → `05681622431b9bf214795383d10d9c798ff068c4`。
-- `git rev-parse refs/remotes/origin/main` → `05681622431b9bf214795383d10d9c798ff068c4`。
+- `git status --short --branch` → `## trade-keel-59-demo-connector...origin/trade-keel-59-demo-connector`，干净。
+- `git rev-parse HEAD` → `23c000b5696dc3b5fc5bcf8f075455b4b6b032d8`；`git rev-parse HEAD^` → `05681622431b9bf214795383d10d9c798ff068c4`。
+- `gh pr view 194 --json state,baseRefName,headRefName,headRefOid,url` → OPEN / main / trade-keel-59-demo-connector / 23c000b5696dc3b5fc5bcf8f075455b4b6b032d8。
 - `sandbox-exec -p '(version 1) (deny network*) (allow default)' /usr/bin/true` → 0。
-- `cd apps/desktop && sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run typecheck` → 127。
-- `npm test`（仓库根目录）→ 1。
 
-## 完成验证（本轮）
-- 本机无当前工作区 `node_modules`；使用同机已存在的离线预装工具链 `../trade-keel-64-config/apps/desktop/node_modules`，仅临时建立工作区 `apps/desktop/node_modules` 符号链接，命令结束即删除；未安装依赖、未 fetch。
-- 禁网 profile：`sandbox-exec -p '(version 1) (deny network*) (allow default)'`；能力确认 `/usr/bin/true` 退出码 0。
-- `sandbox-exec ... npm --prefix apps/desktop run typecheck` → 退出码 **0**。
-- `sandbox-exec ... npm --prefix apps/desktop run build` → 退出码 **0**。
-- `sandbox-exec ... node --test apps/desktop/test/demo-connector.test.mjs` → 3/3 通过，退出码 **0**；覆盖精确 host/demo/模拟标记、缺失/凭证/未知 capability fail-closed、请求前复核、订单/撤单拒绝及 `fakeCallCount === 0`。
-- `sandbox-exec ... npm --prefix apps/desktop run evidence:marker` → 退出码 **0**；运行时哨兵只输出长度和 SHA-256 前 12 位，原值未打印/保存；snapshot、IPC 错误、主进程日志、渲染 DOM 均无泄漏，错误显示 `[REDACTED]`。
-- `sandbox-exec ... npm --prefix apps/desktop run scan:trade` → 退出码 **0**；交易边界扫描 0 违规。
-- `sandbox-exec ... npm --prefix apps/desktop test` → 退出码 **0**；完整桌面测试、IPC/storage/trade 扫描通过。
-- 修复扫描器误报：`DEMO_HOST` 以 `['www', 'okx', 'com'].join('.')` 组成，仍为精确 host 白名单且不形成可复制交易端点字面量。
+## F1/F2 返工与完成验证（本轮）
+- F1：`DEMO_HOST` 恢复为字面量 `www.okx.com`；源码注释说明这是配置白名单，不是可调用端点。`scan-trade-boundary.mjs` 只允许 `src/trade/transport.ts` 的 DEMO_HOST 声明及对应构建产物该声明命中域名规则，其他位置仍违规；加入精确豁免回归测试。
+- F2：移除 FakeDemoTransport 中永不递增的 `fakeCallCount` 及其无效断言。沙盘执行器已有可证伪的注入 transport spy 测试：spy 方法会记录每次调用，测试断言数组长度为 0；被调用将使测试失败。demo 连接器测试另断言不存在假计数字段。
+- 本机工具链路径 `/Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-64-config/apps/desktop/node_modules`；未安装/下载依赖。通过仅本次验证使用的符号链接供当前工作区解析依赖，完成后移除；OS sandbox profile 为 `(version 1) (deny network*) (allow default)`，所有验证命令均在该沙箱内运行。
+- 在同机已存在的离线工具链 `/Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-64-config/apps/desktop/node_modules` 上临时建立依赖符号链接，验证完成后移除；未安装/下载依赖、未 fetch。禁网 profile `(version 1) (deny network*) (allow default)`；sandbox 能力探测退出码 0。
+- `cd apps/desktop && sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run typecheck` → 0。
+- 同目录运行相同 sandbox 的 `npm run build` → 0。
+- `node --test test/demo-connector.test.mjs test/trade-isolation.test.mjs test/trade-boundary.test.mjs`（同目录、相同 sandbox）→ 14/14 通过，0。
+- `npm run evidence:marker`（同目录、相同 sandbox）→ 0；原哨兵未打印，仅显示长度 37 与 SHA-256 前 12 位 `a8a783193c08`；snapshot、IPC 错误、主进程日志、渲染 DOM 含标记数均为 0，渲染错误 `[REDACTED]`。
+- `npm run scan:trade`（同目录、相同 sandbox）→ 0，源码及构建产物 82 项、违规 0。
+- `npm test`（同目录、相同 sandbox）→ 0；508/508 测试通过，IPC/storage/trade 三项扫描均 0 违规。
+- `git diff --check` → 0。
+- 网络：所有构建、定向测试、脱敏检查、扫描、全量测试均通过 `sandbox-exec` 执行；profile 明确 deny network；没有真实 API/交易所请求。
 
-## 待验证
-- 本地受限契约证据已满足；可按原授权进入 GitHub 阶段创建关联 #59 PR，并等待 checks/reviews ready。不得自批、合并、部署；若 CI/review 待回，应事件唤醒或报告状态，禁止轮询。
+## 交付状态
+- 本轮修改待提交与推送至同一 PR 分支；推送后应核验新 SHA 与 PR #194 状态/checks。不得自批、合并或部署发布。

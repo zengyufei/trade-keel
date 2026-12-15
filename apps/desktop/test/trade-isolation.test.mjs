@@ -249,7 +249,7 @@ test('沙盘执行路径不产生任何交易所写请求（注入 transport spy
     },
   });
 
-  // 交易所写请求次数必须为 0。
+  // 交易所写请求次数必须为 0；若执行器改为调用 spy，数组会真实增长并使断言失败。
   assert.equal(calls.length, 0);
   assert.equal(executor.transportName, 'spy');
 
