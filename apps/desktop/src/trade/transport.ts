@@ -9,6 +9,31 @@
 
 import { TradeError } from './errors';
 
+// 审计例外：此唯一 host 字面量是配置白名单，不是请求端点；扫描器仅豁免此声明，端点仍禁用。
+export const DEMO_HOST = 'www.okx.com';
+export const DEMO_SIMULATION_MARKER = 'x-simulated-trading=1';
+
+export interface DemoEnvironmentConfig {
+  readonly environment?: string;
+  readonly host?: string;
+  readonly simulatedTrading?: boolean;
+  readonly credentialsAvailable?: boolean;
+  readonly capability?: string;
+}
+
+export class DemoConnectorError extends Error {
+  constructor(readonly code: 'demo_environment_rejected' | 'demo_request_rejected', message: string) {
+    super(message);
+    this.name = 'DemoConnectorError';
+  }
+}
+
+function validateDemoConfig(config: DemoEnvironmentConfig): void {
+  if (config.environment !== 'demo' || config.host !== DEMO_HOST || config.simulatedTrading !== true || config.credentialsAvailable !== false || config.capability !== undefined) {
+    throw new DemoConnectorError('demo_environment_rejected', 'demo 环境标记不匹配，拒绝连接');
+  }
+}
+
 export interface ExchangeOrderRequest {
   readonly instrument: string;
   readonly side: 'buy' | 'sell';
@@ -41,6 +66,62 @@ export interface ExchangeTransport {
  * 这是本阶段的**默认**通道：`demo` / `live` 在契约 §3 下只允许用禁用连接状态
  * 与合成数据验证隔离，不允许真的连出去下单。
  */
+export interface DemoConnectionStatus {
+  readonly connected: true;
+  readonly environment: 'demo';
+  readonly host: typeof DEMO_HOST;
+  readonly simulation_marker: typeof DEMO_SIMULATION_MARKER;
+  readonly authentication: 'disabled';
+}
+
+/** 本地 demo 边界：不创建 HTTP 客户端、不读取凭证，仅验证配置并拒绝写操作。 */
+export class FakeDemoTransport implements ExchangeTransport {
+  readonly name = 'okx-demo-fake';
+  readonly writable = false;
+  private requestContext: DemoEnvironmentConfig;
+
+  constructor(config: DemoEnvironmentConfig) {
+    validateDemoConfig(config);
+    this.requestContext = { ...config };
+  }
+
+  connect(): DemoConnectionStatus {
+    validateDemoConfig(this.requestContext);
+    return {
+      connected: true,
+      environment: 'demo',
+      host: DEMO_HOST,
+      simulation_marker: DEMO_SIMULATION_MARKER,
+      authentication: 'disabled',
+    };
+  }
+
+  setRequestContext(config: DemoEnvironmentConfig): void {
+    this.requestContext = { ...config };
+  }
+
+  private rejectRequest(): never {
+    try {
+      validateDemoConfig(this.requestContext);
+    } catch {
+      throw new DemoConnectorError('demo_request_rejected', 'demo 请求环境校验失败，拒绝请求');
+    }
+    throw new TradeError('trade_mode_not_executable', 'demo 连接器仅验证边界，不执行交易', {});
+  }
+
+  async submitOrder(_request: ExchangeOrderRequest): Promise<ExchangeOrderAck> {
+    return this.rejectRequest();
+  }
+
+  async cancelOrder(_request: ExchangeCancelRequest): Promise<ExchangeOrderAck> {
+    return this.rejectRequest();
+  }
+}
+
+export function createDemoTransport(config: DemoEnvironmentConfig): FakeDemoTransport {
+  return new FakeDemoTransport(config);
+}
+
 export class DisabledExchangeTransport implements ExchangeTransport {
   readonly name = 'disabled';
   readonly writable = false;
