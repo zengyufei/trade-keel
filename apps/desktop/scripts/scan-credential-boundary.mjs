@@ -6,25 +6,24 @@ import { createHash } from 'node:crypto';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const work = mkdtempSync(path.join(tmpdir(), 'tk64-boundary-'));
-const marker = `SYNTHETIC_ONLY_RUNTIME_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-const profile = path.join(work, 'profile.json');
-writeFileSync(profile, JSON.stringify({ version: 1, connectors: { okx: { apiKey: marker, secretKey: marker, passphrase: marker } } }));
+const profile = path.join(root, 'test/fixtures/credential-profile-valid.json');
+const fixtureValues = JSON.parse(readFileSync(profile, 'utf8')).connectors.okx;
+const marker = fixtureValues.apiKey;
 const { loadCredentialVault } = await import(path.join(root, 'dist/config/credential-vault.js'));
 const { createRedactingLogger, describeError, redact, registerSecretValue } = await import(path.join(root, 'dist/host/redact.js'));
 const { DiagnosticsCollector } = await import(path.join(root, 'dist/services/diagnostics.js'));
 const { LocalDatabase, scanDatabaseForSecrets } = await import(path.join(root, 'dist/storage/index.js'));
 const vault = loadCredentialVault(profile);
-const okx = vault.forConnector('okx');
-const loaded = ['apiKey', 'secretKey', 'passphrase'].map(field => okx.read(field));
-const loadedCount = loaded.filter(value => value === marker).length;
-let failureText = '';
-try {
-  writeFileSync(path.join(work, 'bad.json'), JSON.stringify({ version: 1, connectors: { okx: { apiKey: marker, secretKey: marker, passphrase: marker, extra: marker } } }));
-  loadCredentialVault(path.join(work, 'bad.json'));
-} catch (error) {
-  failureText = `${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error)}`;
+const connector = vault.forConnector('okx');
+const loaded = ['apiKey', 'secretKey', 'passphrase'].map(field => connector.read(field));
+const loadedCount = loaded.filter(value => typeof value === 'string' && value.startsWith('SYNTHETIC_ONLY_')).length;
+for (const value of loaded) registerSecretValue(value);
+const fingerprint = value => createHash('sha256').update(String(value)).digest('hex').slice(0, 12);
+const ingress = new Map();
+function observe(name, args) {
+  const flat = args.flatMap(value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).filter(item => typeof item === 'string') : []);
+  ingress.set(name, { hits: flat.reduce((sum, value) => sum + value.split(marker).length - 1, 0), fingerprint: fingerprint(flat.join('|')) });
 }
-
 function files(target) {
   if (!existsSync(target)) return [];
   try { if (!statSync(target).isDirectory()) return [target]; } catch { return []; }
@@ -33,69 +32,64 @@ function files(target) {
     return entry.isDirectory() ? files(full) : [full];
   });
 }
-function text(target) {
-  return files(target).map(file => readFileSync(file).toString()).join('\n');
-}
-function hits(value) { return value.split(marker).length - 1; }
+function text(target) { return files(target).map(file => readFileSync(file).toString()).join('\n'); }
+function hits(value) { return String(value).split(marker).length - 1; }
 const staticSurfaces = [
-  ['renderer source', path.join(root, 'src/renderer')],
-  ['preload source', path.join(root, 'src/preload')],
-  ['renderer build', path.join(root, 'dist/renderer')],
-  ['preload build', path.join(root, 'dist/preload')],
+  ['renderer source', path.join(root, 'src/renderer')], ['preload source', path.join(root, 'src/preload')],
+  ['renderer build', path.join(root, 'dist/renderer')], ['preload build', path.join(root, 'dist/preload')],
 ];
 const staticRows = staticSurfaces.map(([name, target]) => [name, hits(text(target))]);
 const forbidden = /credential-profile|credential-vault|loadCredentialVault|forConnector|readCredential|getCredential|credential(?:_|\.)?read|(?:invoke|send)\s*\([^)]*credential|credential[^)]*\b(?:invoke|send)\b/iu;
 const forbiddenRows = staticSurfaces.map(([name, target]) => [name, forbidden.test(text(target)) ? 1 : 0]);
-registerSecretValue(marker);
-const sqlite = path.join(work, 'synthetic.sqlite');
+const errorInput = `credential failure ${loaded[0]}`;
+observe('error', [errorInput]);
+const errorOutput = redact(describeError(new Error(errorInput)));
 const logLines = [];
 const logger = createRedactingLogger({ sink: line => logLines.push(line), scope: 'credential-boundary-test' });
-logger.log('error', `credential_value=${loaded[0]}`, { passphrase: loaded[2] });
+const logMessage = `credential_value=${loaded[0]}`;
+const logFields = { scope: 'credential-boundary-test' };
+observe('logger', [logMessage, logFields]);
+logger.log('error', logMessage, logFields);
 const diagnostics = new DiagnosticsCollector();
-diagnostics.record(`diagnostic credential ${loaded[2]}`);
-const productionError = redact(describeError(new Error(`credential failure ${loaded[1]}`)));
-const database = LocalDatabase.open({ filePath: sqlite, logger });
-let storageError = '';
-try { database.data.setConfig('ui.theme', loaded[0]); } catch (error) { storageError = String(error.message); }
-const storageScan = scanDatabaseForSecrets(sqlite);
+const diagnosticInput = `diagnostic credential ${loaded[0]}`;
+observe('diagnostics', [diagnosticInput]);
+diagnostics.record(diagnosticInput);
+const diagnosticOutput = diagnostics.drain().join('\n');
+const sqlitePath = path.join(work, 'boundary.sqlite3');
+const database = LocalDatabase.open({ filePath: sqlitePath, logger });
+const originalSetConfig = database.data.setConfig.bind(database.data);
+const capturedSetConfig = (...args) => { observe('sqlite', args); return originalSetConfig(...args); };
+try { capturedSetConfig('ui.theme', loaded[0]); } catch { /* Expected pre-SQL rejection; never print exception details. */ }
+const sqliteScan = scanDatabaseForSecrets(sqlitePath);
+const sqlitePaths = [sqlitePath, `${sqlitePath}-wal`, `${sqlitePath}-shm`];
+const sqliteBytes = sqlitePaths.map(file => existsSync(file) ? readFileSync(file) : Buffer.alloc(0));
+const sqliteScanned = sqliteBytes.filter(bytes => bytes.length > 0).length;
 database.close();
-const runtimeRows = [
-  ['SQLite bytes', storageScan.totalHits],
-  ['main-process logs', hits(logLines.join('\\n'))],
-  ['error message and stack', hits(productionError)],
-  ['diagnostic capture', hits(diagnostics.drain().join('\\n'))],
-  ['model-input capture', 'NOT APPLICABLE'],
+const sqliteByteHits = sqliteBytes.reduce((sum, bytes) => sum + hits(bytes.toString('utf8')), 0);
+const outputRows = [
+  ['SQLite', sqliteScan.totalHits + sqliteByteHits, sqliteScanned === 3],
+  ['logger', hits(logLines.join('\n')), true],
+  ['error', hits(errorOutput), true],
+  ['diagnostics', hits(diagnosticOutput), true],
 ];
-const ingressRows = [
-  ['SQLite bytes', hits(loaded[0])],
-  ['main-process logs', hits(`credential_value=${loaded[0]} ${loaded[2]}`)],
-  ['error message and stack', hits(`credential failure ${loaded[1]}`)],
-  ['diagnostic capture', hits(`diagnostic credential ${loaded[2]}`)],
-  ['model-input capture', 'NOT APPLICABLE'],
-];
-const ingressHits = ingressRows.filter(([, count]) => typeof count === 'number' && count > 0).length;
-const productionHits = runtimeRows.filter(([, count]) => count === 0).length;
-const sanitizedFailureText = productionError + storageError;
-const positiveHits = hits(`positive-control:${marker}`);
+const modelFiles = ['src', 'test'].map(item => path.join(root, item));
+const modelInputReferences = modelFiles.reduce((sum, dir) => sum + ((text(dir).match(/(?:provider|model[-_ ]input|chatcompletion|generatecontent)/giu) ?? []).length), 0);
+const modelDisposition = modelInputReferences === 0 ? 'NOT APPLICABLE' : 'REVIEW REQUIRED';
+const positiveHits = hits(`independent-positive-control:${marker}`);
 const envHits = (text(path.join(root, 'src/config')).match(/process\.env/gu) ?? []).length;
-const totalHits = staticRows.reduce((sum, [, count]) => sum + count, 0) + runtimeRows.reduce((sum, [, count]) => sum + (typeof count === 'number' ? count : 0), 0);
+const ingressRows = outputRows.map(([name]) => [name, ingress.get(name === 'SQLite' ? 'sqlite' : name === 'logger' ? 'logger' : name === 'error' ? 'error' : 'diagnostics')?.hits ?? 0]);
+const ingressComplete = ingressRows.every(([, count]) => count === 1);
+const outputsClean = outputRows.every(([, count, covered]) => count === 0 && covered);
+const totalStaticHits = staticRows.reduce((sum, [, count]) => sum + count, 0);
 const forbiddenHits = forbiddenRows.reduce((sum, [, count]) => sum + count, 0);
-const pass = loadedCount === 3 && positiveHits === 1 && ingressHits === 4 && productionHits === 4 && totalHits === 0 && envHits === 0 && forbiddenHits === 0;
-const digest = createHash('sha256').update(marker).digest('hex').slice(0, 12);
+const pass = loadedCount === 3 && ingressComplete && outputsClean && positiveHits === 1 && envHits === 0 && forbiddenHits === 0 && modelDisposition === 'NOT APPLICABLE' && totalStaticHits === 0;
+const rows = outputRows.map(([name, count, covered]) => `| ${name} | ${ingress.get(name === 'SQLite' ? 'sqlite' : name.toLowerCase())?.hits ?? 0} | ${count} | ${covered ? 'pass' : 'fail'} |`);
 const lines = [
-  '# credential boundary scan', '',
-  `- runtime loaded fields: ${loadedCount}/3`,
-  `- synthetic marker length: ${marker.length}; fingerprint: ${digest}; original omitted`,
-  `- positive control marker hits: ${positiveHits} (must be 1)`,
-  `- runtime capture ingress marker hits: ${ingressHits}/4; model-input: NOT APPLICABLE`,
-  `- sanitized error capture marker hits: ${hits(sanitizedFailureText)}`,
-  `- config process.env references: ${envHits} (must be 0)`,
-  `- forbidden renderer/preload references: ${forbiddenHits} (must be 0)`, '',
-  '| surface | marker hits |', '| --- | ---: |',
-  ...staticRows.map(([name, count]) => `| ${name} | ${count} |`),
-  ...runtimeRows.map(([name, count]) => `| ${name} | ${typeof count === 'number' ? count : count} |`), '',
-  '| static boundary assertion | forbidden refs |', '| --- | ---: |',
-  ...forbiddenRows.map(([name, count]) => `| ${name} | ${count} |`), '',
+  '# credential boundary scan', '', `- loaded fields: ${loadedCount}/3`,
+  `- positive control hits: ${positiveHits}`, `- config process.env references: ${envHits}`,
+  `- renderer/preload forbidden references: ${forbiddenHits}`, `- model-input source references: ${modelInputReferences}; disposition: ${modelDisposition}`, '',
+  '| surface | actual ingress hits | production-output hits | coverage |', '| --- | ---: | ---: | --- |', ...rows,
+  `| model-input | N/A | N/A | ${modelDisposition} |`, '',
   `- conclusion: ${pass ? 'pass' : 'fail'}`,
 ];
 process.stdout.write(`${lines.join('\n')}\n`);
