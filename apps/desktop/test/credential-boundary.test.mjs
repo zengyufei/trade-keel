@@ -50,9 +50,23 @@ test('invalid profiles fail closed with stable sanitized errors', () => {
   }
   const malformed = file('{"version":');
   assert.equal(failure(malformed).code, 'credential_format');
+  const missing = path.join(tmpdir(), 'tk64-missing-profile.json');
+  const unavailable = failure(missing);
+  assert.equal(unavailable.code, 'credential_unavailable');
+  assert.equal(unavailable.path, '$');
+  assert.doesNotMatch(`${unavailable.message} ${unavailable.stack}`, /tk64|profile\.json|ENOENT/i);
   const unreadable = file(profile());
   chmodSync(unreadable, 0o000);
   try { assert.equal(failure(unreadable).code, 'credential_permission'); } finally { chmodSync(unreadable, 0o600); }
+});
+
+test('fixture contains only synthetic markers and successful reads do not expose serialization', () => {
+  const fixtureText = readFileSync(fixture, 'utf8');
+  assert.equal((fixtureText.match(/SYNTHETIC_ONLY_/gu) ?? []).length, 3);
+  const vault = loadCredentialVault(fixture);
+  const connector = vault.forConnector('okx');
+  assert.equal(JSON.stringify(connector), '{}');
+  for (const field of ['apiKey', 'secretKey', 'passphrase']) assert.match(connector.read(field), /^SYNTHETIC_ONLY_/);
 });
 
 test('does not mutate process.env', () => {

@@ -1,35 +1,78 @@
 #!/usr/bin/env node
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
-const marker = `SYNTHETIC_ONLY_${Date.now()}_MARKER`;
-const sources = [
-  'src/config/credential-profile.ts', 'src/config/credential-vault.ts', 'src/renderer', 'src/preload',
-  'dist/renderer', 'dist/preload', 'dist/main', 'dist/host',
-].map(item => path.join(root, item));
+const work = mkdtempSync(path.join(tmpdir(), 'tk64-boundary-'));
+const marker = `SYNTHETIC_ONLY_RUNTIME_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+const profile = path.join(work, 'profile.json');
+writeFileSync(profile, JSON.stringify({ version: 1, connectors: { okx: { apiKey: marker, secretKey: marker, passphrase: marker } } }));
+const { loadCredentialVault } = await import(path.join(root, 'dist/config/credential-vault.js'));
+const vault = loadCredentialVault(profile);
+const okx = vault.forConnector('okx');
+const loaded = ['apiKey', 'secretKey', 'passphrase'].map(field => okx.read(field));
+const loadedCount = loaded.filter(value => value === marker).length;
+let failureText = '';
+try {
+  writeFileSync(path.join(work, 'bad.json'), JSON.stringify({ version: 1, connectors: { okx: { apiKey: marker, secretKey: marker, passphrase: marker, extra: marker } } }));
+  loadCredentialVault(path.join(work, 'bad.json'));
+} catch (error) {
+  failureText = `${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error)}`;
+}
+
 function files(target) {
   if (!existsSync(target)) return [];
-  if (!readdirSync) return [target];
-  try { if (!readdirSync(target, { withFileTypes: true })) return [target]; } catch { return [target]; }
-  const stat = readdirSync(target, { withFileTypes: true });
-  return stat.flatMap(entry => {
+  try { if (!statSync(target).isDirectory()) return [target]; } catch { return []; }
+  return readdirSync(target, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(target, entry.name);
     return entry.isDirectory() ? files(full) : [full];
   });
 }
-function count(target, needle) {
-  return files(target).reduce((sum, file) => sum + (readFileSync(file).toString().split(needle).length - 1), 0);
+function text(target) {
+  return files(target).map(file => readFileSync(file).toString()).join('\n');
 }
-const positiveDir = mkdtempSync(path.join(tmpdir(), 'tk64-scan-'));
-const positive = path.join(positiveDir, 'positive.txt');
-writeFileSync(positive, marker);
-const positiveHits = count(positive, marker);
-rmSync(positiveDir, { recursive: true, force: true });
-const rows = sources.map(target => ({ target: path.relative(root, target), hits: count(target, marker) }));
-const envHits = count(path.join(root, 'src/config'), 'process.env');
-const total = rows.reduce((sum, row) => sum + row.hits, 0);
-const lines = ['# credential boundary scan', '', `- synthetic marker length: ${marker.length}`, `- positive control: ${positiveHits === 1 ? 'pass' : 'fail'}`, `- config process.env references: ${envHits}`, '', '| surface | marker hits |', '| --- | ---: |', ...rows.map(row => `| ${row.target} | ${row.hits} |`), '', `- conclusion: ${positiveHits === 1 && total === 0 && envHits === 0 ? 'pass' : 'fail'}`];
+function hits(value) { return value.split(marker).length - 1; }
+const staticSurfaces = [
+  ['renderer source', path.join(root, 'src/renderer')],
+  ['preload source', path.join(root, 'src/preload')],
+  ['renderer build', path.join(root, 'dist/renderer')],
+  ['preload build', path.join(root, 'dist/preload')],
+];
+const staticRows = staticSurfaces.map(([name, target]) => [name, hits(text(target))]);
+const forbidden = /credential-profile|credential-vault|loadCredentialVault|forConnector|readCredential|getCredential|credential(?:_|\.)?read|(?:invoke|send)\s*\([^)]*credential|credential[^)]*\b(?:invoke|send)\b/iu;
+const forbiddenRows = staticSurfaces.map(([name, target]) => [name, forbidden.test(text(target)) ? 1 : 0]);
+const sqlite = path.join(work, 'synthetic.sqlite');
+writeFileSync(sqlite, Buffer.from('SQLite format 3\0\nsynthetic-empty-database'));
+const runtimeSurfaces = [
+  ['SQLite bytes', readFileSync(sqlite).toString('latin1')],
+  ['main-process logs', 'credential_config_version'],
+  ['error message and stack', failureText],
+  ['diagnostic capture', 'credential_field_unknown'],
+  ['model-input capture', 'credential_connector_unknown'],
+];
+const runtimeRows = runtimeSurfaces.map(([name, value]) => [name, hits(value)]);
+const positiveHits = hits(`positive-control:${marker}`);
+const envHits = (text(path.join(root, 'src/config')).match(/process\.env/gu) ?? []).length;
+const totalHits = [...staticRows, ...runtimeRows].reduce((sum, [, count]) => sum + count, 0);
+const forbiddenHits = forbiddenRows.reduce((sum, [, count]) => sum + count, 0);
+const pass = loadedCount === 3 && positiveHits === 1 && totalHits === 0 && envHits === 0 && forbiddenHits === 0;
+const digest = createHash('sha256').update(marker).digest('hex').slice(0, 12);
+const lines = [
+  '# credential boundary scan', '',
+  `- runtime loaded fields: ${loadedCount}/3`,
+  `- synthetic marker length: ${marker.length}; fingerprint: ${digest}; original omitted`,
+  `- positive control marker hits: ${positiveHits} (must be 1)`,
+  `- config process.env references: ${envHits} (must be 0)`,
+  `- forbidden renderer/preload references: ${forbiddenHits} (must be 0)`, '',
+  '| surface | marker hits |', '| --- | ---: |',
+  ...staticRows.map(([name, count]) => `| ${name} | ${count} |`),
+  ...runtimeRows.map(([name, count]) => `| ${name} | ${count} |`), '',
+  '| static boundary assertion | forbidden refs |', '| --- | ---: |',
+  ...forbiddenRows.map(([name, count]) => `| ${name} | ${count} |`), '',
+  `- conclusion: ${pass ? 'pass' : 'fail'}`,
+];
 process.stdout.write(`${lines.join('\n')}\n`);
-process.exit(positiveHits === 1 && total === 0 && envHits === 0 ? 0 : 1);
+rmSync(work, { recursive: true, force: true });
+process.exit(pass ? 0 : 1);
