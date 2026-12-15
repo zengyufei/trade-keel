@@ -172,7 +172,7 @@ func assertContiguous(t *testing.T, candles []streamclient.Candle, first string,
 // order of section 9.3: the REST backfill first, the cursor subscription
 // second and the merge by candle key and revision last.
 func TestRestoreAfterDisconnectHasNoDuplicateAndNoGap(t *testing.T) {
-	now := time.Date(2026, 12, 9, 10, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T05:00:00Z", 1),
 		closedRow("2026-12-09T06:00:00Z", 1),
@@ -250,7 +250,7 @@ func TestRestoreAfterDisconnectHasNoDuplicateAndNoGap(t *testing.T) {
 // section 9.3: a cursor_expired rejection widens the REST window and the
 // consumer subscribes again without a cursor.
 func TestRestoreWidensTheWindowWhenTheCursorExpired(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 12, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T06:00:00Z", 1),
 		closedRow("2026-12-09T07:00:00Z", 1),
@@ -302,7 +302,7 @@ func TestRestoreWidensTheWindowWhenTheCursorExpired(t *testing.T) {
 // from declaring a channel recovered while the REST window still has a
 // hole.
 func TestRestoreRefusesToResumeWhileTheCoverageHasAGap(t *testing.T) {
-	now := time.Date(2026, 12, 9, 10, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T07:00:00Z", 1),
 		closedRow("2026-12-09T09:00:00Z", 1),
@@ -341,7 +341,7 @@ func TestRestoreRefusesToResumeWhileTheCoverageHasAGap(t *testing.T) {
 // TestRestoreSplitsARangeTooLargeWindow covers the second step of section
 // 9.3: a window the service refuses is split until it is covered.
 func TestRestoreSplitsARangeTooLargeWindow(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T06:00:00Z", 1),
 		closedRow("2026-12-09T07:00:00Z", 1),
@@ -382,7 +382,7 @@ func TestRestoreSplitsARangeTooLargeWindow(t *testing.T) {
 // REST window has no gap left still must not be subscribed again when
 // the service reports unavailable.
 func TestRestoreDoesNotResumeOnUnavailableHealth(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 12, 0, 5, 0, time.UTC)
 	h := newHarness(t, nil, 32, now)
 	ctx := context.Background()
 	// The stub answers the real REST path of the contract with a window
@@ -425,7 +425,7 @@ func TestRestoreDoesNotResumeOnUnavailableHealth(t *testing.T) {
 // the restore must replay every one of them instead of being closed as a
 // slow consumer.
 func TestRestoreAfterALongDisconnectReplaysEveryEvent(t *testing.T) {
-	now := time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 11, 0, 5, 0, time.UTC)
 	first := time.Date(2026, 12, 9, 5, 0, 0, 0, time.UTC)
 	openTimes := make([]string, 0, 301)
 	for index := 0; index <= 300; index++ {

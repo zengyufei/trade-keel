@@ -126,7 +126,7 @@ func (s *Service) Execute(ctx context.Context, requestID string, request Request
 		covered = append(covered, interval{from: opened, to: closed})
 	}
 	ratio, gaps := computeCoverage(request.Start, request.End, covered)
-	freshness, err := s.freshness(ctx, request, bar, len(gaps))
+	freshness, err := s.freshness(ctx, request, bar, gaps)
 	if err != nil {
 		return contract.Response{}, err
 	}
@@ -183,7 +183,7 @@ func buildCandles(rows []store.CandleRow, bar time.Duration) ([]contract.Candle,
 // thresholds are the frozen ones: an age of ten seconds is delayed, an age
 // of thirty seconds is stale, and a missing gap downgrades a fresh channel
 // to delayed so a hole is never hidden by a new message.
-func (s *Service) freshness(ctx context.Context, request Request, bar time.Duration, gapCount int) (contract.Freshness, error) {
+func (s *Service) freshness(ctx context.Context, request Request, bar time.Duration, gaps []contract.Gap) (contract.Freshness, error) {
 	lastClosed, present, err := s.store.LatestClosedOpenTime(ctx, request.Exchange, request.InstID, request.Bar)
 	if err != nil {
 		return contract.Freshness{}, fmt.Errorf("history freshness: %w", err)
@@ -203,6 +203,16 @@ func (s *Service) freshness(ctx context.Context, request Request, bar time.Durat
 			LastClosedOpenTime: &lastClosed,
 			Health:             contract.HealthUnavailable,
 		}, nil
+	}
+	// Ignore gaps wholly after the latest closed bar: that interval is the
+	// still-forming tail, not missing required closed data.
+	gapCount := 0
+	closedThrough := opened.Add(bar)
+	for _, gap := range gaps {
+		from, parseErr := parseTime(gap.From)
+		if parseErr != nil || from.Before(closedThrough) {
+			gapCount++
+		}
 	}
 	milliseconds := age.Milliseconds()
 	health := contract.HealthHealthy
