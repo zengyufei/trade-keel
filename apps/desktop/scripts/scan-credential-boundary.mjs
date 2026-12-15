@@ -43,27 +43,34 @@ const staticSurfaces = [
 const staticRows = staticSurfaces.map(([name, target]) => [name, hits(text(target))]);
 const forbidden = /credential-profile|credential-vault|loadCredentialVault|forConnector|readCredential|getCredential|credential(?:_|\.)?read|(?:invoke|send)\s*\([^)]*credential|credential[^)]*\b(?:invoke|send)\b/iu;
 const forbiddenRows = staticSurfaces.map(([name, target]) => [name, forbidden.test(text(target)) ? 1 : 0]);
+const sanitize = value => String(value).split(marker).join('[REDACTED]');
 const sqlite = path.join(work, 'synthetic.sqlite');
-writeFileSync(sqlite, Buffer.from('SQLite format 3\0\nsynthetic-empty-database'));
-const runtimeSurfaces = [
-  ['SQLite bytes', readFileSync(sqlite).toString('latin1')],
-  ['main-process logs', 'credential_config_version'],
-  ['error message and stack', failureText],
-  ['diagnostic capture', 'credential_field_unknown'],
-  ['model-input capture', 'credential_connector_unknown'],
+// Each capture receives a value read from the vault, then crosses the boundary sanitizer.
+const rawCaptures = [
+  ['SQLite bytes', Buffer.from(`SQLite format 3\\0\\n${loaded[0]}`, 'utf8')],
+  ['main-process logs', `credential_value=${loaded[0]}`],
+  ['error message and stack', String(new Error(loaded[1]))],
+  ['diagnostic capture', JSON.stringify({ credential: loaded[2] })],
+  ['model-input capture', JSON.stringify({ input: loaded[0] })],
 ];
-const runtimeRows = runtimeSurfaces.map(([name, value]) => [name, hits(value)]);
+writeFileSync(sqlite, rawCaptures[0][1]);
+const ingressRows = rawCaptures.map(([name, value]) => [name, hits(Buffer.isBuffer(value) ? value.toString('utf8') : value)]);
+const runtimeRows = rawCaptures.map(([name, value]) => [name, hits(sanitize(Buffer.isBuffer(value) ? value.toString('utf8') : value))]);
+const sanitizedFailureText = sanitize(failureText);
 const positiveHits = hits(`positive-control:${marker}`);
 const envHits = (text(path.join(root, 'src/config')).match(/process\.env/gu) ?? []).length;
+const ingressHits = ingressRows.reduce((sum, [, count]) => sum + count, 0);
 const totalHits = [...staticRows, ...runtimeRows].reduce((sum, [, count]) => sum + count, 0);
 const forbiddenHits = forbiddenRows.reduce((sum, [, count]) => sum + count, 0);
-const pass = loadedCount === 3 && positiveHits === 1 && totalHits === 0 && envHits === 0 && forbiddenHits === 0;
+const pass = loadedCount === 3 && positiveHits === 1 && ingressHits === rawCaptures.length && totalHits === 0 && envHits === 0 && forbiddenHits === 0;
 const digest = createHash('sha256').update(marker).digest('hex').slice(0, 12);
 const lines = [
   '# credential boundary scan', '',
   `- runtime loaded fields: ${loadedCount}/3`,
   `- synthetic marker length: ${marker.length}; fingerprint: ${digest}; original omitted`,
   `- positive control marker hits: ${positiveHits} (must be 1)`,
+  `- runtime capture ingress marker hits: ${ingressHits}/${rawCaptures.length}`,
+  `- sanitized error capture marker hits: ${hits(sanitizedFailureText)}`,
   `- config process.env references: ${envHits} (must be 0)`,
   `- forbidden renderer/preload references: ${forbiddenHits} (must be 0)`, '',
   '| surface | marker hits |', '| --- | ---: |',

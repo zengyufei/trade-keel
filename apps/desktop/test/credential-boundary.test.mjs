@@ -32,6 +32,11 @@ test('allowlist and narrow connector access', () => {
 });
 
 test('invalid profiles fail closed with stable sanitized errors', () => {
+  const missingVersion = failure(file({ connectors: { okx: { apiKey: 'SYNTHETIC_ONLY_MISSING_VERSION' } } }));
+  assert.equal(missingVersion.code, 'credential_field_missing');
+  assert.equal(missingVersion.path, '$.version');
+  assert.doesNotMatch(`${missingVersion.message} ${missingVersion.stack}`, /SYNTHETIC_ONLY_MISSING_VERSION|profile\.json/i);
+
   const cases = [
     [{ version: 1 }, 'credential_field_missing'],
     [profile({ version: 2 }), 'credential_config_version'],
