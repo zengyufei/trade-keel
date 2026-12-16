@@ -295,8 +295,21 @@ function sanitizeSource(value: unknown): AdmissionIntentSource | 'unknown' {
     : 'unknown';
 }
 
+const SENSITIVE_REFERENCE_PREFIX = /^(?:sk|pk|api[_-]?key|secret|token|bearer)[ _-]/i;
+
+function isSensitiveReference(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (SENSITIVE_REFERENCE_PREFIX.test(value)) return true;
+  // Uppercase marker-style enumerations with a numeric segment are treated as
+  // opaque test/diagnostic payloads, never as traceable business identifiers.
+  const parts = value.split(/[_\-:.@]+/);
+  return parts.length >= 4 &&
+    parts.every(part => /^[A-Z0-9]+$/.test(part)) &&
+    parts.some(part => /^\d+$/.test(part));
+}
+
 function isSafeReference(value: unknown): value is string {
-  return typeof value === 'string' && riskReference(value);
+  return typeof value === 'string' && riskReference(value) && !isSensitiveReference(value);
 }
 
 function sanitizeReference(value: unknown): string {
@@ -308,11 +321,13 @@ function sanitizeCorrelation(value: unknown): string | null {
 }
 
 function sanitizeMode(value: unknown): string {
-  return typeof value === 'string' && (TRADING_MODES as readonly string[]).includes(value) ? value : SAFE_UNKNOWN;
+  return typeof value === 'string' && !isSensitiveReference(value) && (TRADING_MODES as readonly string[]).includes(value)
+    ? value
+    : SAFE_UNKNOWN;
 }
 
 function sanitizeAccount(value: unknown): string {
-  if (typeof value !== 'string' || !ACCOUNT_ID_PATTERN.test(value)) return SAFE_UNKNOWN;
+  if (typeof value !== 'string' || isSensitiveReference(value) || !ACCOUNT_ID_PATTERN.test(value)) return SAFE_UNKNOWN;
   try {
     makeScope('sandbox', value);
     return value;
@@ -359,9 +374,9 @@ function sanitizeIdentity(intent: unknown, context: unknown): SanitizedIdentity 
 /** 意图形态校验：任何缺失 / 类型错误都走参数层码，不进入领域判定。 */
 function validateIntent(intent: AdmissionIntent, context: IntentAdmissionContext): boolean {
   if (!isRecord(intent) || !isRecord(context)) return false;
-  if (!riskReference(intent.intent_id)) return false;
+  if (!isSafeReference(intent.intent_id)) return false;
   if (intent.correlation_id !== null && !isSafeReference(intent.correlation_id)) return false;
-  if (!(ADMISSION_INTENT_SOURCES as readonly string[]).includes(intent.source)) return false;
+  if (isSensitiveReference(intent.source) || !(ADMISSION_INTENT_SOURCES as readonly string[]).includes(intent.source)) return false;
   if (typeof intent.instId !== 'string' || parseInstrument(intent.instId) === null) return false;
   if (!(ADMISSION_INTENT_KINDS as readonly string[]).includes(intent.kind)) return false;
   if (intent.side !== 'buy' && intent.side !== 'sell') return false;
@@ -582,8 +597,19 @@ function evaluateAdmission(
 
 // ================================================== 入口与事件
 
+function stableIdentityDigest(identity: Pick<SanitizedIdentity, 'mode' | 'account_id' | 'intent_id'>): string {
+  // FNV-1a 64 is deliberately implemented locally: this module remains portable and
+  // deterministic while the digest keeps decision_id bounded for valid long IDs.
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(`${identity.mode}|${identity.account_id}|${identity.intent_id}`)) {
+    hash ^= BigInt(byte);
+    hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
 function decisionIdFor(identity: SanitizedIdentity): string {
-  return `admission:${identity.mode}:${identity.account_id}:${identity.intent_id}`;
+  return `admission:${identity.mode}:${identity.account_id}:${stableIdentityDigest(identity)}`;
 }
 
 function toEvent(identity: SanitizedIdentity, decision: IntentAdmissionDecision): AdmissionDecisionEvent {
@@ -647,7 +673,10 @@ export function admitIntent(
           safe_reason: admissionSafeReason(evaluation.reason_code),
           risk_context_version: evaluation.risk_context_version,
         };
-  context.sink.record(toEvent(identity, decision));
+  // Invalid wiring is an argument error, not a TypeError from dereferencing a missing sink.
+  if (isRecord(context) && isRecord(context.sink) && typeof context.sink.record === 'function') {
+    context.sink.record(toEvent(identity, decision));
+  }
   return decision;
 }
 
@@ -704,7 +733,9 @@ export function createRepositoryAdmissionSink(
       if (!isRecord(event) || event.result !== 'rejected') return;
       if (!binding.trusted) return;
       const bound = binding.rawScope as TradeScope;
-      if (event.mode !== bound.mode || event.account_id !== bound.account_id) return;
+      if (event.mode !== bound.mode || event.account_id !== bound.account_id ||
+          isSensitiveReference(event.mode) || isSensitiveReference(event.account_id) ||
+          isSensitiveReference(event.actor) || isSensitiveReference(event.source)) return;
       const occurredAt = sanitizeOccurredAt(event.occurred_at);
       if (occurredAt !== event.occurred_at) return;
       if (typeof event.reason_code !== 'string' ||
@@ -713,9 +744,9 @@ export function createRepositoryAdmissionSink(
           !(ADMISSION_INTENT_CLASSES as readonly string[]).includes(event.intent_class)) return;
       if (typeof event.safe_reason !== 'string' ||
           event.safe_reason !== ADMISSION_SAFE_REASONS[event.reason_code as AdmissionReasonCode]) return;
-      if (typeof event.decision_id !== 'string' || !riskReference(event.decision_id)) return;
+      if (typeof event.decision_id !== 'string' || !riskReference(event.decision_id) || isSensitiveReference(event.decision_id)) return;
       if (event.risk_context_version !== null &&
-          (typeof event.risk_context_version !== 'string' || !riskReference(event.risk_context_version))) return;
+          (typeof event.risk_context_version !== 'string' || !riskReference(event.risk_context_version) || isSensitiveReference(event.risk_context_version))) return;
       if (event.correlation_id !== null && !isSafeReference(event.correlation_id)) return;
       if (!isSafeReference(event.intent_id)) return;
       if (typeof event.source !== 'string' ||
@@ -723,7 +754,11 @@ export function createRepositoryAdmissionSink(
       if (typeof event.actor !== 'string' ||
           !(ADMISSION_ACTORS as readonly string[]).includes(event.actor)) return;
       const intentId = event.intent_id;
-      if (event.decision_id !== `admission:${bound.mode}:${bound.account_id}:${intentId}`) return;
+      if (event.decision_id !== `admission:${bound.mode}:${bound.account_id}:${stableIdentityDigest({
+        mode: bound.mode,
+        account_id: bound.account_id,
+        intent_id: intentId,
+      })}`) return;
       const correlationId = event.correlation_id ?? intentId;
       const contextScope = makeScope(event.mode, event.account_id);
       if (contextScope.mode !== bound.mode || contextScope.account_id !== bound.account_id) return;

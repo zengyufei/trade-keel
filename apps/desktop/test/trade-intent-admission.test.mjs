@@ -39,7 +39,8 @@ const SCOPE = makeScope('sandbox', 'acct_issue_60');
 const NOW = '2026-12-14T03:30:00Z';
 /** 北京时间周四 05:00 = 纽约周三 16:00（EST）：落在契约 §5 的禁止时段。 */
 const BLOCKED_NOW = '2026-12-16T21:00:00Z';
-const SENTINEL = 'SENTINEL_MARKER_ISSUE_60_MUST_NOT_LEAK_0123456789!';
+const SENTINEL = 'SENTINEL_MARKER_ISSUE_60_MUST_NOT_LEAK_0123456789';
+const CREDENTIAL_SENTINEL = ['sk', 'sentinel', 'issue', '60', 'must', 'not', 'leak', '0123456789'].join('-');
 
 const allowAll = { checkRiskIncrease: () => null };
 const denyAll = {
@@ -526,6 +527,80 @@ test('拒绝路径：零订单 / 零连接器 / 零预算写入，脱敏拒绝�
   });
 });
 
+test('B5：精确中性标记与凭证形态在所有入口及异常中不回显', () => {
+  for (const marker of [SENTINEL, CREDENTIAL_SENTINEL]) {
+    withReplayDatabase(({ driver, repository }) => {
+      const sink = createRepositoryAdmissionSink(repository, DEFAULT_REPLAY_SCOPE);
+      const events = [];
+      const probes = [
+        { intent: { source: marker }, context: {} },
+        { intent: { intent_id: marker }, context: {} },
+        { intent: { correlation_id: marker }, context: {} },
+        { intent: { instId: marker }, context: {} },
+        { intent: {}, context: { scope: { mode: 'sandbox', account_id: marker } } },
+        { intent: {}, context: { scope: { mode: marker, account_id: DEFAULT_REPLAY_SCOPE.account_id } } },
+        { intent: {}, context: { actor: marker } },
+      ];
+      for (const probe of probes) {
+        const hostile = makeIntent(probe.intent);
+        const context = makeContext({
+          ...probe.context,
+          allowlist: { checkRiskIncrease() { throw new Error(marker); } },
+          sink: { record: event => events.push(event) },
+        }).context;
+        const decision = admitIntent(hostile, makeSnapshot({ source: marker }), context);
+        assert.ok(!(JSON.stringify(decision) + JSON.stringify(events)).includes(marker));
+      }
+      const exceptionContext = makeContext({
+        allowlist: { checkRiskIncrease() { throw new Error(marker); } },
+        sink: { record: event => events.push(event) },
+      }).context;
+      admitIntent(makeIntent(), makeSnapshot(), exceptionContext);
+      assert.ok(!(JSON.stringify(events)).includes(marker));
+      const realContext = { ...makeContext({ scope: DEFAULT_REPLAY_SCOPE }).context, sink };
+      admitIntent(makeIntent({ intent_id: marker, correlation_id: marker }), makeSnapshot(), realContext);
+      const rows = driver.all('SELECT event_id, entity_id, request_id, payload FROM audit_events');
+      assert.equal(rows.length, 1);
+      assert.ok(!JSON.stringify(rows).includes(marker));
+      assert.ok(!rows[0].entity_id.includes(marker));
+      assert.ok(!rows[0].request_id.includes(marker));
+    });
+  }
+});
+
+test('B4：长合法 account / intent_id 拒绝审计有界、幂等且完整', () => {
+  for (const intentId of [
+    `intent_sandbox_acct_${'A'.repeat(32)}${'G'.repeat(32)}_01JZZZZZZZZZZZZZZZZZZZZZZZ`,
+    `intent_${'A'.repeat(32)}${'G'.repeat(89)}`,
+  ]) {
+    const account = `acct_${'A'.repeat(32)}${'G'.repeat(32)}`;
+    const scope = makeScope('sandbox', account);
+    withReplayDatabase({ scope }, ({ driver, repository }) => {
+      const sink = createRepositoryAdmissionSink(repository, scope);
+      const context = { ...makeContext({ scope, sink, allowlist: denyAll }).context, scope };
+      const intent = makeIntent({ intent_id: intentId });
+      const first = admitIntent(intent, makeSnapshot(), context);
+      assert.equal(first.result, 'rejected');
+      const rows = driver.all('SELECT event_id, actor, action, entity_type, entity_id, request_id, reason_code, payload FROM audit_events');
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].entity_id, intentId);
+      assert.equal(rows[0].request_id, 'req-issue-60');
+      assert.equal(rows[0].action, 'risk.reject');
+      assert.equal(rows[0].entity_type, 'order_intent');
+      assert.equal(rows[0].reason_code, 'product_unauthorized');
+      assert.equal(rows[0].actor, 'user');
+      const payload = JSON.parse(rows[0].payload);
+      assert.ok(payload.decision_id.length <= 128);
+      assert.equal(payload.source, 'manual');
+      assert.ok(payload.safe_reason);
+      assert.ok(payload.intent_class);
+      assert.equal(payload.risk_context_version, `${ADMISSION_CONFIG_VERSION}@${NOW}`);
+      admitIntent(intent, makeSnapshot(), context);
+      assert.equal(driver.all('SELECT event_id FROM audit_events').length, 1);
+    });
+  }
+});
+
 test('凭证哨兵：注入端口抛出的异常不进入判定结果与事件', () => {
   const throwing = {
     checkRiskIncrease() {
@@ -538,6 +613,14 @@ test('凭证哨兵：注入端口抛出的异常不进入判定结果与事件',
   const serialized = JSON.stringify(decision) + JSON.stringify(events);
   assert.ok(!serialized.includes(SENTINEL));
   assert.ok(!serialized.includes(SENTINEL));
+});
+
+test('参数层：context 缺 sink 返回 trade_invalid_argument，不抛 TypeError', () => {
+  const context = makeContext().context;
+  delete context.sink;
+  const decision = admitIntent(makeIntent(), makeSnapshot(), context);
+  assert.equal(decision.result, 'rejected');
+  assert.equal(decision.reason_code, 'trade_invalid_argument');
 });
 
 test('审计写入失败不静默：让调用方感知', () => {
@@ -622,7 +705,7 @@ test('B1：哨兵放进 source / intent_id / correlation_id / account 时不进�
     assert.equal(decision.result, 'rejected');
     assert.equal(decision.reason_code, 'trade_invalid_argument');
     assert.equal(decision.intent_id, 'invalid');
-    assert.equal(decision.decision_id, `admission:sandbox:unknown:invalid`);
+    assert.match(decision.decision_id, /^admission:sandbox:unknown:[0-9a-f]{16}$/);
     const serialized = JSON.stringify(decision) + JSON.stringify(events);
     assert.ok(!serialized.includes(SENTINEL));
     assert.ok(!serialized.includes('not-a-time'));
@@ -682,7 +765,7 @@ test('B1：畸形 account / mode 不会把哨兵拼进 decision_id 或事件', (
   );
   assert.equal(decision.result, 'rejected');
   assert.equal(decision.reason_code, 'trade_invalid_argument');
-  assert.equal(decision.decision_id, 'admission:unknown:unknown:intent_issue_60_open_btc');
+  assert.match(decision.decision_id, /^admission:unknown:unknown:[0-9a-f]{16}$/);
   assert.equal(events[0].mode, 'unknown');
   assert.equal(events[0].account_id, 'unknown');
   assert.ok(!JSON.stringify(decision).includes(SENTINEL));
@@ -693,7 +776,14 @@ test('B1：repository sink 防御性拒绝非法事件，不兜底写原文', ()
   withReplayDatabase(({ driver, repository }) => {
     const sink = createRepositoryAdmissionSink(repository, DEFAULT_REPLAY_SCOPE);
     const valid = {
-      decision_id: 'admission:sandbox:acct_issue_42:intent_clean',
+      decision_id: `admission:sandbox:acct_issue_42:${(() => {
+        let hash = 0xcbf29ce484222325n;
+        for (const byte of new TextEncoder().encode('sandbox|acct_issue_42|intent_clean')) {
+          hash ^= BigInt(byte);
+          hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+        }
+        return hash.toString(16).padStart(16, '0');
+      })()}`,
       occurred_at: NOW,
       mode: DEFAULT_REPLAY_SCOPE.mode,
       account_id: DEFAULT_REPLAY_SCOPE.account_id,
