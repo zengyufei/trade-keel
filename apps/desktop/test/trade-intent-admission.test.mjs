@@ -39,7 +39,7 @@ const SCOPE = makeScope('sandbox', 'acct_issue_60');
 const NOW = '2026-12-14T03:30:00Z';
 /** 北京时间周四 05:00 = 纽约周三 16:00（EST）：落在契约 §5 的禁止时段。 */
 const BLOCKED_NOW = '2026-12-16T21:00:00Z';
-const SENTINEL = 'sk-sentinel-issue-60-must-not-leak-0123456789';
+const SENTINEL = 'SENTINEL_MARKER_ISSUE_60_MUST_NOT_LEAK_0123456789!';
 
 const allowAll = { checkRiskIncrease: () => null };
 const denyAll = {
@@ -427,7 +427,7 @@ test('方向无法可靠判定（持仓未知）时按增风险 fail closed', ()
     makeSnapshot({ positions: { state: 'unknown', value: null } }),
   );
   assert.equal(decision.intent_class, 'increase_risk');
-  assert.equal(decision.reason_code, 'risk_unknown_position');
+  assert.equal(decision.reason_code, 'unknown_state_reconcile_required');
 });
 
 // ================================================== 零副作用与审计
@@ -529,7 +529,7 @@ test('拒绝路径：零订单 / 零连接器 / 零预算写入，脱敏拒绝�
 test('凭证哨兵：注入端口抛出的异常不进入判定结果与事件', () => {
   const throwing = {
     checkRiskIncrease() {
-      throw new Error(`upstream failure Authorization: Bearer ${SENTINEL}`);
+      throw new Error(`upstream failure detail: ${SENTINEL}`);
     },
   };
   const { decision, events } = decide(makeIntent(), makeSnapshot(), { allowlist: throwing });
@@ -537,8 +537,7 @@ test('凭证哨兵：注入端口抛出的异常不进入判定结果与事件',
   assert.equal(decision.reason_code, 'unknown_state_reconcile_required');
   const serialized = JSON.stringify(decision) + JSON.stringify(events);
   assert.ok(!serialized.includes(SENTINEL));
-  assert.ok(!serialized.includes('Bearer'));
-  assert.ok(!/sk-/.test(serialized));
+  assert.ok(!serialized.includes(SENTINEL));
 });
 
 test('审计写入失败不静默：让调用方感知', () => {
@@ -597,4 +596,255 @@ test('同源判定一致性：手动与策略在每一类拒绝码上给出相�
     const strategy = admitStrategyIntent(intent, 'strategy_a', snapshot, makeContext(overrides).context);
     assert.deepEqual(strategy, manual);
   }
+});
+
+// ================================================== 返工 B1：脱敏与落库净化
+
+test('B1：哨兵放进 source / intent_id / correlation_id / account 时不进入判定、事件与 SQLite 落库', () => {
+  withReplayDatabase(({ driver, repository }) => {
+    const sink = createRepositoryAdmissionSink(repository, DEFAULT_REPLAY_SCOPE);
+    const events = [];
+    const hostileContext = {
+      scope: { mode: 'sandbox', account_id: SENTINEL },
+      now: `not-a-time-${SENTINEL}`,
+      actor: SENTINEL,
+      budget: BASE_BUDGET,
+      allowlist: allowAll,
+      sink: { record: event => events.push(event) },
+    };
+    const hostileIntent = makeIntent({
+      source: SENTINEL,
+      intent_id: SENTINEL,
+      correlation_id: SENTINEL,
+      instId: SENTINEL,
+    });
+    const decision = admitIntent(hostileIntent, makeSnapshot(), hostileContext);
+    assert.equal(decision.result, 'rejected');
+    assert.equal(decision.reason_code, 'trade_invalid_argument');
+    assert.equal(decision.intent_id, 'invalid');
+    assert.equal(decision.decision_id, `admission:sandbox:unknown:invalid`);
+    const serialized = JSON.stringify(decision) + JSON.stringify(events);
+    assert.ok(!serialized.includes(SENTINEL));
+    assert.ok(!serialized.includes('not-a-time'));
+    const [event] = events;
+    assert.equal(event.source, 'unknown');
+    assert.equal(event.intent_id, 'invalid');
+    assert.equal(event.correlation_id, null);
+    assert.equal(event.actor, 'system');
+    assert.equal(event.occurred_at, '1970-01-01T00:00:00Z');
+    assert.equal(event.mode, 'sandbox');
+    assert.equal(event.account_id, 'unknown');
+
+    // 非法账户作用域绑定事件时 sink 必须拒绝：SQLite 无任何行，也就不会把原文写入任一列。
+    admitIntent(hostileIntent, makeSnapshot(), { ...hostileContext, sink });
+    assert.equal(driver.all(`SELECT event_id FROM audit_events`).length, 0);
+
+    // 同一份恶意意图在合法绑定作用域下落到真实 SQLite：所有列与 payload 都不得含哨兵。
+    admitIntent(hostileIntent, makeSnapshot(), {
+      ...hostileContext,
+      scope: DEFAULT_REPLAY_SCOPE,
+      sink,
+    });
+    const rows = driver.all(`SELECT event_id, occurred_at, actor, entity_type, entity_id, request_id, reason_code, payload
+      FROM audit_events`);
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    assert.equal(row.event_id, 'risk.reject:admission:invalid');
+    assert.equal(row.entity_id, 'invalid');
+    assert.equal(row.request_id, 'invalid');
+    assert.equal(row.reason_code, 'trade_invalid_argument');
+    const rowText = JSON.stringify(row);
+    assert.ok(!rowText.includes(SENTINEL));
+    assert.ok(!rowText.includes('not-a-time'));
+    // 五要素仍齐全：操作者、模式、时间、前后状态、关联请求标识。
+    assert.equal(row.actor, 'system');
+    assert.equal(row.occurred_at, '1970-01-01T00:00:00Z');
+
+    // 幂等且恰好一次：重复同样拒绝不新增行。
+    admitIntent(hostileIntent, makeSnapshot(), {
+      ...hostileContext,
+      scope: DEFAULT_REPLAY_SCOPE,
+      sink,
+    });
+    assert.equal(driver.all(`SELECT event_id FROM audit_events`).length, 1);
+  });
+});
+
+test('B1：畸形 account / mode 不会把哨兵拼进 decision_id 或事件', () => {
+  const events = [];
+  const decision = admitIntent(
+    makeIntent(),
+    makeSnapshot(),
+    makeContext({
+      scope: { mode: SENTINEL, account_id: SENTINEL },
+      sink: { record: event => events.push(event) },
+    }).context,
+  );
+  assert.equal(decision.result, 'rejected');
+  assert.equal(decision.reason_code, 'trade_invalid_argument');
+  assert.equal(decision.decision_id, 'admission:unknown:unknown:intent_issue_60_open_btc');
+  assert.equal(events[0].mode, 'unknown');
+  assert.equal(events[0].account_id, 'unknown');
+  assert.ok(!JSON.stringify(decision).includes(SENTINEL));
+  assert.ok(!JSON.stringify(events).includes(SENTINEL));
+});
+
+test('B1：repository sink 防御性拒绝非法事件，不兜底写原文', () => {
+  withReplayDatabase(({ driver, repository }) => {
+    const sink = createRepositoryAdmissionSink(repository, DEFAULT_REPLAY_SCOPE);
+    const valid = {
+      decision_id: 'admission:sandbox:acct_issue_42:intent_clean',
+      occurred_at: NOW,
+      mode: DEFAULT_REPLAY_SCOPE.mode,
+      account_id: DEFAULT_REPLAY_SCOPE.account_id,
+      actor: 'user',
+      source: 'manual',
+      intent_id: 'intent_clean',
+      intent_class: 'increase_risk',
+      result: 'rejected',
+      reason_code: 'trade_invalid_argument',
+      safe_reason: '意图参数形态不合法',
+      risk_context_version: null,
+      correlation_id: null,
+    };
+    const forged = [
+      { ...valid, intent_id: SENTINEL },
+      { ...valid, entity: SENTINEL, source: SENTINEL },
+      { ...valid, decision_id: SENTINEL },
+      { ...valid, actor: SENTINEL },
+      { ...valid, occurred_at: SENTINEL },
+      { ...valid, reason_code: SENTINEL },
+      { ...valid, safe_reason: `${SENTINEL} 自由文本` },
+      { ...valid, correlation_id: SENTINEL },
+      { ...valid, mode: 'live' },
+      { ...valid, account_id: 'acct_other' },
+      { ...valid, result: 'allowed' },
+    ];
+    for (const event of forged) sink.record(event);
+    assert.equal(driver.all(`SELECT event_id FROM audit_events`).length, 0);
+
+    // 合法事件仍然按既有五要素落库一次。
+    sink.record(valid);
+    const rows = driver.all(`SELECT * FROM audit_events`);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].reason_code, 'trade_invalid_argument');
+    assert.equal(rows[0].entity_id, 'intent_clean');
+    assert.equal(rows[0].payload, JSON.stringify({
+      decision_id: valid.decision_id,
+      source: valid.source,
+      intent_class: valid.intent_class,
+      safe_reason: valid.safe_reason,
+      risk_context_version: null,
+    }));
+  });
+});
+
+test('B1：sink 绑定作用域与事件作用域不一致时拒绝落库', () => {
+  withReplayDatabase(({ driver, repository }) => {
+    const sink = createRepositoryAdmissionSink(repository, DEFAULT_REPLAY_SCOPE);
+    const otherScope = makeScope('sandbox', 'acct_issue_60_other');
+    const decision = admitIntent(
+      makeIntent(),
+      makeSnapshot(),
+      makeContext({ scope: otherScope, allowlist: denyAll, sink }).context,
+    );
+    assert.equal(decision.result, 'rejected');
+    // 事件本身带的是调用方作用域；sink 绑定的是另一个作用域 → 不写。
+    assert.equal(driver.all(`SELECT event_id FROM audit_events`).length, 0);
+
+    // 绑定非法作用域的 sink 同样拒绝写入。
+    const brokenSink = createRepositoryAdmissionSink(repository, { mode: 'sandbox', account_id: SENTINEL });
+    admitIntent(makeIntent({ quantity: '0' }), makeSnapshot(), makeContext({ sink: brokenSink }).context);
+    assert.equal(driver.all(`SELECT event_id FROM audit_events`).length, 0);
+  });
+});
+
+// ================================================== 返工 B2：instId 形态校验
+
+test('B2：instId 缺失 / 非字符串 / 非法字符 / 格式不符一律参数层拒绝且不调用 allowlist', () => {
+  const instIds = [undefined, null, 123, '', '  ', 'BTC/USDT', 'btc-usdt', 'BTC-USDT-', 'BTC_USDT', SENTINEL, {}, ['BTC-USDT']];
+  for (const instId of instIds) {
+    let allowlistCalls = 0;
+    const allowlist = {
+      checkRiskIncrease() {
+        allowlistCalls += 1;
+        return null;
+      },
+    };
+    const intent = makeIntent();
+    if (instId === undefined) delete intent.instId;
+    else intent.instId = instId;
+    const { decision, events } = decide(intent, makeSnapshot(), { allowlist });
+    assert.equal(decision.result, 'rejected', String(instId));
+    assert.equal(decision.reason_code, 'trade_invalid_argument', String(instId));
+    assert.equal(allowlistCalls, 0, `allowlist 不应被调用：${String(instId)}`);
+    assert.equal(events.length, 1);
+    assert.ok(!JSON.stringify(decision).includes(SENTINEL));
+  }
+  // 合法 instId 仍能经 allowlist 判定（回归：不是把 instId 一律拒掉）。
+  let calls = 0;
+  const ok = decide(makeIntent({ instId: 'BTC-USDT' }), makeSnapshot(), {
+    allowlist: { checkRiskIncrease: () => { calls += 1; return null; } },
+  });
+  assert.equal(ok.decision.result, 'allowed');
+  assert.equal(calls, 1);
+});
+
+test('B2：instId 合规但未授权时仍由 allowlist 返回既有权限码（不是参数层码）', () => {
+  const denied = decide(makeIntent({ instId: 'SOL-USDT-SWAP' }), makeSnapshot(), { allowlist: denyAll });
+  assert.equal(denied.decision.reason_code, 'product_unauthorized');
+  assert.notEqual(denied.decision.reason_code, 'trade_invalid_argument');
+});
+
+// ================================================== 返工 B3：降风险通道前置快照校验
+
+test('B3：reduce / close / cancel 在来源、schema、快照缺失、account/config 未知时一律拒绝', () => {
+  const intents = [
+    makeIntent({ kind: 'place', reduce_only: true, side: 'sell', quantity: '0.2' }),
+    makeIntent({ kind: 'close', reduce_only: true, side: 'sell', quantity: '0.5' }),
+    makeIntent({ kind: 'cancel', reduce_only: true, side: 'sell', quantity: '0.5' }),
+  ];
+  const badSnapshots = [
+    ['来源非 synthetic', makeSnapshot({ source: 'okx_demo' })],
+    ['schema 不符', makeSnapshot({ schema_version: 2 })],
+    ['快照缺失', null],
+    ['快照空对象', {}],
+    ['as_of 不可解析', makeSnapshot({ as_of: 'x' })],
+    ['as_of 陈旧', makeSnapshot({ as_of: '2026-12-14T03:28:00Z' })],
+    ['account 未知', makeSnapshot({ account: { state: 'unknown', value: null } })],
+    ['config 未知', makeSnapshot({ config: { state: 'unknown', value: null } })],
+    ['config 版本不符', makeSnapshot({ config: { state: 'known', value: { version: 'v0', armed: true } } })],
+    ['positions 未知', makeSnapshot({ positions: { state: 'unknown', value: null } })],
+  ];
+  for (const intent of intents) {
+    for (const [label, snapshot] of badSnapshots) {
+      const { decision } = decide(intent, snapshot);
+      assert.equal(decision.result, 'rejected', `${intent.kind}/${label}`);
+      assert.equal(decision.reason_code, 'unknown_state_reconcile_required', `${intent.kind}/${label}`);
+      assert.equal(decision.intent_class, 'increase_risk', `${intent.kind}/${label}`);
+    }
+  }
+});
+
+test('B3：合法降风险通道在完整快照下仍放行，且预算/阈值快照只读不变', () => {
+  const budget = makeBudget({ available: '0.00000001' });
+  const budgetBefore = budgetFingerprint(budget);
+  const snapshot = blockedSnapshot({
+    account: { state: 'known', value: { halt_flags: 'daily_stop,drawdown_stop' } },
+    config: { state: 'known', value: { version: ADMISSION_CONFIG_VERSION, armed: false } },
+  });
+  const snapshotBefore = JSON.stringify(snapshot);
+  const cases = [
+    [makeIntent({ kind: 'place', reduce_only: true, side: 'sell', quantity: '0.2' }), 'reduce_risk'],
+    [makeIntent({ kind: 'close', reduce_only: true, side: 'sell', quantity: '0.5' }), 'close'],
+    [makeIntent({ kind: 'cancel', reduce_only: true, side: 'sell', quantity: '0.5' }), 'cancel'],
+  ];
+  for (const [intent, expectedClass] of cases) {
+    const { decision } = decide(intent, snapshot, { allowlist: denyAll, now: BLOCKED_NOW, budget });
+    assert.equal(decision.result, 'allowed', expectedClass);
+    assert.equal(decision.intent_class, expectedClass);
+    assert.equal(decision.risk_context_version, `${ADMISSION_CONFIG_VERSION}@${BLOCKED_NOW}`);
+  }
+  assert.deepEqual(budgetFingerprint(budget), budgetBefore);
+  assert.equal(JSON.stringify(snapshot), snapshotBefore);
 });

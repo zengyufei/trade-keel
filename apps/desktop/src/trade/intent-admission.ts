@@ -33,7 +33,8 @@ import {
 } from './account-risk';
 import { checkBudgetAvailability, type BudgetBucket, type BudgetSnapshot } from './capital-budget';
 import type { AuthorizationRejection } from './instrument-authorization';
-import type { TradeScope } from './modes';
+import { ACCOUNT_ID_PATTERN, TRADING_MODES, makeScope, type TradeScope } from './modes';
+import { parseInstrument } from './instrument-authorization';
 import type { TradeRepository } from './repository';
 import { calculateSchedule } from './time-gate';
 
@@ -249,6 +250,16 @@ export interface AdmissionDecisionEvent {
 // ================================================== 形态校验（参数层）
 
 const DECIMAL_TEXT = /^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/;
+const ADMISSION_ACTORS = ['user', 'system', 'strategy_a', 'strategy_b'] as const;
+const ADMISSION_REASON_CODES: readonly AdmissionReasonCode[] = [
+  'trade_invalid_argument', 'risk_unknown_position', 'unknown_state_reconcile_required',
+  'risk_daily_stop', 'risk_weekly_stop', 'risk_drawdown_stop', 'risk_trade_limit', 'risk_total_limit',
+  'product_unauthorized', 'short_not_supported', 'time_window_blocked', 'risk_budget_exhausted',
+  'risk_insufficient_balance', 'risk_trading_disarmed',
+];
+const SAFE_INVALID_ID = 'invalid';
+const SAFE_UNKNOWN = 'unknown';
+const SAFE_INVALID_TIME = '1970-01-01T00:00:00Z';
 
 function decimalText(value: unknown): string | null {
   return typeof value === 'string' && DECIMAL_TEXT.test(value) ? value : null;
@@ -268,16 +279,90 @@ function recordOf(value: unknown): Record<string, unknown> {
   return isRecord(value) ? value : {};
 }
 
-function invalid(): { readonly reason_code: 'trade_invalid_argument' } {
-  return { reason_code: 'trade_invalid_argument' };
+function isTrustedScope(value: unknown): value is TradeScope {
+  if (!isRecord(value) || typeof value.mode !== 'string' || typeof value.account_id !== 'string') return false;
+  try {
+    makeScope(value.mode, value.account_id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeSource(value: unknown): AdmissionIntentSource | 'unknown' {
+  return (ADMISSION_INTENT_SOURCES as readonly unknown[]).includes(value)
+    ? value as AdmissionIntentSource
+    : 'unknown';
+}
+
+function isSafeReference(value: unknown): value is string {
+  return typeof value === 'string' && riskReference(value);
+}
+
+function sanitizeReference(value: unknown): string {
+  return isSafeReference(value) ? value : SAFE_INVALID_ID;
+}
+
+function sanitizeCorrelation(value: unknown): string | null {
+  return isSafeReference(value) ? value : null;
+}
+
+function sanitizeMode(value: unknown): string {
+  return typeof value === 'string' && (TRADING_MODES as readonly string[]).includes(value) ? value : SAFE_UNKNOWN;
+}
+
+function sanitizeAccount(value: unknown): string {
+  if (typeof value !== 'string' || !ACCOUNT_ID_PATTERN.test(value)) return SAFE_UNKNOWN;
+  try {
+    makeScope('sandbox', value);
+    return value;
+  } catch {
+    return SAFE_UNKNOWN;
+  }
+}
+
+function sanitizeActor(value: unknown): string {
+  return typeof value === 'string' && (ADMISSION_ACTORS as readonly string[]).includes(value)
+    ? value
+    : 'system';
+}
+
+function sanitizeOccurredAt(value: unknown): string {
+  return typeof value === 'string' && Number.isFinite(riskTime(value)) ? value : SAFE_INVALID_TIME;
+}
+
+interface SanitizedIdentity {
+  readonly source: AdmissionIntentSource | 'unknown';
+  readonly intent_id: string;
+  readonly correlation_id: string | null;
+  readonly mode: string;
+  readonly account_id: string;
+  readonly actor: string;
+  readonly occurred_at: string;
+}
+
+function sanitizeIdentity(intent: unknown, context: unknown): SanitizedIdentity {
+  const intentRecord = recordOf(intent);
+  const contextRecord = recordOf(context);
+  const scope = recordOf(contextRecord.scope);
+  return {
+    source: sanitizeSource(intentRecord.source),
+    intent_id: sanitizeReference(intentRecord.intent_id),
+    correlation_id: sanitizeCorrelation(intentRecord.correlation_id),
+    mode: sanitizeMode(scope.mode),
+    account_id: sanitizeAccount(scope.account_id),
+    actor: sanitizeActor(contextRecord.actor),
+    occurred_at: sanitizeOccurredAt(contextRecord.now),
+  };
 }
 
 /** 意图形态校验：任何缺失 / 类型错误都走参数层码，不进入领域判定。 */
 function validateIntent(intent: AdmissionIntent, context: IntentAdmissionContext): boolean {
   if (!isRecord(intent) || !isRecord(context)) return false;
   if (!riskReference(intent.intent_id)) return false;
-  if (intent.correlation_id !== null && !riskReference(intent.correlation_id)) return false;
+  if (intent.correlation_id !== null && !isSafeReference(intent.correlation_id)) return false;
   if (!(ADMISSION_INTENT_SOURCES as readonly string[]).includes(intent.source)) return false;
+  if (typeof intent.instId !== 'string' || parseInstrument(intent.instId) === null) return false;
   if (!(ADMISSION_INTENT_KINDS as readonly string[]).includes(intent.kind)) return false;
   if (intent.side !== 'buy' && intent.side !== 'sell') return false;
   if (intent.order_type !== 'limit' && intent.order_type !== 'market') return false;
@@ -287,9 +372,9 @@ function validateIntent(intent: AdmissionIntent, context: IntentAdmissionContext
   if (!isRecord(intent.budget)) return false;
   if (intent.budget.bucket !== 'day' && intent.budget.bucket !== 'swing') return false;
   if (decimalText(intent.budget.amount) === null) return false;
-  if (typeof context.actor !== 'string' || !riskReference(context.actor)) return false;
+  if (typeof context.actor !== 'string' || !(ADMISSION_ACTORS as readonly string[]).includes(context.actor)) return false;
   if (!Number.isFinite(riskTime(context.now))) return false;
-  if (!isRecord(context.scope) || !riskReference(context.scope.account_id)) return false;
+  if (!isTrustedScope(context.scope)) return false;
   if (!isRecord(context.allowlist) || typeof context.allowlist.checkRiskIncrease !== 'function') return false;
   if (!isRecord(context.sink) || typeof context.sink.record !== 'function') return false;
   return true;
@@ -364,10 +449,13 @@ function withinQuantity(quantity: string, positionQuantity: string): boolean {
 function classifyIntent(
   intent: AdmissionIntent,
   positions: readonly AdmissionPositionFact[] | null,
-  snapshotFresh: boolean,
+  snapshotVerified: boolean,
 ): AdmissionIntentClass {
+  // 快照来源 / schema / as_of / 账户 / 配置未通过校验时，不得凭未经验证的快照字段
+  // 得出降风险或撤单的放行结论（B3）。因此 `snapshotVerified` 是降风险通道的前置。
+  if (!snapshotVerified) return 'increase_risk';
   if (intent.kind === 'cancel') return 'cancel';
-  if (!snapshotFresh || positions === null || intent.reduce_only !== true) return 'increase_risk';
+  if (positions === null || intent.reduce_only !== true) return 'increase_risk';
   const position = positions.find(entry => entry.instId === intent.instId);
   if (position === undefined) return 'increase_risk';
   const opposing = position.side === 'long' ? intent.side === 'sell' : intent.side === 'buy';
@@ -393,7 +481,7 @@ function evaluateAdmission(
   snapshot: AdmissionSnapshot,
   context: IntentAdmissionContext,
 ): Evaluation {
-  if (!validateIntent(intent, context)) return rejectWith('increase_risk', invalid().reason_code);
+  if (!validateIntent(intent, context)) return rejectWith('increase_risk', 'trade_invalid_argument');
 
   const now = riskTime(context.now);
   const snapshotRecord = isRecord(snapshot) ? snapshot : null;
@@ -405,39 +493,39 @@ function evaluateAdmission(
   const positionField = readField<readonly AdmissionPositionFact[]>(snapshotRecord?.positions);
   const observedFreshness = freshness(snapshotRecord?.as_of, now);
   const positions = positionField.state === 'known' ? parsePositions(positionField.value) : null;
-  const intentClass = classifyIntent(intent, positions, observedFreshness === 'fresh');
+  const account = readField<AdmissionAccountFacts>(snapshotRecord?.account);
+  const haltFlags = account.state === 'known' && isRecord(account.value) ? account.value.halt_flags : null;
+  const haltFlagsValid = haltFlags !== null && normalizeHaltFlags(haltFlags).kind === 'valid';
+  const config = readField<AdmissionConfigFacts>(snapshotRecord?.config);
+  const configKnown = config.state === 'known' && isRecord(config.value) &&
+    typeof config.value.version === 'string' && typeof config.value.armed === 'boolean';
 
-  // 降风险 / 撤单类：不被开仓闸门阻塞，但入参形态与方向证明已经过。
+  // 闸门 1：版本与快照完整性。降风险 / 平仓 / 撤单与增风险同样先过这一关（B3）：
+  // 不得凭未经验证的快照字段得出 allowed 结论。
+  if (!versionKnown || observedFreshness !== 'fresh' || !configKnown || !haltFlagsValid) {
+    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
+  }
+  if (config.value?.version !== ADMISSION_CONFIG_VERSION) {
+    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
+  }
+  const snapshotVerified = true;
+  const reductionProofRequired = intent.kind === 'cancel' || intent.kind === 'close' || intent.reduce_only === true;
+  if (reductionProofRequired && (positionField.state !== 'known' || positions === null)) {
+    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
+  }
+  const intentClass = classifyIntent(intent, positions, snapshotVerified);
+  const riskContextVersion = `${String(config.value.version)}@${String(snapshotRecord?.as_of)}`;
+
+  // 降风险 / 平仓 / 撤单类：快照完整性与入参形态已过，方向由持仓事实复核；不经过开仓闸门。
   if (intentClass === 'cancel' || intentClass === 'reduce_risk' || intentClass === 'close') {
-    const config = readField<AdmissionConfigFacts>(snapshotRecord?.config);
-    const version = config.state === 'known' && isRecord(config.value) &&
-      typeof config.value.version === 'string'
-      ? config.value.version
-      : null;
-    const asOf = snapshotRecord !== null && typeof snapshotRecord.as_of === 'string' ? snapshotRecord.as_of : null;
     return {
       intent_class: intentClass,
       reason_code: null,
-      risk_context_version: version !== null && asOf !== null ? `${version}@${asOf}` : null,
+      risk_context_version: riskContextVersion,
     };
   }
 
-  // 闸门 1/2：版本与状态完整性。
-  if (!versionKnown) return rejectWith('increase_risk', 'unknown_state_reconcile_required');
-  if (observedFreshness !== 'fresh') {
-    // 快照本身不可解析 / 来自未来 / 陈旧：状态无法确认。
-    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
-  }
-  const account = readField<AdmissionAccountFacts>(snapshotRecord?.account);
-  const haltFlags = account.state === 'known' && isRecord(account.value) ? account.value.halt_flags : null;
-  if (haltFlags === null || normalizeHaltFlags(haltFlags).kind !== 'valid') {
-    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
-  }
-  const config = readField<AdmissionConfigFacts>(snapshotRecord?.config);
-  if (config.state !== 'known' || !isRecord(config.value) ||
-      config.value.version !== ADMISSION_CONFIG_VERSION || typeof config.value.armed !== 'boolean') {
-    return rejectWith('increase_risk', 'unknown_state_reconcile_required');
-  }
+  // 闸门 2：增风险类的状态完整性（版本与新鲜度已在上方校验）。
   if (positionField.state !== 'known' || positions === null) {
     return rejectWith('increase_risk', 'risk_unknown_position');
   }
@@ -445,7 +533,6 @@ function evaluateAdmission(
   const pending = pendingField.state === 'known' ? parsePendingEntries(pendingField.value) : null;
   if (pending === null) return rejectWith('increase_risk', 'risk_unknown_position');
 
-  const riskContextVersion = `${config.value.version}@${String(snapshotRecord?.as_of)}`;
   const reject = (reason: AdmissionReasonCode): Evaluation => ({
     intent_class: 'increase_risk',
     reason_code: reason,
@@ -473,7 +560,7 @@ function evaluateAdmission(
   if (availability.reason_code !== null) return reject(availability.reason_code);
 
   // 闸门 6：arm 闸门 + 权威风险阈值（只读复用 #34）。
-  if (config.value.armed !== true) return reject('risk_trading_disarmed');
+  if (config.value?.armed !== true) return reject('risk_trading_disarmed');
   const riskBase = calculateAccountRiskBase({
     day_budget: context.budget.allocation.day_budget.toString(),
     swing_budget: context.budget.allocation.swing_budget.toString(),
@@ -495,41 +582,25 @@ function evaluateAdmission(
 
 // ================================================== 入口与事件
 
-function decisionIdFor(context: IntentAdmissionContext, intentId: string): string {
-  const scope = isRecord(context?.scope) ? context.scope : undefined;
-  const mode = scope !== undefined && typeof scope.mode === 'string' ? scope.mode : 'unknown';
-  const account =
-    scope !== undefined && typeof scope.account_id === 'string' ? scope.account_id : 'unknown';
-  return `admission:${mode}:${account}:${intentId === '' ? 'invalid' : intentId}`;
+function decisionIdFor(identity: SanitizedIdentity): string {
+  return `admission:${identity.mode}:${identity.account_id}:${identity.intent_id}`;
 }
 
-function toEvent(
-  intent: AdmissionIntent,
-  context: IntentAdmissionContext,
-  decision: IntentAdmissionDecision,
-): AdmissionDecisionEvent {
-  const record = recordOf(intent);
-  const intentId = typeof record.intent_id === 'string' ? record.intent_id : '';
-  const source = typeof record.source === 'string' ? record.source : 'unknown';
-  const correlationId = typeof record.correlation_id === 'string' ? record.correlation_id : null;
-  const scope = isRecord(context?.scope) ? context.scope : undefined;
-  const mode = scope !== undefined && typeof scope.mode === 'string' ? scope.mode : 'unknown';
-  const accountId =
-    scope !== undefined && typeof scope.account_id === 'string' ? scope.account_id : 'unknown';
+function toEvent(identity: SanitizedIdentity, decision: IntentAdmissionDecision): AdmissionDecisionEvent {
   return {
     decision_id: decision.decision_id,
-    occurred_at: typeof context?.now === 'string' ? context.now : '',
-    mode,
-    account_id: accountId,
-    actor: typeof context?.actor === 'string' && riskReference(context.actor) ? context.actor : 'system',
-    source,
-    intent_id: intentId,
+    occurred_at: identity.occurred_at,
+    mode: identity.mode,
+    account_id: identity.account_id,
+    actor: identity.actor,
+    source: identity.source,
+    intent_id: identity.intent_id,
     intent_class: decision.intent_class,
     result: decision.result,
     reason_code: decision.result === 'rejected' ? decision.reason_code : null,
     safe_reason: decision.result === 'rejected' ? decision.safe_reason : '准入通过',
     risk_context_version: decision.risk_context_version,
-    correlation_id: correlationId,
+    correlation_id: identity.correlation_id,
   };
 }
 
@@ -539,12 +610,17 @@ function toEvent(
  * 判定本身是纯函数（只读输入、只读 #34 权威实现）；唯一的副作用是向
  * `context.sink` 写一条结构化判定事件。审计写入失败时**不吞异常**——
  * 静默丢记录会让拒绝变得不可追溯，因此让调用方感知失败。
+ *
+ * 所有回显字段（decision_id / 事件 / 审计落库）都取自同一份净化后的身份：
+ * 未通过 `riskReference` / scope / 时间校验的输入不会原样出现在拒绝事件中。
  */
 export function admitIntent(
   intent: AdmissionIntent,
   snapshot: AdmissionSnapshot,
   context: IntentAdmissionContext,
 ): IntentAdmissionDecision {
+  // 身份先净化：判定抛错也不能影响后续事件与落库的白名单归一化。
+  const identity = sanitizeIdentity(intent, context);
   let evaluation: Evaluation;
   try {
     evaluation = evaluateAdmission(intent, snapshot, context);
@@ -552,28 +628,26 @@ export function admitIntent(
     // 注入端口抛错（含携带凭证的异常）：不记录原始异常，按状态未知 fail closed。
     evaluation = rejectWith('increase_risk', 'unknown_state_reconcile_required');
   }
-  const record = recordOf(intent);
-  const intentId = typeof record.intent_id === 'string' ? record.intent_id : '';
-  const decisionId = decisionIdFor(context, intentId);
+  const decisionId = decisionIdFor(identity);
   const decision: IntentAdmissionDecision =
     evaluation.reason_code === null
       ? {
           result: 'allowed',
-          intent_id: intentId,
+          intent_id: identity.intent_id,
           intent_class: evaluation.intent_class,
           decision_id: decisionId,
           risk_context_version: evaluation.risk_context_version,
         }
       : {
           result: 'rejected',
-          intent_id: intentId,
+          intent_id: identity.intent_id,
           intent_class: evaluation.intent_class,
           decision_id: decisionId,
           reason_code: evaluation.reason_code,
           safe_reason: admissionSafeReason(evaluation.reason_code),
           risk_context_version: evaluation.risk_context_version,
         };
-  context.sink.record(toEvent(intent, context, decision));
+  context.sink.record(toEvent(identity, decision));
   return decision;
 }
 
@@ -616,29 +690,53 @@ export function admissionRejectionBridge(
  * 只有拒绝会写行：契约 §9.1 的动作集里没有「准入通过」这个动作，
  * 通过后的留痕由真正的提交路径（`order_intent.submit`）负责；
  * 拒绝则按 §9.2 的领域码写一条 `risk.reject`（`event_id` 可幂等）。
+ *
+ * 防御性校验：sink 再次校对事件字段与绑定作用域，拿不到净化后的合法字段就拒绝写入，
+ * 绝不退而落原文。
  */
 export function createRepositoryAdmissionSink(
   repository: TradeRepository,
   scope: TradeScope,
 ): AdmissionEventSink {
+  const binding = { repository, rawScope: scope as unknown, trusted: isTrustedScope(scope) };
   return {
     record(event: AdmissionDecisionEvent): void {
-      if (event.result !== 'rejected') return;
+      if (!isRecord(event) || event.result !== 'rejected') return;
+      if (!binding.trusted) return;
+      const bound = binding.rawScope as TradeScope;
+      if (event.mode !== bound.mode || event.account_id !== bound.account_id) return;
+      const occurredAt = sanitizeOccurredAt(event.occurred_at);
+      if (occurredAt !== event.occurred_at) return;
+      if (typeof event.reason_code !== 'string' ||
+          !(ADMISSION_REASON_CODES as readonly string[]).includes(event.reason_code)) return;
+      if (typeof event.intent_class !== 'string' ||
+          !(ADMISSION_INTENT_CLASSES as readonly string[]).includes(event.intent_class)) return;
+      if (typeof event.safe_reason !== 'string' ||
+          event.safe_reason !== ADMISSION_SAFE_REASONS[event.reason_code as AdmissionReasonCode]) return;
+      if (typeof event.decision_id !== 'string' || !riskReference(event.decision_id)) return;
+      if (event.risk_context_version !== null &&
+          (typeof event.risk_context_version !== 'string' || !riskReference(event.risk_context_version))) return;
+      if (event.correlation_id !== null && !isSafeReference(event.correlation_id)) return;
+      if (!isSafeReference(event.intent_id)) return;
+      if (typeof event.source !== 'string' ||
+          ![...ADMISSION_INTENT_SOURCES, 'unknown'].includes(event.source)) return;
+      if (typeof event.actor !== 'string' ||
+          !(ADMISSION_ACTORS as readonly string[]).includes(event.actor)) return;
+      const intentId = event.intent_id;
+      if (event.decision_id !== `admission:${bound.mode}:${bound.account_id}:${intentId}`) return;
+      const correlationId = event.correlation_id ?? intentId;
+      const contextScope = makeScope(event.mode, event.account_id);
+      if (contextScope.mode !== bound.mode || contextScope.account_id !== bound.account_id) return;
       repository.appendAuditEvent(
-        scope,
+        contextScope,
         {
-          event_id: `risk.reject:admission:${event.intent_id === '' ? 'invalid' : event.intent_id}`,
-          occurred_at: event.occurred_at,
+          event_id: `risk.reject:admission:${intentId}`,
+          occurred_at: occurredAt,
           actor: event.actor,
           action: 'risk.reject',
           entity_type: 'order_intent',
-          entity_id: event.intent_id === '' ? 'invalid' : event.intent_id,
-          request_id:
-            event.correlation_id !== null && riskReference(event.correlation_id)
-              ? event.correlation_id
-              : event.intent_id === ''
-                ? 'invalid'
-                : event.intent_id,
+          entity_id: intentId,
+          request_id: correlationId,
           before_state: null,
           after_state: null,
           reason_code: event.reason_code,
