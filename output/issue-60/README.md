@@ -4,7 +4,8 @@
 
 - 基线：`5f1f79b2044fe845e584bbd80edb94d85aae7dc4`；分支：`feat-intent-admission-rejection`；PR #195。
 - 原实现提交：`c995d11d90aa40e203fe8bffbe35aca19ea77f61`。
-- **本次冻结实现 SHA / 代码 head**：`3098035409253fffcfef1f258693729f46102bd7`（`fix(trade): harden intent admission rejection checks (#60)`）；本记录证据更新提交会在其上追加，仅变更本 README。PR #195，不合并、不自批、不部署。
+- **本次冻结实现 SHA（代码 + 测试）**：`3098035409253fffcfef1f258693729f46102bd7`（`fix(trade): harden intent admission rejection checks (#60)`）。
+- **最终 head SHA（含验证记录）**：`25d28ee10d4a351310cf3ce4dbbd717b54fc0705`；PR #195：<https://github.com/zengyufei/trade-keel/pull/195>，当前 `OPEN`，远端 head 与本地一致；不合并、不自批、不部署。
 
 ## 2. 实现与边界
 
@@ -45,4 +46,4 @@
 
 - 对外仍使用契约既有小写 reason code；`trade_invalid_argument` 用于输入形态错误，`unknown_state_reconcile_required` 用于快照/账户/配置可信度不足，`risk_unknown_position` 保持增风险路径未知持仓语义。
 - 本轮定向测试 `node --test test/trade-intent-admission.test.mjs`：退出码 0，31/31 通过；`npm run typecheck`：0；`npm run build`：0；`npm test`：0，539/539 通过；`npm run scan:trade`：0；`git diff --check`：0；禁网建连探针：0（`DENIED EPERM`）；本地执行探针：0。
-- 未验证项：真实 Electron GUI / 打包应用（本票只涉及纯领域判定，未改变 host/IPC 路径）；未连真实交易接口。PR URL / 状态与远端 head 以推送后 GitHub 证据补录。
+- 未验证项：真实 Electron GUI / 打包应用（本票只涉及纯领域判定，未改变 host/IPC 路径）；未连真实交易接口。
