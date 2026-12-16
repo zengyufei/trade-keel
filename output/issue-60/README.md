@@ -5,7 +5,8 @@
 - 基线：`5f1f79b2044fe845e584bbd80edb94d85aae7dc4`；分支：`feat-intent-admission-rejection`；PR #195。
 - 原实现提交：`c995d11d90aa40e203fe8bffbe35aca19ea77f61`。
 - **本次冻结实现 SHA（代码 + 测试）**：`3098035409253fffcfef1f258693729f46102bd7`（`fix(trade): harden intent admission rejection checks (#60)`）。
-- **最终 head SHA（含验证记录）**：`25d28ee10d4a351310cf3ce4dbbd717b54fc0705`；PR #195：<https://github.com/zengyufei/trade-keel/pull/195>，当前 `OPEN`，远端 head 与本地一致；不合并、不自批、不部署。
+- **实现冻结 SHA（代码 + 测试）**：`3098035409253fffcfef1f258693729f46102bd7`。
+- **Head SHA 核验记录**：`9ea399a4ae67ada619ccb33f531d7bc8f2637b8d` 时，`gh pr view 195` 确认 PR head 与本地一致且状态 `OPEN`；此后仅本 README 的记录字段有更新，最终 PR head 以本次 README 提交后的 `git rev-parse HEAD` / GitHub 查询为准。PR #195：<https://github.com/zengyufei/trade-keel/pull/195>；不合并、不自批、不部署。
 
 ## 2. 实现与边界
 
