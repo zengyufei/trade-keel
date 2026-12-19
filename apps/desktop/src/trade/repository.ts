@@ -435,6 +435,57 @@ export class TradeRepository {
     );
   }
 
+  // -------------------------------------------------- 对账用全量读取（无上限）
+
+  /**
+   * 对账用的**全量**读取：不设条数上限。
+   *
+   * `listOrders` / `listFills` / `listPositions` 是给界面读的分页入口（上限
+   * `MAX_LIST_LIMIT`）。一致性对账必须看到**全部**行：超限而未读到的行会逃过
+   * 「本地是否被虚拟盘确认」这类检查，把不一致当成一致。
+   *
+   * 这些方法只读，不改写任何既有语义，也不放宽分页入口的上限。
+   */
+  listAllOrders(scope: TradeScope): OrderRow[] {
+    this.assertScope(scope);
+    return this.db.all<OrderRow>(
+      `SELECT mode, account_id, client_order_id, intent_id, exchange_order_id, instId, side, order_type, state, price, quantity, filled_quantity, average_price, fee_total, currency, reason_code, created_at, updated_at FROM orders WHERE mode = ? AND account_id = ? ORDER BY created_at ASC, client_order_id ASC`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+  }
+
+  listAllFills(scope: TradeScope): FillRow[] {
+    this.assertScope(scope);
+    return this.db.all<FillRow>(
+      `SELECT mode, account_id, fill_id, client_order_id, instId, side, quantity, price, notional, fee_rate, fee_amount, fee_currency, liquidity, filled_at FROM fills WHERE mode = ? AND account_id = ? ORDER BY filled_at ASC, fill_id ASC`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+  }
+
+  listAllPositions(scope: TradeScope): PositionRow[] {
+    this.assertScope(scope);
+    return this.db.all<PositionRow>(
+      `SELECT mode, account_id, position_id, instId, base_ccy, quote_ccy, ownership, direction, state, quantity, average_entry_price, realized_pnl, margin, leverage, opened_at, updated_at FROM positions WHERE mode = ? AND account_id = ? ORDER BY position_id ASC`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+  }
+
+  listAllProtections(scope: TradeScope): ProtectionRow[] {
+    this.assertScope(scope);
+    return this.db.all<ProtectionRow>(
+      `SELECT mode, account_id, protection_id, position_id, kind, state, quantity, trigger_price, confirmation_source, exchange_order_id, reason_code, created_at, updated_at FROM protections WHERE mode = ? AND account_id = ? ORDER BY protection_id ASC`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+  }
+
+  listAllLedgerEntries(scope: TradeScope): LedgerEntryRow[] {
+    this.assertScope(scope);
+    return this.db.all<LedgerEntryRow>(
+      `SELECT mode, account_id, entry_id, entry_type, amount, currency, instId, reference_id, occurred_at, created_at FROM ledger_entries WHERE mode = ? AND account_id = ? ORDER BY occurred_at ASC, entry_id ASC`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+  }
+
   // ------------------------------------------------------------------ 成交
 
   /** 追加成交（只追加，不可变）。 */
