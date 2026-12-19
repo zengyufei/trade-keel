@@ -326,6 +326,32 @@ export {
   type ParsedClientIntentId,
 } from './order-intent';
 export {
+  DEMO_SYNC_MAX_DATA_AGE_MS,
+  DEMO_SYNC_SNAPSHOT_SOURCE,
+  FakeDemoReadOnlyQueryPort,
+  evaluateSyncRiskGate,
+  resolveTimedOutOrder,
+  runDemoSync,
+  type DemoReadOnlyQueryPort,
+  type DemoSyncAccountSummary,
+  type DemoSyncApplied,
+  type DemoSyncDiagnostic,
+  type DemoSyncGateReasonCode,
+  type DemoSyncInput,
+  type DemoSyncResult,
+  type DemoSyncSnapshot,
+  type DemoSyncUnknown,
+  type ExchangeConfirmation,
+  type ExchangeConfirmedAccountReport,
+  type ExchangeConfirmedFill,
+  type ExchangeConfirmedOrder,
+  type ExchangeConfirmedPosition,
+  type FakeDemoDataset,
+  type TimedOutQueryResult,
+  type TimedOutResolution,
+} from './demo-sync';
+
+export {
   computeRTrade,
   feeBreakevenPrice,
   netGainPerUnit,
