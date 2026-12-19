@@ -162,11 +162,13 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | # | 触发条件 | 判定依据 |
 | :--- | :--- | :--- |
 | 1 | 订单声称的成交量没有对应成交 | 逐订单比较：该订单 `filled_quantity` 大于成交表里该订单已记录的数量合计 |
-| 2 | 有生效保护但该持仓没有任何成交 | 逐持仓检查：`state='active'` 的保护存在，而该持仓 `instId` 的成交为空 |
+| 2 | 有生效保护但该持仓没有任何成交 | 逐持仓检查：`state='active'` 的保护存在，而该持仓 `instId` 的**快照已确认成交**为空（证据源为已确认成交集合；无已确认证据时只报告边界 pending `rule_2_requires_confirmed_fills`，不判缺成交、不产出 unknown） |
 | 3 | 保护数量超过持仓数量 | 逐保护比较：`protection.quantity > position.quantity`（过量可能导致多卖） |
 | 4 | 状态机滞后于事实 | 逐订单检查两个子条件：①有成交但订单状态仍停在 `new`/`open`；②订单声称成交量落后于该订单已记录成交合计 |
 | 5 | 持仓记账恒等式破裂 | 逐持仓把该 `instId` 的成交按时间回放，净敞口必须等于持仓数量 |
 | 6 | 账本与成交费用对不上 | 逐作用域比较：`ledger_entries` 里 `entry_type='fee'` 的金额绝对值合计必须等于 `fills.fee_amount` 合计 |
+
+- **适用范围**：规则 2、规则 3 只对 `ownership='strategy'` 的持仓判定（外部仓位的数量不来自本机成交）；规则 6（账本与成交费用对不上）适用于全部成交，不按 ownership 区分。（依据：契约补充说明 v1.1（ownership 口径）与 v1.2 ①（规则 2 判据））
 
 **下列现象属正常中间态，只报告、不标未知**：`new`/`open` 订单尚无成交；订单有未成交余量（部分成交待继续，余量不补）；保护已建但尚未确认生效（`pending`）；该确定性键下还没有保护行；退出计划缺失或未完成（`draft`/`active`）。
 

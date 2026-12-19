@@ -245,6 +245,21 @@ export interface DemoSyncResult {
   /** 正常中间态（只报告，不标未知）。 */
   readonly pending: readonly string[];
   readonly account_report: DemoSyncAccountSummary | null;
+  /**
+   * **已通过字段 / 确认状态校验的成交集合**（闸门 3 的产物）。
+   *
+   * 这是「快照已确认成交」的**唯一**来源：调用方（例如 #40 恢复对账的规则 2 判据）
+   * 必须使用它，**不得**改用未校验的原始快照成交 —— 否则「#40 与 #61 同一结论」的
+   * 前提会被破坏（#61 判未知的实体不得被 #40 当成已确认证据）。
+   */
+  readonly confirmed_fills: readonly ExchangeConfirmedFill[];
+  /**
+   * 是否已走到交叉对账（4.x）并完成规则 2 / 3 的判定。
+   *
+   * `false` = 在闸门 1~3 早退（证据不完整），规则 2 **没有**结论；
+   * 调用方不得据此断言「规则 2 成立」，只能断言「未知」。
+   */
+  readonly rule_checks_evaluated: boolean;
 }
 
 // ============================================================ 形态校验
@@ -799,6 +814,8 @@ function unknownResult(
   applied: AppliedCounts,
   pending: readonly string[],
   accountReport: DemoSyncAccountSummary | null,
+  confirmedFills: readonly ExchangeConfirmedFill[],
+  ruleChecksEvaluated: boolean,
 ): DemoSyncResult {
   return {
     mode: scope.mode,
@@ -812,6 +829,8 @@ function unknownResult(
     unknowns,
     pending,
     account_report: accountReport,
+    confirmed_fills: confirmedFills,
+    rule_checks_evaluated: ruleChecksEvaluated,
   };
 }
 
@@ -852,7 +871,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     // 直接抛 `trade_scope_violation`，不得降级成「查询失败」。
     if (isTradeError(error) && error.code === 'trade_scope_violation') throw error;
     // 其余注入端口异常（含携带凭证的异常）：不记录原始异常文本，按状态未知 fail closed。
-    return unknownResult(scope, [unknown('query_failed', 'query')], emptyApplied(), pending, null);
+    return unknownResult(scope, [unknown('query_failed', 'query')], emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 1：scope（已在上抛）与来源 ----
@@ -864,7 +883,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     if (envelope.unknown !== null) unknowns.push(envelope.unknown);
   }
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 2：新鲜度（观测时刻不能在未来，也不能超龄） ----
@@ -890,7 +909,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
   }
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 3：实体形态与确认状态 ----
@@ -936,7 +955,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     else accountReport = validated.value;
   }
   if (unknowns.length > 0 || accountReport === null) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, fills, false);
   }
 
   const accountSummary: DemoSyncAccountSummary | null =
@@ -1220,7 +1239,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
   }
 
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, accountSummary);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, accountSummary, fills, true);
   }
 
   // ---- 闸门 5：仅 exchange-confirmed 增量幂等写入 ----
@@ -1389,6 +1408,8 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     unknowns: [],
     pending,
     account_report: accountSummary,
+    confirmed_fills: fills,
+    rule_checks_evaluated: true,
   };
 }
 

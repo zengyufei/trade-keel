@@ -288,6 +288,54 @@ test('契约 v1.2 ①：规则 2 / 3 只对 strategy 持仓判定（外部持仓
   assert.equal(outcome.rule_2_agrees, true);
 });
 
+test('契约 v1.2 ① 同一证据来源：未通过 #61 校验的成交不得被 #40 当作已确认证据', async () => {
+  const { driver, repository } = openScope();
+  const data = dataset();
+  // 构造一条**未确认**的成交：#61 闸门 3 校验不通过 → #61 判 unknown 且一行不写。
+  data.fills = [
+    ...data.fills,
+    {
+      ...data.fills[0],
+      entity_id: 'fill_demo_eth_0001',
+      fill_id: 'fill_demo_eth_0001',
+      client_order_id: 'ord_demo_eth_0001',
+      instId: 'ETH-USDT',
+      confirmation: 'unconfirmed',
+    },
+  ];
+  // 本地先有 ETH 策略持仓与生效保护：该持仓在快照里没有任何**已确认**成交。
+  upsertLocalPosition(repository, ethPosition());
+  upsertLocalProtection(repository, {
+    protection_id: 'prot_demo_eth_0001',
+    position_id: 'pos_demo_eth_0001',
+    quantity: '0.40000000',
+    trigger_price: '1900.00000000',
+  });
+
+  const outcome = await makeService(driver, repository, data).syncOnce();
+
+  // #61：判未知、一行不写。
+  assert.equal(outcome.sync.status, 'unknown');
+  assert.ok(diagnostics(outcome.sync).includes('entity_not_confirmed'));
+  assert.equal(outcome.sync.applied.orders, 0);
+  assert.equal(outcome.sync.applied.fills, 0);
+  assert.equal(repository.listAllFills(SCOPE).length, 0);
+
+  // 证据来源：#40 拿到的必须是 **#61 已校验通过** 的那一份成交（未确认的 ETH 成交不在其中）。
+  assert.equal(outcome.sync.rule_checks_evaluated, false);
+  assert.equal(outcome.sync.confirmed_fills.length, 1);
+  assert.ok(outcome.sync.confirmed_fills.every(fill => fill.instId !== 'ETH-USDT'));
+
+  // #40：那条未确认成交**不得**被当作已确认证据 → ETH 持仓缺已确认成交支撑 → 规则 2 未知。
+  assert.equal(outcome.recovery.unknowns.filter(row => row.rule === 2).length, 1);
+  assert.equal(outcome.recovery.unknowns.find(row => row.rule === 2).entity, 'position:pos_demo_eth_0001');
+
+  // 两侧同结论（都是未知）。
+  assert.equal(outcome.rule_2_sync_unknown, true);
+  assert.equal(outcome.rule_2_recovery_unknown, true);
+  assert.equal(outcome.rule_2_agrees, true);
+});
+
 test('契约 v1.2 ②：「订单费用含未逐笔部分」场景下 order_fee_mismatch 的实测结论', async () => {
   const { driver, repository } = openScope();
   const data = dataset();

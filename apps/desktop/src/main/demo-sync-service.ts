@@ -18,8 +18,9 @@
  * R1：订单状态的事实来源是**已确认快照**写下的订单行，读取路径见
  * `./trade/order-state-facts`；意图行只是最小关联行，不是订单状态来源。
  *
- * R2：规则 2 的判据统一为「快照已确认成交」——本类把**同一份**已确认成交证据
- * 交给 #40 恢复对账，因此 #40 与 #61 在规则 2 上得出同一结论。
+ * R2：规则 2 的判据统一为「快照已确认成交」——本类把 **#61 已校验通过的同一份**
+ * 已确认成交证据（`runDemoSync` 的闸门 3 产物 `sync.confirmed_fills`）交给 #40 恢复对账，
+ * 因此 #40 与 #61 在规则 2 上得出同一结论（未校验的原始快照成交不得作为证据）。
  */
 
 import type { SqliteDriver } from '../storage';
@@ -54,9 +55,16 @@ export interface DemoSyncRunOutcome {
   readonly order_facts: readonly OrderStateFact[];
   /** #40 恢复对账报告（喂入同一份已确认成交证据）。 */
   readonly recovery: RecoveryReport;
-  /** 规则 2：#61 与 #40 是否同结论。 */
+  /** 规则 2：#61 与 #40 是否同结论（两侧都是「未知」也算一致）。 */
   readonly rule_2_agrees: boolean;
+  /**
+   * #61 侧的规则 2 结论：`true` = 未知。
+   *
+   * - #61 完成规则检查 → 取 `protection_without_fills` 诊断；
+   * - #61 在闸门 1~3 早退（证据不完整）→ 规则 2 没有结论，记未知侧。
+   */
   readonly rule_2_sync_unknown: boolean;
+  /** #40 侧的规则 2 结论：`true` = 判了规则 2 未知。 */
   readonly rule_2_recovery_unknown: boolean;
 }
 
@@ -95,12 +103,19 @@ export class DemoSyncService {
       now: this.now(),
     });
     const orderFacts = readOrderStateFacts(this.repository, scope);
+    // R2 的证据来源：**#61 已校验通过的那一份已确认成交**（`runDemoSync` 的闸门 3 产物），
+    // 不是未校验的原始快照成交 —— 否则某条成交被 #61 判未知时，#40 仍会把它当成
+    // 已确认证据，两侧就可能得出相反结论（契约 v1.2 ① 的前提）。
     const recovery = recoverAfterRestart(this.driver, scope, {
-      confirmed_fills: toFillEvidence(this.dataset.fills),
+      confirmed_fills: toFillEvidence(sync.confirmed_fills),
     });
-    const rule2SyncUnknown = sync.unknowns.some(
-      row => row.diagnostic === 'protection_without_fills',
-    );
+    // 规则 2 的两侧结论：
+    // - #61 完成规则检查 → 取其 `protection_without_fills` 诊断；
+    // - #61 在闸门 1~3 早退（证据不完整）→ 规则 2 **没有**结论，只能记未知侧，
+    //   不得据此断言「规则 2 成立」。
+    const rule2SyncUnknown = sync.rule_checks_evaluated
+      ? sync.unknowns.some(row => row.diagnostic === 'protection_without_fills')
+      : true;
     const rule2RecoveryUnknown = recovery.unknowns.some(row => row.rule === 2);
     return {
       scope: { mode: scope.mode, account_id: scope.account_id },
@@ -114,9 +129,9 @@ export class DemoSyncService {
   }
 }
 
-/** 快照已确认成交 → #40 规则 2 的判据证据（与 #61 用同一份数据）。 */
+/** 快照已确认成交 → #40 规则 2 的判据证据（与 #61 用同一份已校验数据）。 */
 function toFillEvidence(
-  fills: FakeDemoDataset['fills'],
+  fills: readonly FakeDemoDataset['fills'][number][],
 ): readonly FillEvidence[] {
   return fills.map(fill => ({
     fill_id: fill.fill_id,
