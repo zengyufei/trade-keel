@@ -242,6 +242,41 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 - 未在真实 Electron 进程中启动应用验证 `index.ts:390-410` 的启动路径（无显示环境 / 不启动桌面应用）；该路径经 typecheck、build、`TradeSession.syncDemoSnapshot` 单测与 `DemoSyncService` 单测覆盖。`npm run smoke:app` 未运行。
 - 未用真实交易所 / 虚拟盘费用样本验证「未逐笔 itemize 费用」（本票 fake-only，结论见 §5；owner 已裁定接受该口径）。
 - 已撤回的契约文档措辞不在本 PR 的复核范围；ArchBot 另行独立提审/归档。
+
+## 11. 契约补充 v1.3：R2 比较域修复（PR #198）
+
+§1–10 保留 A/B 冻结历史，源码和测试行号按 §6 的 A 核对；其中 §4 的旧 #61 规则 2 比较域及 §8 的计数由本节更新。实现 C 为 `145bad7ad88a92c3f30d12c47fbcb29c712244e0`，直接父提交 B 为 `4a1b633fddced94b72d7a377e0a562043b514d3d`；证据提交 D 只追加本节，完整 D SHA 与远端核对结果见交付回执。
+
+### 复现 → 修复 → 验证
+
+1. **复现**：在 B 的产品树上只加 wiring 回归，用完整有效 fake 快照（仅 BTC-USDT 仓位及已确认成交）对账；本地有 `pos_demo_eth_0001` 策略仓和两条 active 保护，无本地成交、无快照 ETH 成交或仓位。禁网下跑 `node --test --test-name-pattern='契约 v1.3 R2' test/trade-demo-sync-wiring.test.mjs` 两次，每次退出 1（1 pass、1 fail）：映射仓位对照通过，漏仓案实际仅有 `local_position_not_confirmed`，少了 `protection_without_fills`。
+2. **修复**：`demo-sync.ts:1104-1109` 的完整已验证成交索引按 `instId` 分桶；`:1140-1145` 保留本地未确认仓位诊断；`:1147-1157` 规则 2 只遍历本地策略仓，用同 scope 的覆盖态保护判定，每仓最多报一次。`:1159-1168` 的规则 3 仍用快照仓位及其数量。`recovery.ts:385-393`、`:406-437` 与 `demo-sync-service.ts:101-119` 不改；闸门 1–3 早退、`available:false` 仅报规则 2 pending 的证据语义不变。`demo-sync.ts:1021-1032` 的 `Decimal.equals` 仍严格比较累计手续费，无容差、无例外，保留 owner 接受的 fail-closed 未知。
+3. **矩阵**（C 中 `trade-demo-sync-wiring.test.mjs`，行号经 `git grep -n` 核对）：
+
+| 行号 | 输入 | 断言 |
+|---|---|---|
+| `:414-447` | 完整 BTC 快照漏掉本地 ETH，或有可映射的 ETH 快照仓；同仓两条 active 保护、无 ETH 成交；各同步两次 | 漏仓保留 `local_position_not_confirmed`；映射案仍报 `position_quantity_mismatch`。两案每次均只报一条 `protection_without_fills` 和一条恢复规则 2 unknown；`rule_2_sync_unknown=true`、`rule_2_recovery_unknown=true`、`rule_2_agrees=true`；同步 fail-closed，计数为零且表行不变。 |
+| `:449-471` | 同仓位 / 保护 ID 出现在其他 demo 账户和同账户 sandbox 模式；当前 demo 仓只有 pending 保护 | 仅 `local_position_not_confirmed`，双方规则 2 均为 false、同结论，零写入。 |
+| `:372-412`、`:473-498` | 可映射仓位且快照有成交；以及快照有确认成交但本地无成交 | 两侧均不误报规则 2；另断言无可用证据时只报 pending。 |
+| `:524-553`、`:240-300` | 完整空成交集；对照闸门 1–3 无可用证据 | 完整空集两侧规则 2 unknown；早退保留 `confirmed_fills=[]`、`rule_checks_evaluated=false`、三项比较值为 null，恢复不产出规则 2 unknown；两类同步均零写入。 |
+| `:500-522`、`:555-583` | 外部仓位；订单费用含未逐笔部分 | 外部仓不适用规则 2/3；严格 `order_fee_mismatch` 持续 fail-closed 且零写入。 |
+
+### C 禁网核验与提交边界
+
+以下命令从 `apps/desktop` 运行，均使用 `sandbox-exec -p '(version 1) (deny network*) (allow default)'`。只用本机已缓存工具链（临时链接已移除），不安装或下载依赖；无真实交易 API 或凭证。日志：`/tmp/tk197-v13-*.log`。
+
+| 命令 | 退出码 | 结果 |
+|---|---:|---|
+| `npm run typecheck`、`npm run build` | 各 0 | 类型检查及构建通过 |
+| `node --test test/trade-demo-sync-wiring.test.mjs` | 0 | 17/17 |
+| `node --test test/trade-demo-sync.test.mjs` | 0 | 18/18 |
+| `node --test test/trade-recovery.test.mjs` | 0 | 10/10 |
+| `npm test` | 0 | 577/577；失败、跳过、待办均为 0，内含三扫描 |
+| `npm run scan:trade`、`npm run scan:ipc`、`npm run scan:storage` | 各 0 | 目标分别 88 / 7 / 14，均 0 违规 |
+| `npm run evidence:marker` | 0 | 5 项检查均未泄漏合成标记 |
+| `node ../../output/issue-197/network-probe.mjs` | 0 | `network_probe_result=EPERM` |
+
+提交边界：验收以原 PR base `main` @ `654c3f9386e9a94745b8462cea118a3b48f817fe` 对照。`git diff --name-only "$BASE" "$D" -- docs/architecture` 应为空；`git diff --name-only "$C" "$D"` 应仅有本 README；`git diff f35921c "$C" -- apps/desktop` 仅包含 `src/trade/demo-sync.ts` 的规则 2 修订与 `test/trade-demo-sync-wiring.test.mjs` 的 wiring 矩阵。最终 SHA 与检查实测在原 handoff 回执记录。本交付非审批；下一步 BackendBot 复核，等待 ArchBot 核准后转 ReviewBot。
 - 未在新环境 / CI 上重建依赖（离线工具链复用既有 `node_modules`，未安装 / 下载）。
 - 未验证多命名空间并发 / 多进程同时同步（不在本票范围；单命名空间幂等已测）。
 
