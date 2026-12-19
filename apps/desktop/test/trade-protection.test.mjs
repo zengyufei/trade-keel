@@ -468,6 +468,8 @@ test('用例 5：拒绝放宽时保留原保护（不写库）', () => {
   const row = repository.getProtection(SCOPE, created.protection_id);
   assert.equal(row.trigger_price, '96.00000000');
   assert.equal(row.state, 'active');
+  assert.deepEqual(repository.listAuditEvents(SCOPE, { entity_type: 'protection', entity_id: created.protection_id }), [],
+    '实际建立和收紧均无可透传的请求标识，不写伪造审计');
 });
 
 test('用例 5：trailing 锚点跨到反侧被拒，原锚点保留', () => {

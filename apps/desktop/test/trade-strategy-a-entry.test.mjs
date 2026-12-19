@@ -124,12 +124,22 @@ test('#35 候选授权提示不能替代同一账户的持久化产品授权', c
   assert.equal(calls.length, 0);
   assert.equal(counts(db).risk_state, 0);
   assert.deepEqual(service.enter(input), result);
-  const events = db.all(`SELECT payload FROM audit_events WHERE mode = ? AND account_id = ? AND request_id = ?
-    AND action = 'risk.reject' AND reason_code = 'product_unauthorized'`, [SCOPE.mode, SCOPE.account_id, input.request_id]);
-  assert.ok(events.some(event => {
-    const payload = JSON.parse(event.payload);
-    return payload?.base_ccy === 'SOL' && payload?.product === 'perp';
-  }));
+  const repository = new TradeRepository(db, SCOPE);
+  const events = repository.listAuditEvents(SCOPE, { request_id: input.request_id, intent_id: result.intent.client_intent_id });
+  assert.deepEqual(events.map(event => event.action), ['risk.reject', 'risk.reject']);
+  const [authorization, receipt] = events;
+  assert.equal(authorization.actor, 'strategy_a');
+  assert.equal(authorization.mode, SCOPE.mode);
+  assert.equal(authorization.account_id, SCOPE.account_id);
+  assert.equal(authorization.occurred_at, input.now);
+  assert.equal(authorization.request_id, input.request_id);
+  assert.equal(authorization.entity_id, result.intent.client_intent_id);
+  assert.equal(authorization.reason_code, 'product_unauthorized');
+  assert.equal(authorization.before_state, null);
+  assert.equal(authorization.after_state, null);
+  assert.equal(JSON.parse(authorization.payload).base_ccy, 'SOL');
+  assert.equal(JSON.parse(authorization.payload).product, 'perp');
+  assert.equal(JSON.parse(receipt.after_state).client_intent_id, result.intent.client_intent_id);
 });
 
 test('AC1/AC4 29.999 秒提交一次，保留实际确认及同作用域全成证据', context => {
@@ -230,6 +240,8 @@ for (const { base, expected } of [{ base: 'BTC', expected: 'display_only' }, { b
     const port = {
       all: db.all.bind(db),
       get: db.get.bind(db),
+      assertSafeAuditIdentifier: db.assertSafeAuditIdentifier.bind(db),
+      sanitizeAuditJson: db.sanitizeAuditJson.bind(db),
       run(sql, params) {
         const result = db.run(sql, params);
         if (!lockChecked && sql.includes('INSERT INTO risk_state')) {

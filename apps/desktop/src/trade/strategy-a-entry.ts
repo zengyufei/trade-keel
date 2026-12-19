@@ -151,7 +151,7 @@ export class StrategyAEntry {
     assertTimestamp(input.now, 'now');
     const closeMs = Date.parse(input.trigger_close_at);
     const base = input.base_ccy.trim().toUpperCase();
-    if (Date.parse(input.now) < closeMs || base === '' || !input.request_id.trim()) {
+    if (Date.parse(input.now) < closeMs || base === '' || typeof input.request_id !== 'string' || !input.request_id.trim()) {
       throw new TradeError('trade_invalid_argument', '入场收盘时间、基础币或请求标识无效', {});
     }
     const eventId = `evt_a_entry:${base}:${closeMs}`;
@@ -535,27 +535,36 @@ export class StrategyAEntry {
     reason: string | null,
     outcomes?: SameCoinDecision['outcomes'],
   ) {
-    this.db.run(
-      `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type,
-          entity_id, request_id, before_state, after_state, reason_code, payload)
-       VALUES (?, ?, ?, ?, 'strategy_a', ?, 'order_intent', ?, ?, NULL, ?, ?, ?)`,
-      [this.scope.mode, this.scope.account_id, eventId, input.now,
-        reason !== null || receipt.kind === 'display_only' ? 'risk.reject' : 'order_intent.submit',
-        receipt.kind === 'intent' ? receipt.client_intent_id : eventId, input.request_id, JSON.stringify(receipt), reason,
-        outcomes === undefined ? null : JSON.stringify({ outcomes })],
-    );
+    this.repository.appendAuditEvent(this.scope, {
+      event_id: eventId,
+      occurred_at: input.now,
+      actor: 'strategy_a',
+      action: reason !== null || receipt.kind === 'display_only' ? 'risk.reject' : 'order_intent.submit',
+      entity_type: 'order_intent',
+      entity_id: receipt.kind === 'intent' ? receipt.client_intent_id : eventId,
+      request_id: input.request_id,
+      before_state: null,
+      after_state: JSON.stringify(receipt),
+      reason_code: reason,
+      payload: outcomes === undefined ? null : JSON.stringify({ outcomes }),
+    });
   }
 
   private recordRiskRejection(input: Pick<StrategyAEntryInput, 'now' | 'request_id'>, reason: string | null,
     detail: string, eventId: string): void {
-    this.db.run(
-      `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
-       request_id, before_state, after_state, reason_code, payload)
-       VALUES (?, ?, ?, ?, 'strategy_a', 'risk.reject', 'risk_state', ?, ?, NULL, NULL, ?, ?)`,
-      [this.scope.mode, this.scope.account_id, `${eventId}:risk.reject`, input.now,
-        `${this.scope.mode}:${this.scope.account_id}`, input.request_id, reason,
-        JSON.stringify({ detail })],
-    );
+    this.repository.appendAuditEvent(this.scope, {
+      event_id: `${eventId}:risk.reject`,
+      occurred_at: input.now,
+      actor: 'strategy_a',
+      action: 'risk.reject',
+      entity_type: 'risk_state',
+      entity_id: `${this.scope.mode}:${this.scope.account_id}`,
+      request_id: input.request_id,
+      before_state: null,
+      after_state: null,
+      reason_code: reason,
+      payload: JSON.stringify({ detail }),
+    });
   }
 
   private releaseAfterReconcile(intent: OrderIntentResumeReport['intent'], now: string) {

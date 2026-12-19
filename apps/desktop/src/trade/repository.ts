@@ -22,9 +22,11 @@ export interface TradeSqlPort {
   run(sql: string, params?: readonly TradeSqlValue[]): { changes: number };
   get<T = unknown>(sql: string, params?: readonly TradeSqlValue[]): T | undefined;
   all<T = unknown>(sql: string, params?: readonly TradeSqlValue[]): T[];
+  sanitizeAuditJson(value: object): string;
+  assertSafeAuditIdentifier(value: string): void;
 }
 
-export interface AuditEventRow {
+export interface AuditEventRow extends TradeScope {
   readonly event_id: string;
   readonly occurred_at: string;
   readonly actor: string;
@@ -36,6 +38,14 @@ export interface AuditEventRow {
   readonly after_state: string | null;
   readonly reason_code: string | null;
   readonly payload: string | null;
+}
+
+export interface AuditEventFilter {
+  readonly request_id?: string;
+  readonly intent_id?: string;
+  readonly entity_type?: string;
+  readonly entity_id?: string;
+  readonly limit?: number;
 }
 
 /** 支持事务的端口（真实驱动满足；测试替身可以只实现读）。 */
@@ -198,6 +208,19 @@ function normalizeLimit(limit: number | undefined): number {
   return Math.min(limit, MAX_LIST_LIMIT);
 }
 
+function parseAuditJson(value: string | null): object | null {
+  if (value === null) return null;
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (parsed !== null && typeof parsed === 'object') return parsed;
+    } catch {
+      // 统一报错，不回显原文。
+    }
+  }
+  throw new TradeError('trade_invalid_argument', '审计状态必须是 JSON 对象或显式 null', {});
+}
+
 export class TradeRepository {
   private readonly db: TradeSqlPort;
   private readonly boundScope: TradeScope;
@@ -226,25 +249,74 @@ export class TradeRepository {
     return body();
   }
 
-  appendAuditEvent(scope: TradeScope, input: {
-    readonly event_id: string; readonly occurred_at: string; readonly actor: string; readonly action: string;
-    readonly entity_type: string; readonly entity_id: string; readonly request_id: string;
-    readonly before_state: string | null; readonly after_state: string | null;
-    readonly reason_code: string | null; readonly payload: string | null;
-  }, options: { readonly idempotent?: boolean } = {}): void {
+  appendAuditEvent(scope: TradeScope, input: Omit<AuditEventRow, keyof TradeScope>,
+    options: { readonly idempotent?: boolean } = {}): void {
     this.assertScope(scope);
+    for (const field of ['event_id', 'occurred_at', 'actor', 'action', 'entity_type', 'entity_id', 'request_id'] as const) {
+      const value = input[field];
+      if (typeof value !== 'string' || value.trim() === '') {
+        throw new TradeError('trade_invalid_argument', `审计事件字段 ${field} 缺失或为空`, { field });
+      }
+    }
+    if (!Number.isFinite(Date.parse(input.occurred_at))) {
+      throw new TradeError('trade_invalid_argument', '审计事件时间无效', { field: 'occurred_at' });
+    }
+    for (const field of ['before_state', 'after_state'] as const) {
+      if (!Object.hasOwn(input, field) || input[field] === undefined) {
+        throw new TradeError('trade_invalid_argument', `审计事件字段 ${field} 必须显式提供`, { field });
+      }
+    }
+    const sanitize = (value: string | null): string | null => {
+      const parsed = parseAuditJson(value);
+      return parsed === null ? null : this.db.sanitizeAuditJson(parsed);
+    };
+    for (const value of [this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action,
+      input.entity_type, input.entity_id, input.request_id, input.reason_code]) {
+      if (value !== null) this.db.assertSafeAuditIdentifier(value);
+    }
+    const beforeState = sanitize(input.before_state);
+    const afterState = sanitize(input.after_state);
+    const payload = sanitize(input.payload);
     this.db.run(
       `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)${options.idempotent ? ' ON CONFLICT (mode, account_id, event_id) DO NOTHING' : ''}`,
-      [this.boundScope.mode, this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action, input.entity_type, input.entity_id, input.request_id, input.before_state, input.after_state, input.reason_code, input.payload],
+      [this.boundScope.mode, this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action, input.entity_type, input.entity_id, input.request_id, beforeState, afterState, input.reason_code, payload],
     );
   }
 
   findAuditEventByRequest(scope: TradeScope, requestId: string, action: string, entityType: string): AuditEventRow | undefined {
     this.assertScope(scope);
     return this.db.get<AuditEventRow>(
-      `SELECT event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload
+      `SELECT mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload
        FROM audit_events WHERE mode = ? AND account_id = ? AND request_id = ? AND action = ? AND entity_type = ? LIMIT 1`,
       [this.boundScope.mode, this.boundScope.account_id, requestId, action, entityType],
+    );
+  }
+
+  listAuditEvents(scope: TradeScope, filter: AuditEventFilter = {}): AuditEventRow[] {
+    this.assertScope(scope);
+    const clauses = ['mode = ?', 'account_id = ?'];
+    const params: TradeSqlValue[] = [this.boundScope.mode, this.boundScope.account_id];
+    if (filter.request_id !== undefined) {
+      clauses.push('request_id = ?');
+      params.push(filter.request_id);
+    }
+    if (filter.intent_id !== undefined) {
+      clauses.push("entity_type = 'order_intent'", 'entity_id = ?');
+      params.push(filter.intent_id);
+    }
+    if (filter.entity_type !== undefined) {
+      clauses.push('entity_type = ?');
+      params.push(filter.entity_type);
+    }
+    if (filter.entity_id !== undefined) {
+      clauses.push('entity_id = ?');
+      params.push(filter.entity_id);
+    }
+    params.push(normalizeLimit(filter.limit));
+    return this.db.all<AuditEventRow>(
+      `SELECT mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload
+       FROM audit_events WHERE ${clauses.join(' AND ')} ORDER BY julianday(occurred_at) ASC, rowid ASC LIMIT ?`,
+      params,
     );
   }
 

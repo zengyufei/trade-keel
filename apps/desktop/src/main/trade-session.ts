@@ -178,31 +178,17 @@ export class TradeSession implements TradeSessionPort {
       });
     }
     const clientIntentId = this.nextIntentId();
-    let result;
-    try {
-      result = this.desk.submit({
-        client_intent_id: clientIntentId,
-        client_order_id: `${MANUAL_ORDER_ID_PREFIX}${clientIntentId}`,
-        instId: request.inst_id,
-        side: request.side,
-        order_type: request.order_type,
-        limit_price: request.limit_price,
-        quantity: request.quantity,
-        reference_price: sample.reference_price,
-        slippage_rate: request.slippage_rate,
-      });
-    } catch (error) {
-      if (error instanceof TradeError && error.code === 'trade_state_conflict' && typeof error.detail.reason_code === 'string') {
-        this.driver.run(
-          `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
-             request_id, before_state, after_state, reason_code, payload)
-           VALUES (?, ?, ?, ?, 'manual', 'risk.reject', 'risk_state', ?, ?, NULL, NULL, ?, NULL)`,
-          [this.mode, this.accountId, `risk.reject:${clientIntentId}`, this.nowIso(),
-            `${this.mode}:${this.accountId}`, clientIntentId, error.detail.reason_code],
-        );
-      }
-      throw error;
-    }
+    const result = this.desk.submit({
+      client_intent_id: clientIntentId,
+      client_order_id: `${MANUAL_ORDER_ID_PREFIX}${clientIntentId}`,
+      instId: request.inst_id,
+      side: request.side,
+      order_type: request.order_type,
+      limit_price: request.limit_price,
+      quantity: request.quantity,
+      reference_price: sample.reference_price,
+      slippage_rate: request.slippage_rate,
+    });
     return {
       client_intent_id: result.client_intent_id,
       state: result.state,
