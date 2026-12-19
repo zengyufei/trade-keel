@@ -71,7 +71,8 @@ export type RecoveryPendingNote =
   | 'protection_not_confirmed_yet'
   | 'protection_row_absent'
   | 'exit_plan_missing'
-  | 'exit_plan_incomplete';
+  | 'exit_plan_incomplete'
+  | 'rule_2_requires_confirmed_fills';
 
 export interface RecoveryProtectionReport {
   readonly kind: ProtectionKind;
@@ -193,6 +194,15 @@ export interface SizingPlanInput {
 export interface RecoveryOptions {
   /** 各持仓的尺寸结果；缺省时预算占用里的计划风险为空。 */
   readonly sizing_plans?: readonly SizingPlanInput[];
+  /**
+   * **快照已确认成交**（#61 demo-sync 口径）：规则 2 的唯一判据来源。
+   *
+   * 契约补充说明 v1.2 ①：规则 2 判据统一为「快照已确认成交」，不采用
+   * 「本地成交表为空」。缺省（没有已确认快照证据）时**不得据此判缺成交**：
+   * 只报 `rule_2_requires_confirmed_fills`（边界），不产出规则 2 的未知结论，
+   * 也不得出相反结论（不得声称「有成交」）。
+   */
+  readonly confirmed_fills?: readonly FillEvidence[];
 }
 
 // ------------------------------------------------------------------ SQL 读取
@@ -361,6 +371,14 @@ export function recoverAfterRestart(
     bucket.push(fill);
     fillsByInst.set(fill.instId, bucket);
   }
+  // 规则 2 的判据来源：快照已确认成交（缺省 = 无已确认快照证据）。
+  const confirmedEvidenceAvailable = options.confirmed_fills !== undefined;
+  const confirmedFillsByInst = new Map<string, FillEvidence[]>();
+  for (const fill of options.confirmed_fills ?? []) {
+    const bucket = confirmedFillsByInst.get(fill.instId) ?? [];
+    bucket.push(fill);
+    confirmedFillsByInst.set(fill.instId, bucket);
+  }
   const reconciledByInst = new Map<string, FillEvidence[]>();
   for (const fill of reconciliation.reconciled) {
     const bucket = reconciledByInst.get(fill.instId) ?? [];
@@ -389,13 +407,21 @@ export function recoverAfterRestart(
     // 规则 2 / 3 / 5：只对策略持仓判定（外部仓位的数量不来自本机成交）。
     if (position.ownership === 'strategy') {
       const hasActiveProtection = positionProtections.some(row => row.state === 'active');
-      if (hasActiveProtection && instFills.length === 0) {
-        unknowns.push({
-          rule: 2,
-          reason_code: 'unknown_state_reconcile_required',
-          entity: `position:${position.position_id}`,
-          detail: '存在已生效保护但该持仓没有任何成交记录',
-        });
+      // 规则 2：判据统一为「快照已确认成交」（契约补充说明 v1.2 ①），与 #61 demo-sync 同一口径。
+      // - 有已确认快照证据：按该证据判定（与 #61 得出同一结论）；
+      // - 没有已确认快照证据：本地成交表为空**不得**据此判缺成交，只报边界（pending）。
+      if (confirmedEvidenceAvailable) {
+        const confirmed = confirmedFillsByInst.get(position.instId) ?? [];
+        if (hasActiveProtection && confirmed.length === 0) {
+          unknowns.push({
+            rule: 2,
+            reason_code: 'unknown_state_reconcile_required',
+            entity: `position:${position.position_id}`,
+            detail: '存在已生效保护但该持仓没有任何已确认成交记录',
+          });
+        }
+      } else if (hasActiveProtection) {
+        pending.push('rule_2_requires_confirmed_fills');
       }
       for (const protection of positionProtections) {
         if (Decimal.parse(protection.quantity).compare(positionQuantity) > 0) {

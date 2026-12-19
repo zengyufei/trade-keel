@@ -283,7 +283,19 @@ test('用例 3：六条被破坏的不变量逐条标 unknown_state_reconcile_re
       created_at: '2026-12-07T00:00:00Z',
       updated_at: '2026-12-07T00:00:00Z',
     });
-    const report = recoverAfterRestart(driver, SCOPE);
+    // 契约补充说明 v1.2 ①：规则 2 的判据统一为「快照已确认成交」。
+    // 没有已确认快照证据时**不得**据本地成交表为空判缺成交（只报边界 pending）。
+    const withoutEvidence = recoverAfterRestart(driver, SCOPE);
+    assert.equal(
+      withoutEvidence.unknowns.filter(unknown => unknown.rule === 2).length,
+      0,
+      '没有已确认快照证据时不得判缺成交',
+    );
+    const orphanReport = withoutEvidence.positions.find(row => row.position_id === 'pos-orphan');
+    assert.ok(orphanReport.pending.includes('rule_2_requires_confirmed_fills'));
+
+    // 有已确认快照证据（该品种无已确认成交）→ 规则 2 必须被标记。
+    const report = recoverAfterRestart(driver, SCOPE, { confirmed_fills: [] });
     assert.equal(report.unknown_state, true);
     const orphan = report.unknowns.find(unknown => unknown.rule === 2);
     assert.ok(orphan, '规则 2 必须被标记');

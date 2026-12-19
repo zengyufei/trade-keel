@@ -56,6 +56,15 @@ export const DEMO_SYNC_SNAPSHOT_SOURCE = 'demo_fake_confirmed' as const;
  */
 export const DEMO_SYNC_MAX_DATA_AGE_MS = 60_000;
 
+/**
+ * 同步路径写入的意图行角色：**最小关联行**（R1 / #197）。
+ *
+ * 意图行只为满足 `orders.intent_id` 外键而存在，**不承载订单状态**：
+ * 订单的成交事实以「已确认快照」为唯一来源，读取路径见 `./order-state-facts`。
+ * 该行状态沿用仓储既有 `awaiting_submit`，本票不改写 #60 的意图状态机。
+ */
+export const DEMO_SYNC_INTENT_ROLE = 'link_only';
+
 /** 逐实体确认状态：只有 `confirmed` 可以作为已确认证据。 */
 export type ExchangeConfirmation = 'confirmed' | 'unconfirmed';
 
@@ -1223,7 +1232,11 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
         input.repository.ensureOrderIntent(
           scope,
           order.intent_id,
-          JSON.stringify({ source: 'demo_sync', entity: order.value.entity_id }),
+          JSON.stringify({
+            source: 'demo_sync',
+            role: DEMO_SYNC_INTENT_ROLE,
+            entity: order.value.entity_id,
+          }),
           order.value.created_at,
         );
         input.repository.insertOrder(scope, {

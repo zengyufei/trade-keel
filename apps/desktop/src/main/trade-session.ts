@@ -12,6 +12,8 @@
  */
 
 import { SqliteDriver } from '../storage';
+import { buildLocalDemoDataset } from './demo-sync-fixture';
+import { DemoSyncService, type DemoSyncRunOutcome } from './demo-sync-service';
 import { TradeError } from '../trade/errors';
 import { normalizeHaltFlags } from '../trade/account-risk';
 import {
@@ -208,6 +210,25 @@ export class TradeSession implements TradeSessionPort {
       state: result.state,
       message: result.message,
     };
+  }
+
+  /**
+   * #197 接线：虚拟盘只读同步（**仅 demo 模式**）。
+   *
+   * 调用方在主进程 trade 服务层内：注入本地 fake-only 合成快照端口，
+   * **不新增渲染侧 IPC 通道**（渲染进程不触发同步），也不新增任何下单 / 撤单入口。
+   */
+  async syncDemoSnapshot(): Promise<DemoSyncRunOutcome | null> {
+    if (this.mode !== 'demo') return null;
+    const now = this.nowIso();
+    const dataset = buildLocalDemoDataset(makeScope(this.mode, this.accountId), now);
+    const service = new DemoSyncService({
+      driver: this.driver,
+      repository: this.repository,
+      dataset,
+      now: () => now,
+    });
+    return service.syncOnce();
   }
 
   /** 撤销未成交完的委托（只有沙盘可执行）。 */
