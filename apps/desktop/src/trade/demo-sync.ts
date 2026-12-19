@@ -1144,18 +1144,22 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
   }
 
-  // 4.5b T2 不变量 2 / 3：已生效保护必须有成交支撑；任何保护数量不得超过持仓数量。
+  // 4.5b T2 不变量 2：与 #40 一样逐一检查本地策略持仓，包括快照中未出现的持仓。
+  for (const position of localPositions) {
+    if (position.ownership !== 'strategy' || confirmedFillsByInstrument.has(position.instId)) continue;
+    const hasCoveringProtection = localProtections.some(row =>
+      row.position_id === position.position_id &&
+      (PROTECTION_COVERING_STATES as readonly string[]).includes(row.state),
+    );
+    if (hasCoveringProtection) {
+      unknowns.push(unknown('protection_without_fills', position.position_id));
+    }
+  }
+
+  // T2 不变量 3：任何保护数量不得超过快照持仓数量。
   for (const position of positions) {
     if (position.ownership !== 'strategy') continue;
     const positionProtections = localProtections.filter(row => row.position_id === position.position_id);
-    if (positionProtections.length === 0) continue;
-    const hasCoveringProtection = positionProtections.some(row =>
-      (PROTECTION_COVERING_STATES as readonly string[]).includes(row.state),
-    );
-    const hasConfirmedFills = (confirmedFillsByInstrument.get(position.instId) ?? []).length > 0;
-    if (hasCoveringProtection && !hasConfirmedFills) {
-      unknowns.push(unknown('protection_without_fills', position.position_id));
-    }
     for (const protection of positionProtections) {
       if (Decimal.parse(protection.quantity).compare(Decimal.parse(position.quantity)) > 0) {
         unknowns.push(unknown('protection_exceeds_position', protection.protection_id));

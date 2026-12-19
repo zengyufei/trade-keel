@@ -115,10 +115,10 @@ function ethPosition(overrides = {}) {
   };
 }
 
-function upsertLocalPosition(repository, position) {
-  repository.upsertPosition(SCOPE, {
-    mode: SCOPE.mode,
-    account_id: SCOPE.account_id,
+function upsertLocalPosition(repository, position, scope = SCOPE) {
+  repository.upsertPosition(scope, {
+    mode: scope.mode,
+    account_id: scope.account_id,
     position_id: position.position_id,
     instId: position.instId,
     base_ccy: position.base_ccy,
@@ -136,10 +136,10 @@ function upsertLocalPosition(repository, position) {
   });
 }
 
-function upsertLocalProtection(repository, protection) {
-  repository.upsertProtection(SCOPE, {
-    mode: SCOPE.mode,
-    account_id: SCOPE.account_id,
+function upsertLocalProtection(repository, protection, scope = SCOPE) {
+  repository.upsertProtection(scope, {
+    mode: scope.mode,
+    account_id: scope.account_id,
     protection_id: protection.protection_id,
     position_id: protection.position_id,
     kind: protection.kind ?? 'stop_loss',
@@ -409,6 +409,65 @@ test('R2 规则 2：#61 与 #40 同结论（场景 A 都有成交 / 场景 B 快
     assert.equal(outcome.rule_2_sync_unknown, true);
     assert.equal(outcome.rule_2_recovery_unknown, true);
   }
+});
+
+for (const mapped of [false, true]) {
+  test(`契约 v1.3 R2：${mapped ? '快照有映射 ETH 仓' : '快照漏掉本地 ETH 仓'}，规则 2 逐仓只报一次`, async t => {
+    const { driver, repository } = openScope();
+    t.after(() => driver.close());
+    const data = dataset(); // 完整有效的 BTC 仓位与成交不能作为 ETH 的成交证据。
+    const position = ethPosition();
+    if (mapped) data.positions.push(position);
+    upsertLocalPosition(repository, position);
+    for (const kind of ['stop_loss', 'take_profit']) {
+      upsertLocalProtection(repository, {
+        protection_id: `prot_eth_${kind}`, position_id: position.position_id, kind, quantity: position.quantity,
+      });
+    }
+    const before = syncRows(driver);
+    const protections = repository.listAllProtections(SCOPE);
+    assert.deepEqual(repository.listAllFills(SCOPE), []);
+    const service = makeService(driver, repository, data);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const outcome = await service.syncOnce();
+      const positionDiagnostic = mapped ? 'position_quantity_mismatch' : 'local_position_not_confirmed';
+      assertFailClosed(outcome.sync, [positionDiagnostic, 'protection_without_fills']);
+      assert.deepEqual(outcome.sync.unknowns.map(row => row.entity), [position.position_id, position.position_id]);
+      assert.equal(outcome.sync.rule_checks_evaluated, true);
+      assert.deepEqual(outcome.sync.confirmed_fills.map(row => row.instId), ['BTC-USDT']);
+      assert.equal(outcome.rule_2_sync_unknown, true);
+      assert.equal(outcome.rule_2_recovery_unknown, true);
+      assert.equal(outcome.rule_2_agrees, true);
+      assert.deepEqual(outcome.recovery.unknowns.filter(row => row.rule === 2).map(row => row.entity),
+        [`position:${position.position_id}`]);
+      assert.deepEqual(syncRows(driver), before);
+      assert.deepEqual(repository.listAllProtections(SCOPE), protections);
+    }
+  });
+}
+
+test('契约 v1.3 R2：同 ID 的跨账户 / 模式保护不计入本地仓，pending 不算生效', async t => {
+  const { driver, repository } = openScope();
+  t.after(() => driver.close());
+  const position = ethPosition();
+  const protection = {
+    protection_id: 'prot_eth_scoped', position_id: position.position_id, quantity: position.quantity,
+  };
+  upsertLocalPosition(repository, position);
+  upsertLocalProtection(repository, { ...protection, state: 'pending' });
+  for (const scope of [makeScope('demo', 'acct_other'), makeScope('sandbox', SCOPE.account_id)]) {
+    const other = new TradeRepository(driver, scope);
+    upsertLocalPosition(other, position, scope);
+    upsertLocalProtection(other, protection, scope);
+  }
+  const before = syncRows(driver);
+  const outcome = await makeService(driver, repository).syncOnce();
+  assertFailClosed(outcome.sync, ['local_position_not_confirmed']);
+  assert.equal(outcome.sync.rule_checks_evaluated, true);
+  assert.equal(outcome.rule_2_sync_unknown, false);
+  assert.equal(outcome.rule_2_recovery_unknown, false);
+  assert.equal(outcome.rule_2_agrees, true);
+  assert.deepEqual(syncRows(driver), before);
 });
 
 test('契约 v1.2 ①：本地无成交但快照已确认成交时，不得判缺成交（不反向误报）', async () => {
