@@ -191,18 +191,29 @@ export interface SizingPlanInput {
   readonly outcome: EntrySizingOutcome;
 }
 
+/**
+ * **快照已确认成交**证据（#61 demo-sync 口径）：规则 2 的唯一判据来源。
+ *
+ * 证据**可用性**显式表达，#40 不从「数组是否为空 / 是否存在」猜测：
+ * - `available: false` → **未取得完整已确认证据**（例如 #61 在闸门 1~3 早退）：
+ *   只报边界 `rule_2_requires_confirmed_fills`，**不产出规则 2 的未知结论**，
+ *   也不得出相反结论（不得声称「有成交」）。
+ * - `available: true` → 证据完整（`fills` 可为空 = 已确认无成交）：按集合判定规则 2。
+ */
+export type RecoveryConfirmedEvidence =
+  | { readonly available: false }
+  | { readonly available: true; readonly fills: readonly FillEvidence[] };
+
 export interface RecoveryOptions {
   /** 各持仓的尺寸结果；缺省时预算占用里的计划风险为空。 */
   readonly sizing_plans?: readonly SizingPlanInput[];
   /**
-   * **快照已确认成交**（#61 demo-sync 口径）：规则 2 的唯一判据来源。
+   * 规则 2 的判据来源（契约补充说明 v1.2 ①）。
    *
-   * 契约补充说明 v1.2 ①：规则 2 判据统一为「快照已确认成交」，不采用
-   * 「本地成交表为空」。缺省（没有已确认快照证据）时**不得据此判缺成交**：
-   * 只报 `rule_2_requires_confirmed_fills`（边界），不产出规则 2 的未知结论，
-   * 也不得出相反结论（不得声称「有成交」）。
+   * 缺省 = 未取得完整已确认快照证据（与 `available: false` 同义）：此时**不得**
+   * 据本地成交表为空判缺成交，只报边界 pending，不产出规则 2 的未知结论。
    */
-  readonly confirmed_fills?: readonly FillEvidence[];
+  readonly confirmed_evidence?: RecoveryConfirmedEvidence;
 }
 
 // ------------------------------------------------------------------ SQL 读取
@@ -371,10 +382,11 @@ export function recoverAfterRestart(
     bucket.push(fill);
     fillsByInst.set(fill.instId, bucket);
   }
-  // 规则 2 的判据来源：快照已确认成交（缺省 = 无已确认快照证据）。
-  const confirmedEvidenceAvailable = options.confirmed_fills !== undefined;
+  // 规则 2 的判据来源：显式的完整快照证据；缺省 / available:false = 证据缺失边界。
+  const confirmedEvidence = options.confirmed_evidence ?? { available: false as const };
+  const confirmedEvidenceAvailable = confirmedEvidence.available;
   const confirmedFillsByInst = new Map<string, FillEvidence[]>();
-  for (const fill of options.confirmed_fills ?? []) {
+  for (const fill of confirmedEvidence.available ? confirmedEvidence.fills : []) {
     const bucket = confirmedFillsByInst.get(fill.instId) ?? [];
     bucket.push(fill);
     confirmedFillsByInst.set(fill.instId, bucket);

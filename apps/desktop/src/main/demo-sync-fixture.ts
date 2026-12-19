@@ -22,11 +22,19 @@ const PRICE = '99.50000000';
 const QUANTITY = '0.40000000';
 const FEE_AMOUNT = '0.01990000';
 
-/** 合成一个命名空间的虚拟盘已确认快照（观测时刻由调用方给出，保证新鲜度可判）。 */
-export function buildLocalDemoDataset(scope: TradeScope, observedAt: string): FakeDemoDataset {
+const FROZEN_DEMO_FACT_TIME = '2026-01-01T00:00:00Z';
+export const LOCAL_DEMO_ORDER_ID = 'ord_demo_local_0001';
+export const LOCAL_DEMO_EXCHANGE_ORDER_ID = 'demo_order_local_0001';
+
+/** 合成一个命名空间的虚拟盘已确认快照（观测时刻与实体事实时间分离）。 */
+export function buildLocalDemoDataset(
+  scope: TradeScope,
+  observedAt: string,
+  factAt = FROZEN_DEMO_FACT_TIME,
+): FakeDemoDataset {
   const order: ExchangeConfirmedOrder = {
-    entity_id: 'demo_order_local_0001',
-    client_order_id: 'ord_demo_local_0001',
+    entity_id: LOCAL_DEMO_EXCHANGE_ORDER_ID,
+    client_order_id: LOCAL_DEMO_ORDER_ID,
     instId: INSTRUMENT,
     side: 'buy',
     order_type: 'limit',
@@ -37,7 +45,7 @@ export function buildLocalDemoDataset(scope: TradeScope, observedAt: string): Fa
     average_price: PRICE,
     fee_total: FEE_AMOUNT,
     currency: 'USDT',
-    created_at: observedAt,
+    created_at: factAt,
     updated_at: observedAt,
     confirmation: 'confirmed',
   };
@@ -53,7 +61,7 @@ export function buildLocalDemoDataset(scope: TradeScope, observedAt: string): Fa
     fee_amount: FEE_AMOUNT,
     fee_currency: 'USDT',
     liquidity: 'taker',
-    filled_at: observedAt,
+    filled_at: factAt,
     confirmation: 'confirmed',
   };
   const position: ExchangeConfirmedPosition = {
@@ -70,7 +78,7 @@ export function buildLocalDemoDataset(scope: TradeScope, observedAt: string): Fa
     realized_pnl: '0',
     margin: '0',
     leverage: '1',
-    opened_at: observedAt,
+    opened_at: factAt,
     updated_at: observedAt,
     confirmation: 'confirmed',
   };

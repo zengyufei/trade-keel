@@ -253,12 +253,7 @@ export interface DemoSyncResult {
    * 前提会被破坏（#61 判未知的实体不得被 #40 当成已确认证据）。
    */
   readonly confirmed_fills: readonly ExchangeConfirmedFill[];
-  /**
-   * 是否已走到交叉对账（4.x）并完成规则 2 / 3 的判定。
-   *
-   * `false` = 在闸门 1~3 早退（证据不完整），规则 2 **没有**结论；
-   * 调用方不得据此断言「规则 2 成立」，只能断言「未知」。
-   */
+  /** #61 已完成规则检查时为 true；闸门 1~3 早退时为 false。 */
   readonly rule_checks_evaluated: boolean;
 }
 
@@ -955,7 +950,9 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     else accountReport = validated.value;
   }
   if (unknowns.length > 0 || accountReport === null) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null, fills, false);
+    // 闸门 3 任一实体不合规即整批证据不可用：即使此前有单条已通过校验的成交，
+    // 也不得把部分集合泄给 #40 当作完整已确认证据。
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   const accountSummary: DemoSyncAccountSummary | null =

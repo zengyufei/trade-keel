@@ -55,17 +55,12 @@ export interface DemoSyncRunOutcome {
   readonly order_facts: readonly OrderStateFact[];
   /** #40 恢复对账报告（喂入同一份已确认成交证据）。 */
   readonly recovery: RecoveryReport;
-  /** 规则 2：#61 与 #40 是否同结论（两侧都是「未知」也算一致）。 */
-  readonly rule_2_agrees: boolean;
-  /**
-   * #61 侧的规则 2 结论：`true` = 未知。
-   *
-   * - #61 完成规则检查 → 取 `protection_without_fills` 诊断；
-   * - #61 在闸门 1~3 早退（证据不完整）→ 规则 2 没有结论，记未知侧。
-   */
-  readonly rule_2_sync_unknown: boolean;
-  /** #40 侧的规则 2 结论：`true` = 判了规则 2 未知。 */
-  readonly rule_2_recovery_unknown: boolean;
+  /** 规则 2：两侧都完成实际规则检查且结论相同；早退时为 `null`（未比较）。 */
+  readonly rule_2_agrees: boolean | null;
+  /** #61 侧规则 2 结论：`true` / `false`；早退时为 `null`（未比较）。 */
+  readonly rule_2_sync_unknown: boolean | null;
+  /** #40 侧规则 2 结论：`true` / `false`；早退时为 `null`（未比较）。 */
+  readonly rule_2_recovery_unknown: boolean | null;
 }
 
 export class DemoSyncService {
@@ -107,22 +102,27 @@ export class DemoSyncService {
     // 不是未校验的原始快照成交 —— 否则某条成交被 #61 判未知时，#40 仍会把它当成
     // 已确认证据，两侧就可能得出相反结论（契约 v1.2 ① 的前提）。
     const recovery = recoverAfterRestart(this.driver, scope, {
-      confirmed_fills: toFillEvidence(sync.confirmed_fills),
+      confirmed_evidence: sync.rule_checks_evaluated
+        ? { available: true, fills: toFillEvidence(sync.confirmed_fills) }
+        : { available: false },
     });
-    // 规则 2 的两侧结论：
-    // - #61 完成规则检查 → 取其 `protection_without_fills` 诊断；
-    // - #61 在闸门 1~3 早退（证据不完整）→ 规则 2 **没有**结论，只能记未知侧，
-    //   不得据此断言「规则 2 成立」。
+    // 只有两侧都实际完成规则 2 判定时才比较；早退 = 证据不完整，不伪装成
+    // agrees=true/false 的业务结论。这里用 null 明确表达「未比较」。
     const rule2SyncUnknown = sync.rule_checks_evaluated
       ? sync.unknowns.some(row => row.diagnostic === 'protection_without_fills')
-      : true;
-    const rule2RecoveryUnknown = recovery.unknowns.some(row => row.rule === 2);
+      : null;
+    const rule2RecoveryUnknown = sync.rule_checks_evaluated
+      ? recovery.unknowns.some(row => row.rule === 2)
+      : null;
+    const rule2Agrees = rule2SyncUnknown === null || rule2RecoveryUnknown === null
+      ? null
+      : rule2SyncUnknown === rule2RecoveryUnknown;
     return {
       scope: { mode: scope.mode, account_id: scope.account_id },
       sync,
       order_facts: orderFacts,
       recovery,
-      rule_2_agrees: rule2SyncUnknown === rule2RecoveryUnknown,
+      rule_2_agrees: rule2Agrees,
       rule_2_sync_unknown: rule2SyncUnknown,
       rule_2_recovery_unknown: rule2RecoveryUnknown,
     };

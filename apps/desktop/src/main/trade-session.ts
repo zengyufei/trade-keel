@@ -12,7 +12,7 @@
  */
 
 import { SqliteDriver } from '../storage';
-import { buildLocalDemoDataset } from './demo-sync-fixture';
+import { buildLocalDemoDataset, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
 import { DemoSyncService, type DemoSyncRunOutcome } from './demo-sync-service';
 import { TradeError } from '../trade/errors';
 import { normalizeHaltFlags } from '../trade/account-risk';
@@ -77,10 +77,12 @@ export class TradeSession implements TradeSessionPort {
   private readonly driver: SqliteDriver;
   private readonly repository: TradeRepository;
   private readonly desk: ManualDesk;
+  private readonly now: () => string;
 
   constructor(options: TradeSessionOptions) {
     this.mode = options.mode;
     this.accountId = options.accountId;
+    this.now = options.now ?? (() => new Date().toISOString());
     this.driver = new SqliteDriver({ filePath: options.databaseFilePath });
     this.driver.open();
     const scope = makeScope(options.mode, options.accountId);
@@ -220,8 +222,14 @@ export class TradeSession implements TradeSessionPort {
    */
   async syncDemoSnapshot(): Promise<DemoSyncRunOutcome | null> {
     if (this.mode !== 'demo') return null;
-    const now = this.nowIso();
-    const dataset = buildLocalDemoDataset(makeScope(this.mode, this.accountId), now);
+    const now = new Date(this.now()).toISOString();
+    const scope = this.scope;
+    const storedOrder = this.repository.getOrder(scope, LOCAL_DEMO_ORDER_ID);
+    // 旧 fixture 的实体共用已确认合成订单的创建时刻，不从成交或持仓反填时间。
+    const factAt = storedOrder?.exchange_order_id === LOCAL_DEMO_EXCHANGE_ORDER_ID
+      ? storedOrder.created_at
+      : undefined;
+    const dataset = buildLocalDemoDataset(scope, now, factAt);
     const service = new DemoSyncService({
       driver: this.driver,
       repository: this.repository,

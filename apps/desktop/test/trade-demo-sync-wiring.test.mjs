@@ -19,6 +19,7 @@ import test from 'node:test';
 
 import { buildLocalDemoDataset } from '../dist/main/demo-sync-fixture.js';
 import { DemoSyncService } from '../dist/main/demo-sync-service.js';
+import { TradeSession } from '../dist/main/trade-session.js';
 import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import {
@@ -41,11 +42,39 @@ test.after(() => {
 function openScope() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tk-wiring-'));
   tempDirs.push(directory);
-  const driver = new SqliteDriver({ filePath: path.join(directory, 'trade-keel.sqlite3') });
+  const databaseFilePath = path.join(directory, 'trade-keel.sqlite3');
+  const driver = new SqliteDriver({ filePath: databaseFilePath });
   driver.open();
   migrateUp(driver);
-  return { driver, repository: new TradeRepository(driver, SCOPE) };
+  return { databaseFilePath, driver, repository: new TradeRepository(driver, SCOPE) };
 }
+
+function openSession(databaseFilePath, now = NOW, mode = 'demo') {
+  return new TradeSession({ mode, accountId: SCOPE.account_id, databaseFilePath, now: () => now });
+}
+
+function syncRows(driver) {
+  return Object.fromEntries(['order_intents', 'orders', 'fills', 'positions', 'ledger_entries'].map(table => [
+    table,
+    driver.all(`SELECT * FROM ${table} WHERE mode = ? AND account_id = ? ORDER BY rowid`,
+      [SCOPE.mode, SCOPE.account_id]),
+  ]));
+}
+
+function persistedRows(databaseFilePath) {
+  const driver = new SqliteDriver({ filePath: databaseFilePath });
+  driver.open();
+  try {
+    return syncRows(driver);
+  } finally {
+    driver.close();
+  }
+}
+
+const NO_WRITES = {
+  orders: 0, fills: 0, positions: 0, ledger_entries: 0, skipped_duplicates: 0, updated: 0,
+};
+const LATER = '2026-12-19T00:01:05Z';
 
 function dataset(observedAt = NOW) {
   return buildLocalDemoDataset(SCOPE, observedAt);
@@ -123,6 +152,151 @@ function upsertLocalProtection(repository, protection) {
     created_at: NOW,
     updated_at: NOW,
   });
+}
+
+test('B1：TradeSession 关闭重开并推进观测时钟，同库零变更', async () => {
+  const { databaseFilePath, driver } = openScope();
+  driver.close();
+  const firstSession = openSession(databaseFilePath);
+  const first = await firstSession.syncDemoSnapshot();
+  firstSession.close();
+  assert.equal(first.sync.status, 'consistent');
+  assert.deepEqual(first.sync.applied, { ...NO_WRITES, orders: 1, fills: 1, positions: 1, ledger_entries: 1 });
+  assert.equal(first.sync.account_report.observed_at, new Date(NOW).toISOString());
+  const before = persistedRows(databaseFilePath);
+  assert.ok(Object.values(before).every(rows => rows.length === 1));
+  assert.notEqual(before.fills[0].filled_at, first.sync.account_report.observed_at);
+  assert.notEqual(before.positions[0].opened_at, first.sync.account_report.observed_at);
+  await assertRestartUnchanged(databaseFilePath, before);
+
+  const sandbox = openSession(databaseFilePath, LATER, 'sandbox');
+  assert.equal(await sandbox.syncDemoSnapshot(), null);
+  sandbox.close();
+});
+
+async function assertRestartUnchanged(databaseFilePath, before) {
+  const session = openSession(databaseFilePath, LATER);
+  const outcome = await session.syncDemoSnapshot();
+  session.close();
+  assert.deepEqual(diagnostics(outcome.sync), []);
+  assert.equal(outcome.sync.status, 'consistent');
+  assert.equal(outcome.sync.account_report.observed_at, new Date(LATER).toISOString());
+  assert.deepEqual(outcome.sync.applied, { ...NO_WRITES, skipped_duplicates: 3 });
+  assert.deepEqual(persistedRows(databaseFilePath), before);
+}
+
+function legacyDataset() {
+  const timestamp = new Date(NOW).toISOString();
+  const data = dataset(timestamp);
+  // e17fcf3 把观测时钟同时用作订单、成交与持仓的实体时钟。
+  return {
+    ...data,
+    orders: data.orders.map(row => ({ ...row, created_at: timestamp, updated_at: timestamp })),
+    fills: data.fills.map(row => ({ ...row, filled_at: timestamp })),
+    positions: data.positions.map(row => ({ ...row, opened_at: timestamp, updated_at: timestamp })),
+  };
+}
+
+test('B1：重开 e17fcf3 口径的既有合成库，不迁移且保留原时间事实', async () => {
+  const { databaseFilePath, driver, repository } = openScope();
+  const { sync } = await makeService(driver, repository, legacyDataset()).syncOnce();
+  assert.equal(sync.status, 'consistent');
+  const before = syncRows(driver);
+  for (const timestamp of [before.orders[0].created_at, before.fills[0].filled_at,
+    before.positions[0].opened_at, before.ledger_entries[0].occurred_at]) {
+    assert.equal(timestamp, new Date(NOW).toISOString());
+  }
+  driver.close();
+  await assertRestartUnchanged(databaseFilePath, before);
+});
+
+test('B1：同样的 ID 不会把不同来源的时间当作旧 fixture 事实', async () => {
+  const { databaseFilePath, driver, repository } = openScope();
+  const data = legacyDataset();
+  data.orders[0].entity_id = 'other_confirmed_order';
+  assert.equal((await makeService(driver, repository, data).syncOnce()).sync.status, 'consistent');
+  const before = syncRows(driver);
+  driver.close();
+  const session = openSession(databaseFilePath, LATER);
+  const { sync } = await session.syncDemoSnapshot();
+  session.close();
+  assert.equal(sync.status, 'unknown');
+  assert.deepEqual(diagnostics(sync), ['fill_content_conflict', 'order_content_conflict', 'position_content_conflict']);
+  assert.deepEqual(sync.applied, NO_WRITES);
+  assert.deepEqual(persistedRows(databaseFilePath), before);
+});
+
+function addUnconfirmedEthFill(data) {
+  data.fills.push({
+    ...data.fills[0],
+    entity_id: 'fill_demo_eth_gate3',
+    fill_id: 'fill_demo_eth_gate3',
+    client_order_id: 'ord_demo_eth_gate3',
+    instId: 'ETH-USDT',
+    confirmation: 'unconfirmed',
+  });
+}
+
+for (const { name, mutate, expectedDiagnostics, protectEth } of [
+  {
+    name: '闸门 1：信封缺失',
+    mutate: data => { delete data.orders; },
+    expectedDiagnostics: ['entity_field_missing'],
+  },
+  {
+    name: '闸门 2：快照过期',
+    mutate: data => { data.observed_at = '2026-12-18T23:58:00Z'; },
+    expectedDiagnostics: Array(4).fill('snapshot_stale'),
+  },
+  {
+    name: '闸门 3：有效 BTC / 未确认 ETH，有 ETH 策略保护',
+    mutate: addUnconfirmedEthFill,
+    expectedDiagnostics: ['entity_not_confirmed'],
+    protectEth: true,
+  },
+  {
+    name: '闸门 3：有效 BTC / 未确认 ETH，无 ETH 策略保护',
+    mutate: addUnconfirmedEthFill,
+    expectedDiagnostics: ['entity_not_confirmed'],
+  },
+]) {
+  test(`B2 ${name}：证据不可用且规则 2 未比较`, async () => {
+    const { driver, repository } = openScope();
+    const data = dataset();
+    mutate(data);
+    const protectedPositions = protectEth ? [data.positions[0], ethPosition()] : [data.positions[0]];
+    for (const position of protectedPositions) {
+      upsertLocalPosition(repository, position);
+      upsertLocalProtection(repository, {
+        protection_id: `prot_${position.position_id}`,
+        position_id: position.position_id,
+        quantity: position.quantity,
+      });
+    }
+    const before = syncRows(driver);
+    const outcome = await makeService(driver, repository, data).syncOnce();
+    assertFailClosed(outcome.sync, expectedDiagnostics);
+    assert.deepEqual(syncRows(driver), before);
+    assert.deepEqual(outcome.sync.confirmed_fills, []);
+    assert.equal(outcome.sync.rule_checks_evaluated, false);
+    assert.equal(outcome.rule_2_sync_unknown, null);
+    assert.equal(outcome.rule_2_recovery_unknown, null);
+    assert.equal(outcome.rule_2_agrees, null);
+    assert.deepEqual(outcome.recovery.unknowns.filter(row => row.rule === 2), []);
+    assert.deepEqual(outcome.recovery.positions
+      .filter(row => row.pending.includes('rule_2_requires_confirmed_fills'))
+      .map(row => row.position_id).sort(), protectedPositions.map(row => row.position_id).sort());
+    driver.close();
+  });
+}
+
+function assertFailClosed(sync, expectedDiagnostics) {
+  assert.equal(sync.status, 'unknown');
+  assert.equal(sync.unknown_state, true);
+  assert.equal(sync.new_risk_allowed, false);
+  assert.equal(sync.new_risk_reason_code, 'unknown_state_reconcile_required');
+  assert.deepEqual(diagnostics(sync), expectedDiagnostics);
+  assert.deepEqual(sync.applied, NO_WRITES);
 }
 
 test('R3 接线：调用方在主进程 trade 服务层，重复调用幂等，且没有新增渲染侧 IPC 通道', async () => {
@@ -288,52 +462,35 @@ test('契约 v1.2 ①：规则 2 / 3 只对 strategy 持仓判定（外部持仓
   assert.equal(outcome.rule_2_agrees, true);
 });
 
-test('契约 v1.2 ① 同一证据来源：未通过 #61 校验的成交不得被 #40 当作已确认证据', async () => {
+test('B2：完整空成交集，生效策略保护使两侧均判规则 2 unknown', async () => {
   const { driver, repository } = openScope();
-  const data = dataset();
-  // 构造一条**未确认**的成交：#61 闸门 3 校验不通过 → #61 判 unknown 且一行不写。
-  data.fills = [
-    ...data.fills,
-    {
-      ...data.fills[0],
-      entity_id: 'fill_demo_eth_0001',
-      fill_id: 'fill_demo_eth_0001',
-      client_order_id: 'ord_demo_eth_0001',
-      instId: 'ETH-USDT',
-      confirmation: 'unconfirmed',
-    },
-  ];
-  // 本地先有 ETH 策略持仓与生效保护：该持仓在快照里没有任何**已确认**成交。
-  upsertLocalPosition(repository, ethPosition());
+  const base = dataset();
+  const data = {
+    ...base,
+    orders: [],
+    fills: [],
+    account_report: { ...base.account_report, fee_total: '0.00000000' },
+  };
+  const position = data.positions[0];
+  upsertLocalPosition(repository, position);
   upsertLocalProtection(repository, {
-    protection_id: 'prot_demo_eth_0001',
-    position_id: 'pos_demo_eth_0001',
-    quantity: '0.40000000',
-    trigger_price: '1900.00000000',
+    protection_id: 'prot_demo_empty', position_id: position.position_id, quantity: position.quantity,
   });
-
+  const before = syncRows(driver);
   const outcome = await makeService(driver, repository, data).syncOnce();
-
-  // #61：判未知、一行不写。
-  assert.equal(outcome.sync.status, 'unknown');
-  assert.ok(diagnostics(outcome.sync).includes('entity_not_confirmed'));
-  assert.equal(outcome.sync.applied.orders, 0);
-  assert.equal(outcome.sync.applied.fills, 0);
-  assert.equal(repository.listAllFills(SCOPE).length, 0);
-
-  // 证据来源：#40 拿到的必须是 **#61 已校验通过** 的那一份成交（未确认的 ETH 成交不在其中）。
-  assert.equal(outcome.sync.rule_checks_evaluated, false);
-  assert.equal(outcome.sync.confirmed_fills.length, 1);
-  assert.ok(outcome.sync.confirmed_fills.every(fill => fill.instId !== 'ETH-USDT'));
-
-  // #40：那条未确认成交**不得**被当作已确认证据 → ETH 持仓缺已确认成交支撑 → 规则 2 未知。
-  assert.equal(outcome.recovery.unknowns.filter(row => row.rule === 2).length, 1);
-  assert.equal(outcome.recovery.unknowns.find(row => row.rule === 2).entity, 'position:pos_demo_eth_0001');
-
-  // 两侧同结论（都是未知）。
+  assertFailClosed(outcome.sync, ['position_quantity_mismatch', 'protection_without_fills']);
+  assert.deepEqual(syncRows(driver), before);
+  assert.deepEqual(outcome.sync.confirmed_fills, []);
+  assert.equal(outcome.sync.rule_checks_evaluated, true);
+  assert.deepEqual(outcome.recovery.unknowns.filter(row => row.rule === 2).map(({ entity, reason_code }) =>
+    ({ entity, reason_code })), [{
+    entity: `position:${position.position_id}`, reason_code: 'unknown_state_reconcile_required',
+  }]);
+  assert.ok(!outcome.recovery.positions[0].pending.includes('rule_2_requires_confirmed_fills'));
   assert.equal(outcome.rule_2_sync_unknown, true);
   assert.equal(outcome.rule_2_recovery_unknown, true);
   assert.equal(outcome.rule_2_agrees, true);
+  driver.close();
 });
 
 test('契约 v1.2 ②：「订单费用含未逐笔部分」场景下 order_fee_mismatch 的实测结论', async () => {

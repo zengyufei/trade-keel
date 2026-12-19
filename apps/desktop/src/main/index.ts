@@ -397,6 +397,8 @@ function main(): void {
             status: outcome.sync.status,
             unknown_count: outcome.sync.unknowns.length,
             rule_2_agrees: outcome.rule_2_agrees,
+            rule_2_sync_unknown: outcome.rule_2_sync_unknown,
+            rule_2_recovery_unknown: outcome.rule_2_recovery_unknown,
           });
         }
       } catch (error) {

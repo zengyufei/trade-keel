@@ -295,7 +295,9 @@ test('用例 3：六条被破坏的不变量逐条标 unknown_state_reconcile_re
     assert.ok(orphanReport.pending.includes('rule_2_requires_confirmed_fills'));
 
     // 有已确认快照证据（该品种无已确认成交）→ 规则 2 必须被标记。
-    const report = recoverAfterRestart(driver, SCOPE, { confirmed_fills: [] });
+    const report = recoverAfterRestart(driver, SCOPE, {
+      confirmed_evidence: { available: true, fills: [] },
+    });
     assert.equal(report.unknown_state, true);
     const orphan = report.unknowns.find(unknown => unknown.rule === 2);
     assert.ok(orphan, '规则 2 必须被标记');
