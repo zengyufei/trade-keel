@@ -56,6 +56,15 @@ export const DEMO_SYNC_SNAPSHOT_SOURCE = 'demo_fake_confirmed' as const;
  */
 export const DEMO_SYNC_MAX_DATA_AGE_MS = 60_000;
 
+/**
+ * 同步路径写入的意图行角色：**最小关联行**（R1 / #197）。
+ *
+ * 意图行只为满足 `orders.intent_id` 外键而存在，**不承载订单状态**：
+ * 订单的成交事实以「已确认快照」为唯一来源，读取路径见 `./order-state-facts`。
+ * 该行状态沿用仓储既有 `awaiting_submit`，本票不改写 #60 的意图状态机。
+ */
+export const DEMO_SYNC_INTENT_ROLE = 'link_only';
+
 /** 逐实体确认状态：只有 `confirmed` 可以作为已确认证据。 */
 export type ExchangeConfirmation = 'confirmed' | 'unconfirmed';
 
@@ -236,6 +245,16 @@ export interface DemoSyncResult {
   /** 正常中间态（只报告，不标未知）。 */
   readonly pending: readonly string[];
   readonly account_report: DemoSyncAccountSummary | null;
+  /**
+   * **已通过字段 / 确认状态校验的成交集合**（闸门 3 的产物）。
+   *
+   * 这是「快照已确认成交」的**唯一**来源：调用方（例如 #40 恢复对账的规则 2 判据）
+   * 必须使用它，**不得**改用未校验的原始快照成交 —— 否则「#40 与 #61 同一结论」的
+   * 前提会被破坏（#61 判未知的实体不得被 #40 当成已确认证据）。
+   */
+  readonly confirmed_fills: readonly ExchangeConfirmedFill[];
+  /** #61 已完成规则检查时为 true；闸门 1~3 早退时为 false。 */
+  readonly rule_checks_evaluated: boolean;
 }
 
 // ============================================================ 形态校验
@@ -790,6 +809,8 @@ function unknownResult(
   applied: AppliedCounts,
   pending: readonly string[],
   accountReport: DemoSyncAccountSummary | null,
+  confirmedFills: readonly ExchangeConfirmedFill[],
+  ruleChecksEvaluated: boolean,
 ): DemoSyncResult {
   return {
     mode: scope.mode,
@@ -803,6 +824,8 @@ function unknownResult(
     unknowns,
     pending,
     account_report: accountReport,
+    confirmed_fills: confirmedFills,
+    rule_checks_evaluated: ruleChecksEvaluated,
   };
 }
 
@@ -843,7 +866,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     // 直接抛 `trade_scope_violation`，不得降级成「查询失败」。
     if (isTradeError(error) && error.code === 'trade_scope_violation') throw error;
     // 其余注入端口异常（含携带凭证的异常）：不记录原始异常文本，按状态未知 fail closed。
-    return unknownResult(scope, [unknown('query_failed', 'query')], emptyApplied(), pending, null);
+    return unknownResult(scope, [unknown('query_failed', 'query')], emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 1：scope（已在上抛）与来源 ----
@@ -855,7 +878,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     if (envelope.unknown !== null) unknowns.push(envelope.unknown);
   }
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 2：新鲜度（观测时刻不能在未来，也不能超龄） ----
@@ -881,7 +904,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
   }
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   // ---- 闸门 3：实体形态与确认状态 ----
@@ -927,7 +950,9 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     else accountReport = validated.value;
   }
   if (unknowns.length > 0 || accountReport === null) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, null);
+    // 闸门 3 任一实体不合规即整批证据不可用：即使此前有单条已通过校验的成交，
+    // 也不得把部分集合泄给 #40 当作完整已确认证据。
+    return unknownResult(scope, unknowns, emptyApplied(), pending, null, [], false);
   }
 
   const accountSummary: DemoSyncAccountSummary | null =
@@ -1119,18 +1144,22 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
   }
 
-  // 4.5b T2 不变量 2 / 3：已生效保护必须有成交支撑；任何保护数量不得超过持仓数量。
+  // 4.5b T2 不变量 2：与 #40 一样逐一检查本地策略持仓，包括快照中未出现的持仓。
+  for (const position of localPositions) {
+    if (position.ownership !== 'strategy' || confirmedFillsByInstrument.has(position.instId)) continue;
+    const hasCoveringProtection = localProtections.some(row =>
+      row.position_id === position.position_id &&
+      (PROTECTION_COVERING_STATES as readonly string[]).includes(row.state),
+    );
+    if (hasCoveringProtection) {
+      unknowns.push(unknown('protection_without_fills', position.position_id));
+    }
+  }
+
+  // T2 不变量 3：任何保护数量不得超过快照持仓数量。
   for (const position of positions) {
     if (position.ownership !== 'strategy') continue;
     const positionProtections = localProtections.filter(row => row.position_id === position.position_id);
-    if (positionProtections.length === 0) continue;
-    const hasCoveringProtection = positionProtections.some(row =>
-      (PROTECTION_COVERING_STATES as readonly string[]).includes(row.state),
-    );
-    const hasConfirmedFills = (confirmedFillsByInstrument.get(position.instId) ?? []).length > 0;
-    if (hasCoveringProtection && !hasConfirmedFills) {
-      unknowns.push(unknown('protection_without_fills', position.position_id));
-    }
     for (const protection of positionProtections) {
       if (Decimal.parse(protection.quantity).compare(Decimal.parse(position.quantity)) > 0) {
         unknowns.push(unknown('protection_exceeds_position', protection.protection_id));
@@ -1211,7 +1240,7 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
   }
 
   if (unknowns.length > 0) {
-    return unknownResult(scope, unknowns, emptyApplied(), pending, accountSummary);
+    return unknownResult(scope, unknowns, emptyApplied(), pending, accountSummary, fills, true);
   }
 
   // ---- 闸门 5：仅 exchange-confirmed 增量幂等写入 ----
@@ -1223,7 +1252,11 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
         input.repository.ensureOrderIntent(
           scope,
           order.intent_id,
-          JSON.stringify({ source: 'demo_sync', entity: order.value.entity_id }),
+          JSON.stringify({
+            source: 'demo_sync',
+            role: DEMO_SYNC_INTENT_ROLE,
+            entity: order.value.entity_id,
+          }),
           order.value.created_at,
         );
         input.repository.insertOrder(scope, {
@@ -1376,6 +1409,8 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     unknowns: [],
     pending,
     account_report: accountSummary,
+    confirmed_fills: fills,
+    rule_checks_evaluated: true,
   };
 }
 

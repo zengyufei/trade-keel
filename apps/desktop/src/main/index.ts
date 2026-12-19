@@ -387,6 +387,27 @@ function main(): void {
         account_id: tradeScope.accountId,
         executable: tradeScope.mode === 'sandbox',
       });
+      // #197 接线：虚拟盘只读同步在**主进程 trade 服务层**内跑一次
+      // （fake-only 合成快照；不新增渲染侧 IPC 通道，不新增下单 / 撤单入口）。
+      try {
+        const outcome = await tradeSession.syncDemoSnapshot();
+        if (outcome !== null) {
+          logger.log('info', '虚拟盘只读同步完成', {
+            mode: outcome.scope.mode,
+            status: outcome.sync.status,
+            unknown_count: outcome.sync.unknowns.length,
+            rule_2_agrees: outcome.rule_2_agrees,
+            rule_2_sync_unknown: outcome.rule_2_sync_unknown,
+            rule_2_recovery_unknown: outcome.rule_2_recovery_unknown,
+          });
+        }
+      } catch (error) {
+        // 同步失败不拖垮应用启动：交易通道不可用时只记日志（脱敏）。
+        logger.log('error', '虚拟盘只读同步失败', {
+          mode: tradeScope.mode,
+          detail: redact(describeError(error)),
+        });
+      }
     } catch (error) {
       logger.log('error', '交易会话初始化失败（交易通道不可用）', {
         mode: tradeScope.mode,
