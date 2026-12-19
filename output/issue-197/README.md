@@ -1,21 +1,24 @@
-# Issue #197 demo-sync 接线（R1 / R2 / R3 + 契约 v1.2 两条强制输入）— 验证记录
+# Issue #197 demo-sync 接线（R1 / R2 / R3 + 契约 v1.2 / v1.3）— 验证记录
 
 ## 1. 基线与本次交付 SHA
 
 - 授权基线 / PR base：`main` = `654c3f9386e9a94745b8462cea118a3b48f817fe`（#196 / #61 合并提交）；做恢复前，`git ls-remote origin refs/heads/main` 确认为该值，本轮不改 PR base。
 - 实现工作区：`/Users/Zhuanz1/orca/workspaces/trade-keel/paddlefish`（**不是** `/Users/Zhuanz1/orca/trade-keel`）。
-- 分支：`feat/issue-61-wiring`（本轮在 `6493b52` 之上快进追加 A、B，不 rebase、不强推）。
-- **新冻结实现快照 A**：`e0d04c11f45dfa9d6a3e8c0d352e07603b559f9b`（`revert(issue-197): restore base contract doc for ownership separation`，父 `6493b52`；仅将 `docs/architecture/t2-execution-contract.md` 恢复为 base `654c3f93` 的完整内容）。
-- **新冻结 head B**：本 README 所在的证据提交（在 A 之上仅修改 `output/issue-197/README.md`）。提交哈希无法自引用写入自身文件，B 的完整 SHA 由交付回报给出；在该冻结版本上可用 `git rev-parse HEAD` 重现。
-- 前一候选：实现 `f35921c`、证据 `6493b52`；其产品代码/测试树与 A 相同（`git diff --stat f35921c A -- apps/desktop` 为空），此前 B1/B2 实测对应同一代码树，并已在 A 上按 OS 级禁网重新执行核验（§6）。
-- 更早冻结（`0a254dc` / `007b2864`、`6a4d646` / `e17fcf3`）仅作历史记录；本轮不再沿用其结论。
+- 分支：`feat/issue-61-wiring`（C 直接后继 B；D 直接后继 C；本轮 E 是 D 的 README-only 后继。不 rebase、不强推）。
+- **历史快照 A**：`e0d04c11f45dfa9d6a3e8c0d352e07603b559f9b`（`revert(issue-197): restore base contract doc for ownership separation`，父 `6493b52`；仅将 `docs/architecture/t2-execution-contract.md` 恢复为 base `654c3f93` 的完整内容；仅为历史）。
+- **新冻结实现快照 C**：`145bad7ad88a92c3f30d12c47fbcb29c712244e0`（R2 产品代码 + wiring 测试，父 `4a1b633`；仅修改 `apps/desktop/src/trade/demo-sync.ts` 与 `apps/desktop/test/trade-demo-sync-wiring.test.mjs`）。
+
+- **新冻结 head D**：`2964a51a832ded2eec9ca924b6995055141bea19`（C 之上仅修改本 README）。
+- **ArchBot 预检修订候选 E**：D 之上仅修订本 README；等待 ArchBot 冻结核准后转 ReviewBot 最终独立复核，**仍非合并批准**。
+- 前一候选：实现 `f35921c`、证据 `6493b52`；此前产品代码/测试树与 A 相同（`git diff --stat f35921c A -- apps/desktop` 为空），该候选的 B1/B2 实测对应当时同一产品树；其时序背景见 §6 历史记录。
+- 更早冻结（`0a254dc` / `007b2864`、`6a4d646` / `e17fcf3`）仅作历史记录；这些结论不替代本节所列 C 验证与 ArchBot / ReviewBot 审核。
 - PR：https://github.com/zengyufei/trade-keel/pull/198 （base `main` @ `654c3f93`；同一事项，无无关 PR）。
 - 分支 head URL：https://github.com/zengyufei/trade-keel/tree/feat/issue-61-wiring
-- 当前为归属分离并重新冻结后的待复核候选；ReviewBot 将按新 SHA 独立复核，合并由 PMBot 决定；本轮不自批、不合并、不部署、不发布。
+- 当前为归属分离并重新冻结后的待复核候选；ArchBot 已做只读预检，待 ArchBot 冻结核准后转 ReviewBot 最终复核；**仍非合并批准**。合并由 PMBot 决定；本轮不自批、不合并、不部署、不发布。
 
 ## 2. 实现范围与边界
 
-新冻结候选相对 `654c3f93` 的改动面：以下九个应用/测试文件，另有本 README 和 `output/issue-197/network-probe.mjs`。本次归属分离未再改产品代码或测试。
+新冻结候选相对 `654c3f93` 的改动面：以下十个应用/测试文件，另有本 README 和 `output/issue-197/network-probe.mjs`。本次归属分离未再改产品代码或测试。
 
 | 文件 | 类型 | 内容 |
 |---|---|---|
@@ -37,9 +40,9 @@
 - **未改 #60 意图状态机与 `admitIntent` 语义**：意图行状态仍由仓储写为 `awaiting_submit`；未加 `awaiting_submit→filled` 迁移。
 - **未改 T2 六条不变量 / §9.2 码**：规则 2 的未知仍用 `unknown_state_reconcile_required`；`rule_2_requires_confirmed_fills` 是 `RecoveryPendingNote`（边界提示，不是 unknown，不是 reason_code）。
 - **未改 `order_fee_mismatch` 判据**：`demo-sync.ts:1021-1032` 与 #61 合并态完全一致（严格等式，无容差、无例外分支）。见 §5。
-- **规则适用对象未变**：规则 2 / 3 仍只对 `ownership='strategy'` 持仓（`demo-sync.ts:1149`、`recovery.ts:420`）；规则 6 适用于全部成交（`demo-sync.ts:1166-1200`）——测试覆盖外部持仓不判。
+- **规则适用对象未变**：规则 2 / 3 仍只对 `ownership='strategy'` 持仓（C 的 `demo-sync.ts:1149`、`recovery.ts:420`）；规则 6 适用于全部成交（C 的 `demo-sync.ts:1166-1200`）——测试覆盖外部持仓不判。
 - 未接真实 API / 外网 / 真实凭证；未下单 / 撤单；未做实盘 / 资金 / 提币划转；未做 T7 / T8 / AI；未部署发布。
-- **受保护文档不随本 PR**：A 按 ArchBot 的单文件授权机械恢复基线，B 仅改本 README；base→B 无 `docs/architecture/` 改动。规范文字改动由 ArchBot 另案独立提审/归档（§4bis、§6）。
+- **受保护文档不随本 PR**：A 按 ArchBot 的单文件授权机械恢复基线；base→D 无 `docs/architecture/` 改动，D→E 仅 README。规范文字改动由 ArchBot 另案独立提审/归档（§4bis、§6）。
 
 ## 3. R1 / R2 / R3 实现与理由
 
@@ -148,7 +151,7 @@
 - 已提交差异证据与待决问题给 ArchBot / owner（见 §7）；
 - **owner 已裁定（item 284，2026-12-19）：「接受现状（按 fail-closed 未知）」** —— 该订单在真实费用含未逐笔部分时持续 fail-closed 未知、零写入，直到快照口径能逐笔 itemize 全部费用；该裁定不改变本轮返工仍为待整合候选的状态。任务 A / 任务 B 与该裁定无关（§4bis）。
 
-## 6. 离线命令与退出码（全部在 OS 级禁网沙箱内）
+## 6. 离线命令与退出码（历史候选 A 记录；C/E 结构核验另列）
 
 应用命令从 `apps/desktop` 执行，Git 命令从仓库根执行；禁网 profile 统一为 `sandbox-exec -p '(version 1) (deny network*) (allow default)'`。下表为 BackendBot 在新快照 A 上重跑的结果，不是 B 的应用重跑，也不是 ReviewBot 独立结论。
 
@@ -168,19 +171,19 @@
 
 ### 新冻结结构与行号核对
 
-在同一禁网 profile 下，先核验 A 和拟提交的 B 内容。下表的 `BASE`、`A`、`B` 指 §1 的提交；提交前用待提交树替代 `B`，实际 B 的退出码与远端 SHA 在交付回执中补核，不为将 B 写入自身文件再创建提交。
+在同一 OS 级禁网 profile 下核验历史候选 A/B 与新冻结 C/D/E；历史行号只用于对应历史快照，不当作当前 HEAD 行号。下表的 `BASE`、`A`、`B`、`C`、`D`、`E` 指 §1 或 §11 的提交。
 
 | 命令（仓库根目录） | 退出码 | 输出 / 断言 |
 |---|---:|---|
 | `git diff --check "$BASE" "$B"` | 0 | 无输出、无空白错误 |
-| `git diff --name-only "$BASE" "$B"` | 0 | §2 的 11 个路径；无 `docs/architecture/` 或其他受保护路径 |
-| `git diff --stat f35921c "$A" -- apps/desktop` | 0 | 无输出，应用代码及测试树不变 |
-| `git diff --stat "$A" "$B"` | 0 | 只有 `output/issue-197/README.md` |
+| `git diff --name-only "$BASE" "$D"` | 0 | §2 的 10 个应用/测试文件、本 README 与 network probe，共 12 个路径；无 `docs/architecture/` 或其他受保护路径 |
+| `git diff --stat f35921c "$C" -- apps/desktop` | 0 | 仅 `src/trade/demo-sync.ts` 的规则 2 修订与 `test/trade-demo-sync-wiring.test.mjs` 的 wiring 矩阵 |
+| `git diff --name-only "$D" "$E"` | 0 | 仅 `output/issue-197/README.md` |
 | `git diff --stat 6493b52 "$A"` | 0 | 只有 `docs/architecture/t2-execution-contract.md`，+1/−3；其 Git blob 与 base 相同 |
 
-全树 `f35921c`→A 还包含中间 `6493b52` 已提交的证据 README，不是只有契约文档。排除该证据文件后，唯一变化是契约文档恢复。保留旧提交历史，不变基。
+全树 `f35921c`→C 还包含中间 `6493b52` 已提交的证据 README，不是只有契约文档；限于 `apps/desktop` 的 diff 仅为 R2 源码和 wiring 回归。排除证据文件后，更早的候选差异是契约文档恢复。E 不触及产品代码。保留旧提交历史，不变基。
 
-在 A 的完整 SHA 上重新定位本 README 的源码与测试行号，以下两个 `git grep -n` 均退出 **0**；用 A 中的文件行号核对语句和测试范围：
+在 A 的完整 SHA 上重新定位历史 README 所述的源码与测试行号，以下两个 `git grep -n` 均退出 **0**；用 A 中的文件行号核对对应历史事实：
 
 ```bash
 A=e0d04c11f45dfa9d6a3e8c0d352e07603b559f9b
@@ -214,7 +217,7 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 
 ## 8. 测试矩阵
 
-下表按场景分组；`test/trade-demo-sync-wiring.test.mjs` 实际运行 14 个用例。
+历史候选按当时报告列示 14 个 wiring 用例；C 的新增矩阵见 §11。
 
 | # | 用例分组 | 覆盖 |
 |---:|---|---|
@@ -229,11 +232,13 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 | 9 | B2 闸门 1/2/3 早退 | 每案 `confirmed_fills=[]`、`rule_checks_evaluated=false`、三项比较值 null；恢复侧 `available:false` 时适用策略保护只报 pending，不给规则 2 unknown |
 | 10 | B2 完整空成交集 | `available:true` 且 `fills:[]` 时，两侧均产生规则 2 unknown，`rule_2_agrees=true` |
 
-回归：`test/trade-demo-sync.test.mjs` 18/18（#61 判据与返工用例未受影响）；`test/trade-recovery.test.mjs` 10/10（规则 2 断言按契约 v1.2 ① 更新）；全量 `npm test` 574/574。
+历史回归报告：`test/trade-demo-sync.test.mjs` 18/18（当时 #61 判据与返工用例）；`test/trade-recovery.test.mjs` 10/10（当时规则 2 断言按契约 v1.2 ① 更新）；当时全量 `npm test` 574/574。C 上重新执行的当前数值见 §11。
 
 ## 9. 已知问题
 
-- **已裁定（见 §7）**：`order_fee_mismatch` 严格判据在「未逐笔 itemize 费用」场景持续 unknown——owner 裁定接受该 fail-closed 口径；真实适配器的逐笔费用口径另开票。
+§1–10 为历史记录；截至 D 的已知项见当时裁定。当前 E 的审阅阶段及状态见 §1、§11、§12。
+
+- **已裁定（见 §7）**：`order_fee_mismatch` 严格判据在「未逐笔 itemize 费用」场景持续 unknown——owner 接受该 fail-closed 口径；真实适配器的逐笔费用口径另开票。C/D 沿用该结果；C 的测试复跑见 §11，非 owner 核准或合并批准。
 - 启动挂载只在 `mode==='demo'` 运行一次；非 demo 返回 `null`（不写、不报错）。未做定时 / 重连触发（不在本票范围）。
 - 规则 2 两侧结论比较中，#61 在闸门 1~3 早退（证据不完整）时没有规则 2 结论；早退时 #40 也以 `available:false` 运行，仅报 pending；`rule_2_agrees` / 两侧规则结论均记为 `null`，表示未比较，不伪装成业务结论。完整证据下两侧结论不一致时，`rule_2_agrees=false`；该字段只用于启动日志，不参与任何闸门。
 
@@ -245,7 +250,7 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 
 ## 11. 契约补充 v1.3：R2 比较域修复（PR #198）
 
-§1–10 保留 A/B 冻结历史，源码和测试行号按 §6 的 A 核对；其中 §4 的旧 #61 规则 2 比较域及 §8 的计数由本节更新。实现 C 为 `145bad7ad88a92c3f30d12c47fbcb29c712244e0`，直接父提交 B 为 `4a1b633fddced94b72d7a377e0a562043b514d3d`；证据提交 D 只追加本节，完整 D SHA 与远端核对结果见交付回执。
+§1–10 保留 C/D 冻结历史，源码和测试行号按 §6 所述历史快照核对；其中 §3 的旧 #61 规则 2 比较域及 §8 的计数由本节更新。实现 C 为 `145bad7ad88a92c3f30d12c47fbcb29c712244e0`，直接父提交 B 为 `4a1b633fddced94b72d7a377e0a562043b514d3d`；证据提交 D `2964a51a832ded2eec9ca924b6995055141bea19` 直接以 C 为父且仅追加本节。
 
 ### 复现 → 修复 → 验证
 
@@ -261,9 +266,9 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 | `:524-553`、`:240-300` | 完整空成交集；对照闸门 1–3 无可用证据 | 完整空集两侧规则 2 unknown；早退保留 `confirmed_fills=[]`、`rule_checks_evaluated=false`、三项比较值为 null，恢复不产出规则 2 unknown；两类同步均零写入。 |
 | `:500-522`、`:555-583` | 外部仓位；订单费用含未逐笔部分 | 外部仓不适用规则 2/3；严格 `order_fee_mismatch` 持续 fail-closed 且零写入。 |
 
-### C 禁网核验与提交边界
+### C 禁网核验（历史证据，不是 E 重新运行产品验证）
 
-以下命令从 `apps/desktop` 运行，均使用 `sandbox-exec -p '(version 1) (deny network*) (allow default)'`。只用本机已缓存工具链（临时链接已移除），不安装或下载依赖；无真实交易 API 或凭证。日志：`/tmp/tk197-v13-*.log`。
+以下命令从 `apps/desktop` 运行，均使用 `sandbox-exec -p '(version 1) (deny network*) (allow default)'`。这是 C 时运行记录，不代表对 E 重新运行产品验证。日志：`/tmp/tk197-v13-*.log`。
 
 | 命令 | 退出码 | 结果 |
 |---|---:|---|
@@ -276,11 +281,11 @@ A 的本地日志：`/tmp/tk197-A-{wiring,demo,recovery,full,scan-trade,scan-ipc
 | `npm run evidence:marker` | 0 | 5 项检查均未泄漏合成标记 |
 | `node ../../output/issue-197/network-probe.mjs` | 0 | `network_probe_result=EPERM` |
 
-提交边界：验收以原 PR base `main` @ `654c3f9386e9a94745b8462cea118a3b48f817fe` 对照。`git diff --name-only "$BASE" "$D" -- docs/architecture` 应为空；`git diff --name-only "$C" "$D"` 应仅有本 README；`git diff f35921c "$C" -- apps/desktop` 仅包含 `src/trade/demo-sync.ts` 的规则 2 修订与 `test/trade-demo-sync-wiring.test.mjs` 的 wiring 矩阵。最终 SHA 与检查实测在原 handoff 回执记录。本交付非审批；下一步 BackendBot 复核，等待 ArchBot 核准后转 ReviewBot。
+提交边界证据在原 handoff 回执；以上命令仅作候选结构核验参考。E 的父提交为 D；验收实际执行记录见本节 §11 表格后的补充。E 非审批；待 ArchBot 冻结核准后转 ReviewBot 最终独立复核。
 - 未在新环境 / CI 上重建依赖（离线工具链复用既有 `node_modules`，未安装 / 下载）。
-- 未验证多命名空间并发 / 多进程同时同步（不在本票范围；单命名空间幂等已测）。
+- 未验证多命名空间并发 / 多进程同时同步（不在本票范围；C 的单命名空间幂等已测）。
 
-## 11. 范围外（本票未做）
+## 12. 范围外（本票未做）
 
 - 真实虚拟盘适配器、交易 API、外网访问、真实凭证。
 - 渲染侧同步触发 IPC 通道（需要 ADR-0009 三件套：`ipc-manifest.ts` + `docs/architecture/desktop-ipc-contract.md` + 测试）。
