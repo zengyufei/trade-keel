@@ -22,6 +22,7 @@ import test from 'node:test';
 
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import {
+  DEMO_SYNC_MAX_DATA_AGE_MS,
   DEMO_SYNC_SNAPSHOT_SOURCE,
   FakeDemoReadOnlyQueryPort,
   TradeRepository,
@@ -212,6 +213,8 @@ function assertUnknownState(result) {
   assert.equal(result.applied.fills, 0);
   assert.equal(result.applied.positions, 0);
   assert.equal(result.applied.ledger_entries, 0);
+  assert.equal(result.applied.updated, 0);
+  assert.equal(result.applied.skipped_duplicates, 0);
   assert.ok(result.unknowns.length > 0);
   const gate = evaluateSyncRiskGate(result, true);
   assert.equal(gate.allowed, false);
@@ -227,6 +230,21 @@ function assertLedgerEmpty(repository, scope) {
 
 function diagnostics(result) {
   return result.unknowns.map(entry => entry.diagnostic);
+}
+
+const sync = (repository, query = makePort()) =>
+  runDemoSync({ scope: SCOPE, repository, query, now: NOW });
+
+function assertDiagnostic(result, diagnostic, entity) {
+  assertUnknownState(result);
+  assert.ok(
+    result.unknowns.some(
+      row => row.diagnostic === diagnostic && (entity === undefined || row.entity === entity),
+    ),
+    `期望诊断 ${diagnostic}${entity === undefined ? '' : `（${entity}）`}，实际 ${result.unknowns
+      .map(row => `${row.diagnostic}（${row.entity}）`)
+      .join(',')}`,
+  );
 }
 
 // ------------------------------------------------------------------ 用例
@@ -633,4 +651,460 @@ test('保护 / 退出计划 / 风险阈值只读：同步不写也不改', async
   assert.deepEqual(repository.listExitPlans(SCOPE), plansBefore);
   assert.deepEqual(repository.getRiskState(SCOPE), riskBefore);
   assert.equal(repository.getRiskState(SCOPE).halt_flags, 'risk_daily_stop');
+});
+
+// ------------------------------------------------------------------ 返工回归用例
+
+function seedOrder(repository, dataset, overrides = {}) {
+  const order = dataset.orders[0];
+  const intentId = overrides.intent_id ?? 'intent_seed_demo_sync';
+  repository.ensureOrderIntent(SCOPE, intentId, '{"source":"seed"}', order.created_at);
+  repository.insertOrder(SCOPE, {
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    client_order_id: order.client_order_id,
+    intent_id: intentId,
+    exchange_order_id: order.entity_id,
+    instId: order.instId,
+    side: order.side,
+    order_type: order.order_type,
+    state: order.state,
+    price: order.price,
+    quantity: order.quantity,
+    filled_quantity: order.filled_quantity,
+    average_price: order.average_price,
+    fee_total: order.fee_total,
+    currency: order.currency,
+    reason_code: null,
+    created_at: order.created_at,
+    updated_at: order.updated_at,
+    ...overrides,
+  });
+}
+
+function seedFill(repository, dataset, overrides = {}) {
+  const fill = dataset.fills[0];
+  repository.appendFill(SCOPE, {
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    fill_id: fill.fill_id,
+    client_order_id: fill.client_order_id,
+    instId: fill.instId,
+    side: fill.side,
+    quantity: fill.quantity,
+    price: fill.price,
+    notional: '39.80000000',
+    fee_rate: fill.fee_rate,
+    fee_amount: fill.fee_amount,
+    fee_currency: fill.fee_currency,
+    liquidity: fill.liquidity,
+    filled_at: fill.filled_at,
+    ...overrides,
+  });
+}
+
+test('A1 信封缺 entities：四类快照一律 unknown，不得降级为空快照', async () => {
+  const { repository } = openScope(SCOPE);
+  const base = makePort();
+  const strip = async call => {
+    const { entities, ...rest } = await call();
+    return rest;
+  };
+  const port = {
+    ...base,
+    queryOrders: () => strip(base.queryOrders),
+    queryFills: () => strip(base.queryFills),
+    queryPositions: () => strip(base.queryPositions),
+    queryAccountReport: () => strip(base.queryAccountReport),
+  };
+
+  const result = await sync(repository, port);
+  assertUnknownState(result);
+  assert.deepEqual(
+    result.unknowns.map(row => [row.diagnostic, row.entity]).sort(),
+    [
+      ['entity_field_missing', 'account'],
+      ['entity_field_missing', 'fills'],
+      ['entity_field_missing', 'orders'],
+      ['entity_field_missing', 'positions'],
+    ],
+  );
+  assertLedgerEmpty(repository, SCOPE);
+});
+
+test('A2 账户回报缺 entities / 非数组：unknown 且不进入写入闸门，applied 全 0', async () => {
+  const base = makePort();
+  for (const entities of [undefined, 'not-an-array', { 0: buildDataset().account_report }]) {
+    const { repository } = openScope(SCOPE);
+    const port = {
+      ...base,
+      queryAccountReport: async () => {
+        const envelope = await base.queryAccountReport();
+        if (entities === undefined) {
+          const { entities: _drop, ...rest } = envelope;
+          return rest;
+        }
+        return { ...envelope, entities };
+      },
+    };
+    const result = await sync(repository, port);
+    assertDiagnostic(result, 'entity_field_missing', 'account');
+    assertLedgerEmpty(repository, SCOPE);
+  }
+});
+
+test('C1 成交同号内容变化：幂等分支比对比对不可变字段 → fill_content_conflict，不报一致', async () => {
+  const { repository } = openScope(SCOPE);
+  const first = await sync(repository);
+  assert.equal(first.status, 'consistent');
+
+  const changed = buildDataset();
+  changed.fills[0].fee_amount = '0.05000000';
+  changed.account_report.fee_total = '0.05000000';
+  const result = await sync(
+    repository,
+    makePort({
+      fills: changed.fills,
+      account_report: changed.account_report,
+    }),
+  );
+  assertDiagnostic(result, 'fill_content_conflict', changed.fills[0].fill_id);
+  // 本地已有成交与账本保持原值（append-only，不被静默改写）。
+  assert.equal(repository.listFills(SCOPE)[0].fee_amount, '0.01990000');
+  assert.equal(repository.listLedgerEntries(SCOPE)[0].amount, '-0.01990000');
+  assert.equal(repository.listOrders(SCOPE)[0].fee_total, '0.01990000');
+});
+
+test('C2 订单手续费变化与成交不符：order_fee_mismatch，不得就地更新成自相矛盾', async () => {
+  const { repository } = openScope(SCOPE);
+  const first = await sync(repository);
+  assert.equal(first.status, 'consistent');
+
+  const changed = buildDataset();
+  changed.orders[0].fee_total = '0.05000000';
+  const result = await sync(repository, makePort({ orders: changed.orders }));
+  assertDiagnostic(result, 'order_fee_mismatch', changed.orders[0].client_order_id);
+  assert.equal(
+    repository.listOrders(SCOPE)[0].fee_total,
+    '0.01990000',
+    '未知态下订单不得被就地更新',
+  );
+  assert.equal(repository.listFills(SCOPE)[0].fee_amount, '0.01990000');
+  assert.equal(repository.listLedgerEntries(SCOPE)[0].amount, '-0.01990000');
+});
+
+test('D2 本地 1001 条成交：最旧 1000 条之外的未确认成交必须被读到 → local_fill_not_confirmed', async () => {
+  const { driver, repository } = openScope(SCOPE);
+  const bulkOrderId = 'ord_bulk_0001';
+  const baseMs = Date.parse('2026-12-18T23:00:00Z');
+  const stamp = index => new Date(baseMs + index * 1000).toISOString().replace('.000Z', 'Z');
+  const total = 1001;
+
+  repository.ensureOrderIntent(SCOPE, 'intent_bulk_demo_sync', '{"source":"seed"}', stamp(0));
+  repository.insertOrder(SCOPE, {
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    client_order_id: bulkOrderId,
+    intent_id: 'intent_bulk_demo_sync',
+    exchange_order_id: 'exchange_bulk_0001',
+    instId: 'BTC-USDT',
+    side: 'buy',
+    order_type: 'limit',
+    state: 'partially_filled',
+    price: '100.00000000',
+    quantity: '0.00002000',
+    filled_quantity: '0.00001000',
+    average_price: '100.00000000',
+    fee_total: '0.00000000',
+    currency: 'USDT',
+    reason_code: null,
+    created_at: '2026-12-18T22:00:00Z',
+    updated_at: OBSERVED_AT,
+  });
+  const localFill = index => ({
+    mode: SCOPE.mode,
+    account_id: SCOPE.account_id,
+    fill_id: `fill_bulk_${String(index).padStart(4, '0')}`,
+    client_order_id: bulkOrderId,
+    instId: 'BTC-USDT',
+    side: 'buy',
+    quantity: '0.00000001',
+    price: '100.00000000',
+    notional: '0.00000100',
+    fee_rate: '0.00000000',
+    fee_amount: '0.00000000',
+    fee_currency: 'USDT',
+    liquidity: 'taker',
+    filled_at: stamp(index),
+  });
+  repository.writeTransaction(() => {
+    for (let index = 0; index < total; index += 1) {
+      repository.appendFill(SCOPE, localFill(index));
+    }
+  });
+  assert.equal(repository.listFills(SCOPE, { limit: 1000 }).length, 1000, '分页入口仍按上限截断（未放宽）');
+  assert.equal(repository.listAllFills(SCOPE).length, 1001);
+
+  // 虚拟盘确认了最旧的 1000 条；最新一条（第 1001 行）不在完整快照内。
+  const snapshotFills = [];
+  for (let index = 0; index < 1000; index += 1) {
+    const row = localFill(index);
+    snapshotFills.push({
+      entity_id: `exf_bulk_${String(index).padStart(4, '0')}`,
+      fill_id: row.fill_id,
+      client_order_id: bulkOrderId,
+      instId: 'BTC-USDT',
+      side: 'buy',
+      quantity: row.quantity,
+      price: row.price,
+      fee_rate: row.fee_rate,
+      fee_amount: row.fee_amount,
+      fee_currency: 'USDT',
+      liquidity: 'taker',
+      filled_at: row.filled_at,
+      confirmation: 'confirmed',
+    });
+  }
+  const snapshotOrder = {
+    entity_id: 'exchange_bulk_0001',
+    client_order_id: bulkOrderId,
+    instId: 'BTC-USDT',
+    side: 'buy',
+    order_type: 'limit',
+    state: 'partially_filled',
+    price: '100.00000000',
+    quantity: '0.00002000',
+    filled_quantity: '0.00001000',
+    average_price: '100.00000000',
+    fee_total: '0.00000000',
+    currency: 'USDT',
+    created_at: '2026-12-18T22:00:00Z',
+    updated_at: OBSERVED_AT,
+    confirmation: 'confirmed',
+  };
+  const port = makePort({
+    orders: [snapshotOrder],
+    fills: snapshotFills,
+    positions: [],
+    account_report: {
+      entity_id: SCOPE.account_id,
+      base_currency: 'USDT',
+      total_equity: '1000.00000000',
+      fee_total: '0.00000000',
+      observed_at: OBSERVED_AT,
+      confirmation: 'confirmed',
+    },
+  });
+
+  const result = await sync(repository, port);
+  assertDiagnostic(result, 'local_fill_not_confirmed', 'fill_bulk_1000');
+  assert.equal(repository.listAllFills(SCOPE).length, 1001);
+  assert.equal(repository.listPositions(SCOPE).length, 0);
+  // 触达分页上限的输入不得被当作一致；本地补读全量后仓库仍保留全量证据。
+  assert.equal(repository.listLedgerEntries(SCOPE).length, 0);
+  assert.equal(recoverAfterRestart(driver, SCOPE).unknown_state, true);
+});
+
+test('O1 幂等跳过分支校验并补齐成对手续费账本条目；金额不一致判 unknown', async () => {
+  // 1) 本地已有成交但缺成对账本条目 → 修复补齐，账本与成交费用重新对上。
+  {
+    const { driver, repository } = openScope(SCOPE);
+    const dataset = buildDataset();
+    seedOrder(repository, dataset);
+    seedFill(repository, dataset);
+    assert.equal(recoverAfterRestart(driver, SCOPE).unknown_state, true, '修复前违反 T2 不变量 6');
+
+    const result = await sync(repository);
+    assert.equal(result.status, 'consistent');
+    assert.equal(result.applied.fills, 0);
+    assert.equal(result.applied.ledger_entries, 1);
+    assert.equal(result.applied.positions, 1);
+    assert.equal(result.applied.skipped_duplicates, 2);
+    assert.equal(repository.listLedgerEntries(SCOPE).length, 1);
+    assert.equal(repository.listLedgerEntries(SCOPE)[0].entry_id, `${dataset.fills[0].fill_id}-fee`);
+    assert.equal(repository.listLedgerEntries(SCOPE)[0].amount, '-0.01990000');
+    const report = recoverAfterRestart(driver, SCOPE);
+    assert.equal(report.unknown_state, false);
+    assert.deepEqual(report.unknowns, []);
+  }
+
+  // 2) 成对账本条目存在但金额不一致 → ledger_fee_mismatch，applied 全 0。
+  {
+    const { repository } = openScope(SCOPE);
+    const dataset = buildDataset();
+    seedOrder(repository, dataset);
+    seedFill(repository, dataset);
+    repository.appendLedgerEntry(SCOPE, {
+      mode: SCOPE.mode,
+      account_id: SCOPE.account_id,
+      entry_id: `${dataset.fills[0].fill_id}-fee`,
+      entry_type: 'fee',
+      amount: '-0.05000000',
+      currency: 'USDT',
+      instId: 'BTC-USDT',
+      reference_id: dataset.fills[0].fill_id,
+      occurred_at: dataset.fills[0].filled_at,
+      created_at: dataset.fills[0].filled_at,
+    });
+
+    const result = await sync(repository);
+    assertDiagnostic(result, 'ledger_fee_mismatch', `${dataset.fills[0].fill_id}-fee`);
+    assert.equal(repository.listPositions(SCOPE).length, 0, '未知态不得写入持仓');
+    assert.equal(repository.listLedgerEntries(SCOPE)[0].amount, '-0.05000000');
+  }
+
+  // 3) 账本里有孤立的额外手续费条目 → T2 不变量 6 总量不一致 → ledger_fee_mismatch。
+  {
+    const { repository } = openScope(SCOPE);
+    assert.equal((await sync(repository)).status, 'consistent');
+    repository.appendLedgerEntry(SCOPE, {
+      mode: SCOPE.mode,
+      account_id: SCOPE.account_id,
+      entry_id: 'ledger_orphan_fee',
+      entry_type: 'fee',
+      amount: '-0.01000000',
+      currency: 'USDT',
+      instId: 'BTC-USDT',
+      reference_id: null,
+      occurred_at: OBSERVED_AT,
+      created_at: OBSERVED_AT,
+    });
+
+    const result = await sync(repository);
+    assertDiagnostic(result, 'ledger_fee_mismatch', 'ledger');
+    assert.equal(repository.listLedgerEntries(SCOPE).length, 2);
+  }
+});
+
+test('O2 T2 不变量 2 / 3：生效保护无成交、保护数量超过持仓 → unknown 且只读不改', async () => {
+  // 不变量 3：保护数量 0.6 > 持仓数量 0.4。
+  {
+    const { repository } = openScope(SCOPE);
+    assert.equal((await sync(repository)).status, 'consistent');
+    repository.upsertProtection(SCOPE, {
+      mode: SCOPE.mode,
+      account_id: SCOPE.account_id,
+      protection_id: 'prot_sync_exceeds',
+      position_id: 'pos_sync_000001',
+      kind: 'stop_loss',
+      state: 'active',
+      quantity: '0.60000000',
+      trigger_price: '95.00000000',
+      confirmation_source: 'sandbox_sim',
+      exchange_order_id: null,
+      reason_code: null,
+      created_at: '2026-12-18T00:00:00Z',
+      updated_at: '2026-12-18T00:00:00Z',
+    });
+    const before = repository.listProtections(SCOPE);
+
+    const result = await sync(repository);
+    assertDiagnostic(result, 'protection_exceeds_position', 'prot_sync_exceeds');
+    assert.deepEqual(repository.listProtections(SCOPE), before);
+  }
+
+  // 不变量 2：ETH 策略持仓有生效保护但没有任何成交。
+  {
+    const { repository } = openScope(SCOPE);
+    repository.upsertPosition(SCOPE, {
+      mode: SCOPE.mode,
+      account_id: SCOPE.account_id,
+      position_id: 'pos_eth_no_fills',
+      instId: 'ETH-USDT',
+      base_ccy: 'ETH',
+      quote_ccy: 'USDT',
+      ownership: 'strategy',
+      direction: 'long',
+      state: 'open',
+      quantity: '0.10000000',
+      average_entry_price: '2000.00000000',
+      realized_pnl: '0',
+      margin: '0',
+      leverage: '1',
+      opened_at: OBSERVED_AT,
+      updated_at: OBSERVED_AT,
+    });
+    repository.upsertProtection(SCOPE, {
+      mode: SCOPE.mode,
+      account_id: SCOPE.account_id,
+      protection_id: 'prot_eth_no_fills',
+      position_id: 'pos_eth_no_fills',
+      kind: 'stop_loss',
+      state: 'active',
+      quantity: '0.10000000',
+      trigger_price: '1900.00000000',
+      confirmation_source: 'sandbox_sim',
+      exchange_order_id: null,
+      reason_code: null,
+      created_at: '2026-12-18T00:00:00Z',
+      updated_at: '2026-12-18T00:00:00Z',
+    });
+    const ethPosition = {
+      entity_id: 'exchange_position_eth',
+      position_id: 'pos_eth_no_fills',
+      instId: 'ETH-USDT',
+      base_ccy: 'ETH',
+      quote_ccy: 'USDT',
+      ownership: 'strategy',
+      direction: 'long',
+      state: 'open',
+      quantity: '0.10000000',
+      average_entry_price: '2000.00000000',
+      realized_pnl: '0',
+      margin: '0',
+      leverage: '1',
+      opened_at: OBSERVED_AT,
+      updated_at: OBSERVED_AT,
+      confirmation: 'confirmed',
+    };
+    const dataset = buildDataset();
+    const port = makePort({ positions: [dataset.positions[0], ethPosition] });
+    const beforeProtections = repository.listProtections(SCOPE);
+    const beforePositions = repository.listPositions(SCOPE);
+
+    const result = await sync(repository, port);
+    assertDiagnostic(result, 'protection_without_fills', 'pos_eth_no_fills');
+    assert.deepEqual(repository.listProtections(SCOPE), beforeProtections);
+    assert.deepEqual(repository.listPositions(SCOPE), beforePositions);
+  }
+});
+
+test('O3 新鲜度上限固定为 60s 常量：调用方传入放大参数无效，超龄仍 unknown', async () => {
+  assert.equal(DEMO_SYNC_MAX_DATA_AGE_MS, 60_000);
+  const { repository } = openScope(SCOPE);
+  const staleAt = '2026-12-18T23:58:00Z';
+  const result = await runDemoSync({
+    scope: SCOPE,
+    repository,
+    query: makePort({ observed_at: staleAt }),
+    now: NOW,
+    max_data_age_ms: 86_400_000,
+  });
+  assertDiagnostic(result, 'snapshot_stale');
+  assertLedgerEmpty(repository, SCOPE);
+
+  const resolved = await resolveTimedOutOrder(
+    SCOPE,
+    'ord_sync_000001',
+    makePort({ observed_at: staleAt }),
+    NOW,
+  );
+  assert.equal(resolved.resolution, 'unknown');
+  assert.equal(resolved.unknown.diagnostic, 'snapshot_stale');
+  assert.equal(resolveTimedOutOrder.length, 4, '不得再暴露最大数据年龄入参');
+});
+
+test('O4 端口作用域拒绝统一为 trade_scope_violation，不得降级为 query_failed', async () => {
+  const { repository } = openScope(SCOPE);
+  const otherPort = new FakeDemoReadOnlyQueryPort(buildDataset(OTHER_SCOPE, '2'));
+  await assert.rejects(
+    () => sync(repository, otherPort),
+    error => error.code === 'trade_scope_violation',
+  );
+  assertLedgerEmpty(repository, SCOPE);
+
+  await assert.rejects(
+    () => resolveTimedOutOrder(SCOPE, 'ord_sync_000001', otherPort, NOW),
+    error => error.code === 'trade_scope_violation',
+  );
 });

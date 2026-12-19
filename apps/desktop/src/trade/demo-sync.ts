@@ -25,18 +25,19 @@
 
 import { riskReference, riskTime } from './account-risk';
 import { Decimal } from './decimal';
-import { TradeError } from './errors';
+import { isTradeError, TradeError } from './errors';
 import { parseInstrument } from './instrument-authorization';
 import { buildFeeEntry } from './ledger';
 import { makeScope, scopeEquals, type TradeScope } from './modes';
 import { makeClientIntentId } from './order-intent';
 import {
+  PROTECTION_COVERING_STATES,
   reconcileFills,
   replayFills,
   sha256Hex,
   type FillEvidence,
 } from './protection';
-import type { OrderRow, PositionRow, TradeRepository } from './repository';
+import type { FillRow, LedgerEntryRow, OrderRow, PositionRow, TradeRepository } from './repository';
 
 // ============================================================ 只读查询端口
 
@@ -174,7 +175,12 @@ export type DemoSyncDiagnostic =
   | 'local_position_not_confirmed'
   | 'position_quantity_mismatch'
   | 'position_content_conflict'
-  | 'account_report_mismatch';
+  | 'account_report_mismatch'
+  | 'fill_content_conflict'
+  | 'order_fee_mismatch'
+  | 'ledger_fee_mismatch'
+  | 'protection_without_fills'
+  | 'protection_exceeds_position';
 
 export interface DemoSyncUnknown {
   readonly diagnostic: DemoSyncDiagnostic;
@@ -344,6 +350,11 @@ const DETAILS: Readonly<Record<DemoSyncDiagnostic, string>> = {
   position_quantity_mismatch: '持仓数量无法由已确认成交复算得出',
   position_content_conflict: '持仓不可变字段与本地已确认记录冲突',
   account_report_mismatch: '虚拟盘回报与已确认成交明细不一致',
+  fill_content_conflict: '成交不可变字段与本地已确认记录冲突',
+  order_fee_mismatch: '订单累计手续费与其已确认成交手续费不一致',
+  ledger_fee_mismatch: '账本手续费条目与成交费用不一致',
+  protection_without_fills: '存在已生效保护但该持仓没有任何成交记录',
+  protection_exceeds_position: '保护数量超过持仓数量',
 };
 
 function unknown(diagnostic: DemoSyncDiagnostic, entity: unknown): DemoSyncUnknown {
@@ -694,6 +705,28 @@ function validateAccountReport(
   };
 }
 
+function feeEntryFor(fill: {
+  readonly fill_id: string;
+  readonly client_order_id: string;
+  readonly instId: string;
+  readonly side: string;
+  readonly quantity: string;
+  readonly price: string;
+  readonly fee_rate: string;
+  readonly fee_amount: string;
+  readonly fee_currency: string;
+  readonly liquidity: string;
+  readonly filled_at: string;
+}) {
+  return buildFeeEntry({
+    ...fill,
+    side: fill.side as 'buy' | 'sell',
+    liquidity: fill.liquidity as 'maker' | 'taker',
+    notional: Decimal.parse(fill.quantity).multiply(Decimal.parse(fill.price)).toString(),
+    slice_index: 0,
+  });
+}
+
 // ============================================================ 快照级校验
 
 interface Envelope<T> {
@@ -730,8 +763,11 @@ function checkEnvelope<T>(
   if (observedAt === null) {
     return { unknown: unknown('snapshot_time_invalid', label), entities: [], observed_at: null };
   }
-  const entities = Array.isArray(snapshot.entities) ? (snapshot.entities as readonly T[]) : [];
-  return { unknown: null, entities, observed_at: observedAt };
+  // `entities` 缺失或不是数组 = 信封不完整：按未知处理，**不得**降级成空快照。
+  if (!Array.isArray(snapshot.entities)) {
+    return { unknown: unknown('entity_field_missing', label), entities: [], observed_at: null };
+  }
+  return { unknown: null, entities: snapshot.entities as readonly T[], observed_at: observedAt };
 }
 
 // ============================================================ 同步主体
@@ -742,8 +778,6 @@ export interface DemoSyncInput {
   readonly query: DemoReadOnlyQueryPort;
   /** 判定时刻（RFC3339）。 */
   readonly now: string;
-  /** 覆盖默认最大数据年龄；仅供测试与证据复现使用。 */
-  readonly max_data_age_ms?: number;
 }
 
 function emptyApplied(): AppliedCounts {
@@ -787,7 +821,8 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
   if (now === null) {
     throw new TradeError('trade_invalid_argument', '判定时刻必须是可解析的时间戳', {});
   }
-  const maxAge = input.max_data_age_ms ?? DEMO_SYNC_MAX_DATA_AGE_MS;
+  // 新鲜度上限是**固定常量**，不接受调用方放大（同 #60 的 ADMISSION_MAX_DATA_AGE_MS 口径）。
+  const maxAge = DEMO_SYNC_MAX_DATA_AGE_MS;
   // 仓储与作用域绑定不一致 → 跨 scope 读写拒绝。
   input.repository.assertScope(scope);
 
@@ -803,8 +838,11 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     fillSnapshot = await input.query.queryFills(scope);
     positionSnapshot = await input.query.queryPositions(scope);
     accountSnapshot = await input.query.queryAccountReport(scope);
-  } catch {
-    // 注入端口抛错（含携带凭证的异常）：不记录原始异常文本，按状态未知 fail closed。
+  } catch (error) {
+    // 跨命名空间拒绝是**隔离边界**，不是一条数据的问题：与快照 scope 不符同口径，
+    // 直接抛 `trade_scope_violation`，不得降级成「查询失败」。
+    if (isTradeError(error) && error.code === 'trade_scope_violation') throw error;
+    // 其余注入端口异常（含携带凭证的异常）：不记录原始异常文本，按状态未知 fail closed。
     return unknownResult(scope, [unknown('query_failed', 'query')], emptyApplied(), pending, null);
   }
 
@@ -874,16 +912,21 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
     positions.push(validated.value);
   }
+  // 账户回报是单实体快照：0 条 = 缺失，>1 条 = 无法识别；都不得进入写入闸门。
   let accountReport: ExchangeConfirmedAccountReport | null = null;
-  for (const raw of accountEnvelope.entities) {
-    const validated = validateAccountReport(raw);
-    if (!validated.ok) {
-      unknowns.push(validated.unknown);
-      continue;
-    }
-    accountReport = validated.value;
+  if (accountEnvelope.entities.length !== 1) {
+    unknowns.push(
+      unknown(
+        accountEnvelope.entities.length === 0 ? 'entity_field_missing' : 'entity_not_recognized',
+        'account',
+      ),
+    );
+  } else {
+    const validated = validateAccountReport(accountEnvelope.entities[0]);
+    if (!validated.ok) unknowns.push(validated.unknown);
+    else accountReport = validated.value;
   }
-  if (unknowns.length > 0) {
+  if (unknowns.length > 0 || accountReport === null) {
     return unknownResult(scope, unknowns, emptyApplied(), pending, null);
   }
 
@@ -898,9 +941,12 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
         };
 
   // ---- 闸门 4：交叉对账（复用 T2 的 reconcileFills / replayFills 语义） ----
-  const localOrders = input.repository.listOrders(scope, { limit: 1000 });
-  const localFills = input.repository.listFills(scope, { limit: 1000 });
-  const localPositions = input.repository.listPositions(scope, { limit: 1000 });
+  // 对账必须读全量：listAll* 无 LIMIT；不得改用受 MAX_LIST_LIMIT=1000 截断的 list* 分页入口。
+  const localOrders = input.repository.listAllOrders(scope);
+  const localFills = input.repository.listAllFills(scope);
+  const localPositions = input.repository.listAllPositions(scope);
+  const localProtections = input.repository.listAllProtections(scope);
+  const localLedgerEntries = input.repository.listAllLedgerEntries(scope);
 
   const confirmedOrderByClientId = new Map<string, ValidatedOrder>();
   for (const order of orders) {
@@ -947,6 +993,19 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
   }
 
+  // 4.2b 订单累计手续费必须等于其已确认成交手续费之和（T2 账本/成交费用口径）。
+  const confirmedFillFeeByOrder = new Map<string, Decimal>();
+  for (const fill of fills) {
+    const current = confirmedFillFeeByOrder.get(fill.client_order_id) ?? Decimal.ZERO;
+    confirmedFillFeeByOrder.set(fill.client_order_id, current.add(Decimal.parse(fill.fee_amount)));
+  }
+  for (const order of orders) {
+    const feeSum = confirmedFillFeeByOrder.get(order.value.client_order_id) ?? Decimal.ZERO;
+    if (!feeSum.equals(Decimal.parse(order.value.fee_total))) {
+      unknowns.push(unknown('order_fee_mismatch', order.value.client_order_id));
+    }
+  }
+
   // 4.3 本地订单 / 成交必须在完整快照里出现（本地领先即不一致）。
   for (const row of localOrders) {
     if (confirmedOrderByClientId.has(row.client_order_id)) continue;
@@ -964,15 +1023,45 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     unknowns.push(unknown('local_fill_not_confirmed', row.fill_id));
   }
 
+  const localFillById = new Map<string, FillRow>();
+  for (const row of localFills) localFillById.set(row.fill_id, row);
+
+  // 4.3b 同一成交号在本地已有记录：不可变字段必须逐项一致（成交 append-only，事后无法纠正）。
+  for (const fill of fills) {
+    const local = localFillById.get(fill.fill_id);
+    if (local === undefined) continue;
+    if (
+      local.client_order_id !== fill.client_order_id ||
+      local.instId !== fill.instId ||
+      local.side !== fill.side ||
+      !Decimal.parse(local.quantity).equals(Decimal.parse(fill.quantity)) ||
+      !Decimal.parse(local.price).equals(Decimal.parse(fill.price)) ||
+      !Decimal.parse(local.fee_rate).equals(Decimal.parse(fill.fee_rate)) ||
+      !Decimal.parse(local.fee_amount).equals(Decimal.parse(fill.fee_amount)) ||
+      local.fee_currency !== fill.fee_currency ||
+      local.liquidity !== fill.liquidity ||
+      local.filled_at !== fill.filled_at
+    ) {
+      unknowns.push(unknown('fill_content_conflict', fill.fill_id));
+    }
+  }
+
   // 4.4 订单不可变字段冲突 + 成交数量回退。
   for (const order of orders) {
     const local = localOrderByClientId.get(order.value.client_order_id);
     if (local === undefined) continue;
+    const priceConflict =
+      order.value.price === null
+        ? local.price !== null
+        : local.price === null || !Decimal.parse(local.price).equals(Decimal.parse(order.value.price));
     if (
       local.instId !== order.value.instId ||
       local.side !== order.value.side ||
       local.order_type !== order.value.order_type ||
-      local.quantity !== order.value.quantity
+      local.currency !== order.value.currency ||
+      !Decimal.parse(local.quantity).equals(Decimal.parse(order.value.quantity)) ||
+      priceConflict ||
+      (local.exchange_order_id !== null && local.exchange_order_id !== order.value.entity_id)
     ) {
       unknowns.push(unknown('order_content_conflict', order.value.client_order_id));
       continue;
@@ -998,8 +1087,11 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     if (
       local !== undefined &&
       (local.instId !== position.instId ||
+        local.base_ccy !== position.base_ccy ||
+        local.quote_ccy !== position.quote_ccy ||
         local.direction !== position.direction ||
-        local.ownership !== position.ownership)
+        local.ownership !== position.ownership ||
+        local.opened_at !== position.opened_at)
     ) {
       unknowns.push(unknown('position_content_conflict', position.position_id));
       continue;
@@ -1025,6 +1117,61 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     if (!positions.some(candidate => candidate.position_id === row.position_id)) {
       unknowns.push(unknown('local_position_not_confirmed', row.position_id));
     }
+  }
+
+  // 4.5b T2 不变量 2 / 3：已生效保护必须有成交支撑；任何保护数量不得超过持仓数量。
+  for (const position of positions) {
+    if (position.ownership !== 'strategy') continue;
+    const positionProtections = localProtections.filter(row => row.position_id === position.position_id);
+    if (positionProtections.length === 0) continue;
+    const hasCoveringProtection = positionProtections.some(row =>
+      (PROTECTION_COVERING_STATES as readonly string[]).includes(row.state),
+    );
+    const hasConfirmedFills = (confirmedFillsByInstrument.get(position.instId) ?? []).length > 0;
+    if (hasCoveringProtection && !hasConfirmedFills) {
+      unknowns.push(unknown('protection_without_fills', position.position_id));
+    }
+    for (const protection of positionProtections) {
+      if (Decimal.parse(protection.quantity).compare(Decimal.parse(position.quantity)) > 0) {
+        unknowns.push(unknown('protection_exceeds_position', protection.protection_id));
+      }
+    }
+  }
+
+  // 4.5c T2 不变量 6 + 成对手续费账本条目：
+  // - 已成对条目（`<fill_id>-fee`）必须与成交费用一致，不一致即未知；
+  // - 缺失的成对条目是 O1 修复对象（写入阶段补齐），因此只把「有对的行」计入总量比对；
+  // - 账本手续费合计除此以外的任何差额（孤立条目、多余条目）一律未知。
+  const ledgerById = new Map<string, LedgerEntryRow>();
+  let ledgerFeeTotal = Decimal.ZERO;
+  for (const entry of localLedgerEntries) {
+    ledgerById.set(entry.entry_id, entry);
+    if (entry.entry_type === 'fee') {
+      ledgerFeeTotal = ledgerFeeTotal.add(Decimal.parse(entry.amount).abs());
+    }
+  }
+  let pairedFillFeeTotal = Decimal.ZERO;
+  let pairMismatch = false;
+  for (const row of localFills) {
+    const pair = ledgerById.get(`${row.fill_id}-fee`);
+    if (pair === undefined) continue;
+    const expected = feeEntryFor(row);
+    if (
+      pair.entry_type !== expected.entry_type ||
+      !Decimal.parse(pair.amount).equals(Decimal.parse(expected.amount)) ||
+      pair.currency !== expected.currency ||
+      pair.instId !== expected.instId ||
+      pair.reference_id !== expected.reference_id ||
+      pair.occurred_at !== expected.occurred_at
+    ) {
+      pairMismatch = true;
+      unknowns.push(unknown('ledger_fee_mismatch', pair.entry_id));
+      continue;
+    }
+    pairedFillFeeTotal = pairedFillFeeTotal.add(Decimal.parse(row.fee_amount));
+  }
+  if (!pairMismatch && !ledgerFeeTotal.equals(pairedFillFeeTotal)) {
+    unknowns.push(unknown('ledger_fee_mismatch', 'ledger'));
   }
 
   // 4.6 虚拟盘回报与已确认成交明细的累计手续费必须一致。
@@ -1136,46 +1283,33 @@ export async function runDemoSync(input: DemoSyncInput): Promise<DemoSyncResult>
     }
 
     for (const fill of fills) {
-      if (input.repository.getFill(scope, fill.fill_id) !== undefined) {
+      if (localFillById.has(fill.fill_id)) {
+        // 内容一致（4.3b 已比对）→ 幂等跳过；但成对手续费账本条目仍须存在。
         applied.skipped_duplicates += 1;
-        continue;
+      } else {
+        const notional = Decimal.parse(fill.quantity).multiply(Decimal.parse(fill.price));
+        input.repository.appendFill(scope, {
+          mode: scope.mode,
+          account_id: scope.account_id,
+          fill_id: fill.fill_id,
+          client_order_id: fill.client_order_id,
+          instId: fill.instId,
+          side: fill.side,
+          quantity: fill.quantity,
+          price: fill.price,
+          notional: notional.toString(),
+          fee_rate: fill.fee_rate,
+          fee_amount: fill.fee_amount,
+          fee_currency: fill.fee_currency,
+          liquidity: fill.liquidity,
+          filled_at: fill.filled_at,
+        });
+        applied.fills += 1;
       }
-      const notional = Decimal.parse(fill.quantity).multiply(Decimal.parse(fill.price));
-      input.repository.appendFill(scope, {
-        mode: scope.mode,
-        account_id: scope.account_id,
-        fill_id: fill.fill_id,
-        client_order_id: fill.client_order_id,
-        instId: fill.instId,
-        side: fill.side,
-        quantity: fill.quantity,
-        price: fill.price,
-        notional: notional.toString(),
-        fee_rate: fill.fee_rate,
-        fee_amount: fill.fee_amount,
-        fee_currency: fill.fee_currency,
-        liquidity: fill.liquidity,
-        filled_at: fill.filled_at,
-      });
-      applied.fills += 1;
 
       // 账本只追加：手续费条目按 T2 既有构造（`buildFeeEntry`）落库，
-      // 标识由成交号派生 → 重复同步不会重复入账。
-      const draft = buildFeeEntry({
-        fill_id: fill.fill_id,
-        client_order_id: fill.client_order_id,
-        instId: fill.instId,
-        side: fill.side,
-        quantity: fill.quantity,
-        price: fill.price,
-        notional: notional.toString(),
-        fee_rate: fill.fee_rate,
-        fee_amount: fill.fee_amount,
-        fee_currency: fill.fee_currency,
-        liquidity: fill.liquidity,
-        filled_at: fill.filled_at,
-        slice_index: 0,
-      });
+      // 标识由成交号派生 → 重复同步不会重复入账；成交已存在但条目缺失时在此补齐。
+      const draft = feeEntryFor(fill);
       if (input.repository.getLedgerEntry(scope, draft.entry_id) === undefined) {
         input.repository.appendLedgerEntry(scope, {
           mode: scope.mode,
@@ -1270,7 +1404,6 @@ export async function resolveTimedOutOrder(
   clientOrderId: string,
   query: DemoReadOnlyQueryPort,
   now: string,
-  maxDataAgeMs: number = DEMO_SYNC_MAX_DATA_AGE_MS,
 ): Promise<TimedOutQueryResult> {
   const bound = makeScope(scope.mode, scope.account_id);
   const nowText = timeText(now);
@@ -1283,7 +1416,8 @@ export async function resolveTimedOutOrder(
   try {
     orderSnapshot = await query.queryOrders(bound);
     fillSnapshot = await query.queryFills(bound);
-  } catch {
+  } catch (error) {
+    if (isTradeError(error) && error.code === 'trade_scope_violation') throw error;
     return {
       resolution: 'unknown',
       client_order_id: safeEntity(clientOrderId),
@@ -1314,7 +1448,7 @@ export async function resolveTimedOutOrder(
       };
     }
     const atMs = riskTime(at);
-    if (atMs > nowMs || nowMs - atMs > maxDataAgeMs) {
+    if (atMs > nowMs || nowMs - atMs > DEMO_SYNC_MAX_DATA_AGE_MS) {
       return {
         resolution: 'unknown',
         client_order_id: safeEntity(clientOrderId),
