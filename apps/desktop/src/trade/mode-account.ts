@@ -15,7 +15,7 @@
  * 本模块是**纯 TypeScript**（契约 §1）：不 import Electron / Node API。
  */
 
-import { scopeLabel } from './modes';
+import { MODE_LABELS, scopeLabel } from './modes';
 import type { TradeScope, TradingMode } from './modes';
 import type {
   LedgerEntryRow,
@@ -25,12 +25,13 @@ import type {
   TradingAccountRow,
 } from './repository';
 
-/** 三种模式的中文名：互不相同，用于「一眼可区分」的固定标识。 */
-export const MODE_LABELS: Readonly<Record<TradingMode, string>> = {
-  sandbox: '沙盘',
-  demo: '虚拟盘',
-  live: '实盘',
-};
+/**
+ * 三种模式的中文名：互不相同，用于「一眼可区分」的固定标识。
+ *
+ * 定义在 `./modes`（模式与命名空间的唯一权威处），此处只做转出，
+ * 避免同一张表在两处各写一份、日后漂移。
+ */
+export { MODE_LABELS };
 
 /** 模式的完整说明（放在标识条里，避免只看一个词误解为实盘）。 */
 export const MODE_DESCRIPTIONS: Readonly<Record<TradingMode, string>> = {
@@ -65,7 +66,7 @@ export interface ModeAccountIdentity {
   readonly execution_label: string;
   /** 页面固定标识条上的一行大字。 */
   readonly badge_text: string;
-  /** 命名空间（模式 / 账户标识），用于日志与断言。 */
+  /** 命名空间（模式中文名 + 账户号长度），用于日志与断言；不含账户号内容。 */
   readonly namespace: string;
 }
 
@@ -103,7 +104,7 @@ export function describeModeAccount(input: DescribeModeAccountInput): ModeAccoun
     executable,
     execution_label: executable ? '本地模拟执行入口可用' : '本阶段仅展示，无本地执行入口',
     badge_text: `${modeLabel} · ${accountName}`,
-    namespace: `${scope.mode}/${scope.account_id}`,
+    namespace: scopeLabel(scope),
   };
 }
 

@@ -46,7 +46,11 @@ const INSTRUMENT = {
   taker_fee_rate: '0.0005',
 };
 
-const ETH_INSTRUMENT = { ...INSTRUMENT, instId: 'ETH-USDT', base_ccy: 'ETH' };
+/**
+ * 永续 ETH：#62 契约 §1.3 的方向矩阵规定「现货不支持做空」，
+ * 因此空头一侧必须用 USDT 永续品种（`short_not_supported` 由 #62 新用例覆盖）。
+ */
+const ETH_INSTRUMENT = { ...INSTRUMENT, instId: 'ETH-USDT-SWAP', base_ccy: 'ETH' };
 
 const tempDirs = [];
 
@@ -272,12 +276,14 @@ test('未对清的成交不计入覆盖数量', () => {
   const fills = repository.listFills(SCOPE, { instId: INSTRUMENT.instId });
   const orders = repository.listOrders(SCOPE, { instId: INSTRUMENT.instId });
 
-  // 订单回报还停在 new：成交未对清。
-  const stalled = orders.map(order => ({ ...order, state: 'new' }));
-  const reconciliation = reconcileFills(fills, stalled);
-  assert.equal(reconciliation.reconciled.length, 0);
-  assert.equal(reconciliation.unreconciled.length, 1);
-  assert.equal(replayFills(reconciliation.reconciled).open_quantity, '0.00000000');
+  for (const state of ['new', 'open']) {
+    const stalled = orders.map(order => ({ ...order, state }));
+    const reconciliation = reconcileFills(fills, stalled);
+    assert.equal(reconciliation.reconciled.length, 0, state);
+    assert.equal(reconciliation.unreconciled.length, 1, state);
+    assert.equal(reconciliation.by_order[0].reconciled, false, state);
+    assert.equal(replayFills(reconciliation.reconciled).open_quantity, '0.00000000', state);
+  }
 });
 
 // ------------------------------------------------------------------ 用例 2

@@ -163,7 +163,11 @@ test('迁移：down 可回退到指定版本，且保留 schema_migrations 记�
   assert.equal(database.status().currentVersion, LATEST_SCHEMA_VERSION);
 
   const down = database.migrateDown(1);
-  assert.deepEqual(down.revertedVersions, [LATEST_SCHEMA_VERSION, LATEST_SCHEMA_VERSION - 1, LATEST_SCHEMA_VERSION - 2]);
+  const expectedReverted = Array.from(
+    { length: LATEST_SCHEMA_VERSION - 1 },
+    (_, index) => LATEST_SCHEMA_VERSION - index,
+  );
+  assert.deepEqual(down.revertedVersions, expectedReverted);
   assert.equal(down.to, 1);
   assert.equal(database.status().currentVersion, 1);
   // 版本 2 的表被删掉了，版本 1 的表还在。

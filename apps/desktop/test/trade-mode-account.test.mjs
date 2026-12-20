@@ -87,7 +87,10 @@ test('三模式标识互不相同，且只有沙盘有本地模拟执行入口',
   assert.deepEqual(executable, ['sandbox'], '只有沙盘有本地模拟执行入口');
   for (const identity of identities) {
     assert.ok(identity.badge_text.includes(identity.mode_label));
-    assert.ok(identity.namespace.includes(identity.mode));
+    // 命名空间标签：模式中文名 + 账户号长度，不含账户号内容（契约 §2 L6）。
+    assert.ok(identity.namespace.includes(identity.mode_label));
+    assert.ok(identity.namespace.includes('acct#'));
+    assert.equal(identity.namespace.includes(identity.account_id), false);
     if (identity.mode !== 'sandbox') {
       assert.equal(identity.connection_state, 'disabled', `${identity.mode} 本阶段不可交易`);
       assert.ok(identity.execution_label.includes('仅展示'));

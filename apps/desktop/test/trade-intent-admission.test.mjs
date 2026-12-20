@@ -89,6 +89,15 @@ function knownPositions(facts = [{ instId: 'BTC-USDT', side: 'long', quantity: '
   return { state: 'known', value: facts };
 }
 
+/**
+ * 保护覆盖事实（#62 契约 §3）：每个持仓的已对清成交量与 `active` 的 `stop_loss` 覆盖量。
+ *
+ * 默认给 BTC-USDT 满覆盖（无缺口）；需要制造缺口时用 `coverageWith` 覆盖。
+ */
+function knownCoverage(facts = [{ instId: 'BTC-USDT', filled_quantity: '0.5', covered_quantity: '0.5' }]) {
+  return { state: 'known', value: facts };
+}
+
 function makeSnapshot(overrides = {}) {
   return {
     source: ADMISSION_SNAPSHOT_SOURCE,
@@ -98,6 +107,7 @@ function makeSnapshot(overrides = {}) {
     positions: knownPositions(),
     pending_entries: { state: 'known', value: [] },
     config: { state: 'known', value: { version: ADMISSION_CONFIG_VERSION, armed: true } },
+    protection_coverage: knownCoverage(),
     ...overrides,
   };
 }

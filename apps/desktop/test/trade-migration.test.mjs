@@ -68,36 +68,49 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(new Set(versions).size, versions.length);
   assert.equal(versions[0], 1);
   assert.equal(versions[1], 2);
-  assert.equal(LATEST_SCHEMA_VERSION, 4);
+  assert.equal(LATEST_SCHEMA_VERSION, 5);
 
-  const latest = MIGRATIONS.find((migration) => migration.version === 4);
+  const latest = MIGRATIONS.find((migration) => migration.version === LATEST_SCHEMA_VERSION);
   assert.ok(latest);
-  assert.equal(latest.name, '004_instrument_authorizations');
+  assert.equal(latest.name, '005_protection_demo_confirmation_source');
 
   for (const statement of latest.up) {
     for (const table of PREEXISTING_TABLES) {
       assert.equal(
         new RegExp(`CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?${table}\\b`, 'i').test(statement),
         false,
-        `版本 3 不得重复创建 ${table}`,
+        `最新版本不得重复创建 ${table}`,
       );
     }
-    // 版本 3 不给 order_intents / audit_events 加列：本次不需要就不动它们。
+    // 版本 5 不给 order_intents / audit_events 加列：本次不需要就不动它们。
     assert.equal(/ALTER\s+TABLE\s+(order_intents|audit_events)/i.test(statement), false);
   }
   assert.equal(latest.down.some((statement) => /DROP\s+TABLE\s+schema_migrations/i.test(statement)), false);
 });
 
-test('Up：一次迁移到版本 4，9 张表全部 STRICT，主键与唯一键符合契约', () => {
+test('#62：版本 5 把保护确认来源扩到三值（exchange / sandbox_sim / demo_sim）', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const sql = String(
+    driver.get(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'protections'`)?.sql ?? '',
+  );
+  assert.match(sql, /demo_sim/);
+  assert.match(sql, /sandbox_sim/);
+  assert.match(sql, /exchange/);
+  assert.match(sql, /\) STRICT$/);
+  driver.close();
+});
+
+test('Up：一次迁移到版本 5，9 张表全部 STRICT，主键与唯一键符合契约', () => {
   const driver = open(tempDbPath());
   const result = migrateUp(driver);
-  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4]);
-  assert.equal(result.to, 4);
+  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5]);
+  assert.equal(result.to, 5);
 
   // 幂等：再跑一次不改变版本。
   const again = migrateUp(driver);
   assert.equal(again.alreadyUpToDate, true);
-  assert.equal(again.to, 4);
+  assert.equal(again.to, 5);
 
   const tables = driver
     .all(`SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -219,7 +232,7 @@ test('Down：逆序回滚到版本 3，只删授权表；其他表保留', () =>
   const driver = open(tempDbPath());
   migrateUp(driver);
   const result = migrateDown(driver, 3);
-  assert.deepEqual(result.revertedVersions, [4]);
+  assert.deepEqual(result.revertedVersions, [5, 4]);
   assert.equal(result.to, 3);
 
   const names = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
@@ -317,7 +330,7 @@ test('迁移失败：版本 3 的某条 SQL 失败时整版本回滚，不覆盖
 test('LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径也拒绝', () => {
   const filePath = tempDbPath();
   const database = LocalDatabase.open({ filePath });
-  assert.equal(database.status().currentVersion, 4);
+  assert.equal(database.status().currentVersion, LATEST_SCHEMA_VERSION);
   assert.deepEqual(database.countDataRows().filter((entry) => T2_TABLES.includes(entry.table)).length, 0);
   database.close();
 });

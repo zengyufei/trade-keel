@@ -32,6 +32,7 @@ export {
 } from './rounding';
 export {
   ACCOUNT_ID_PATTERN,
+  MODE_LABELS,
   TRADING_MODES,
   assertAccountId,
   assertScope,
@@ -128,7 +129,10 @@ export {
   type SizingSide,
 } from './sizing';
 export {
+  DEMO_PROTECTION_CONFIRMATION_SOURCE,
+  EXCHANGE_PROTECTION_CONFIRMATION_SOURCE,
   PROTECTION_CONFIRMATION_SOURCE,
+  PROTECTION_CONFIRMATION_SOURCES,
   PROTECTION_COVERING_STATES,
   PROTECTION_ID_LENGTH,
   PROTECTION_KINDS,
@@ -141,10 +145,15 @@ export {
   computeProtectionId,
   createSqlProtectionEvidence,
   evaluateTightening,
+  localConfirmationSourceForMode,
   reconcileFills,
   replayFills,
+  resolveProtectionDirection,
   sha256Hex,
   type AssessProtectionInput,
+  type ProtectionConfirmationSource,
+  type ProtectionDirectionDecision,
+  type ProtectionDirectionOutcome,
   type ProtectionEvidenceSource,
   type FillEvidence,
   type FillReconciliation,
@@ -156,6 +165,7 @@ export {
   type ProtectionEnsureRequest,
   type ProtectionIdentity,
   type ProtectionKind,
+  type ProtectionProduct,
   type ProtectionReasonCode,
   type ProtectionRetireOutcome,
   type ProtectionRetireRequest,
@@ -407,7 +417,6 @@ export {
 
 export {
   MODE_DESCRIPTIONS,
-  MODE_LABELS,
   describeModeAccount,
   readModeSnapshot,
   type DescribeModeAccountInput,
@@ -422,6 +431,8 @@ export {
 } from './offline-sample';
 
 export {
+  CONFIRMATION_SOURCE_STATUS,
+  DEMO_LOCAL_CONFIRMATION_SOURCE,
   EXCHANGE_CONFIRMATION_SOURCE,
   LOCAL_CONFIRMATION_SOURCE,
   POSITION_SOURCE_LABELS,
@@ -492,6 +503,7 @@ export {
   type AdmissionIntentKind,
   type AdmissionIntentSource,
   type AdmissionPositionFact,
+  type AdmissionProtectionCoverageFact,
   type AdmissionReasonCode,
   type AdmissionRejected,
   type AdmissionSnapshot,
