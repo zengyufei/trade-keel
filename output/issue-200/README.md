@@ -13,10 +13,10 @@
 | 分支 | `feat/be-issue-200-followups`（自 `origin/main` 新建，未变基、未强推、未改 PR base） |
 | 实现 SHA | `1ddfaadd9cfa89b03f6513c01d53b77e33535bf7`（领域代码 + 非渲染测试 + #62 两处文字修订） |
 | 渲染增量 SHA | `e72610e`（实现）+ `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（补齐虚拟盘 `demo_sim` 用例），由 FrontendBot 独立提交 |
-| 候选 head | `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（领域 + 渲染两侧改动均在此提交上；本 README 所在提交为其后一位文档提交） |
+| 候选 head | 本目录 README / 验收包所在提交（即 PR #201 head）；代码、测试与渲染侧改动止于上一行的 `82dbd8b`，本 README 所在提交只改本文件 |
 | PR | https://github.com/zengyufei/trade-keel/pull/201 （**draft**，base `main` @ `5a102007`） |
 | 合并状态 | **未合并、未部署、未发布**；合并由 PMBot 在复核通过并取得 owner 授权后决定 |
-| 前端协作 | 字段由 BackendBot 交付后**由 BackendBot 协调 FrontendBot 独立写入**；本轮未派 FrontendBot / ReviewBot，未作集成冻结 |
+| 前端协作 | 字段由 BackendBot 交付后**由 BackendBot 协调 FrontendBot 独立写入**；本轮未派 ReviewBot，未作集成冻结 |
 
 ## 2. 交付范围
 
@@ -107,7 +107,7 @@
 
 ## 5. 已知问题与未验证项
 
-- **本目录记录的是候选交付，不是集成最终冻结**：渲染侧已由 FrontendBot 独立提交（`e72610e` / `82dbd8b`，仅 `apps/desktop/src/renderer/renderer.ts`、`renderer.css` 与渲染侧测试），与本票领域改动无文件重叠；PR #201 当前 head 为 `82dbd8b`，draft，最终冻结与合并由原事项（ArchBot 只读核验 → ReviewBot 独立复核）决定。
+- **本目录记录的是候选交付，不是集成最终冻结**：渲染侧已由 FrontendBot 独立提交（`e72610e` / `82dbd8b`，仅 `apps/desktop/src/renderer/renderer.ts`、`renderer.css` 与渲染侧测试），与本票领域改动无文件重叠；PR #201 为 draft，最终冻结与合并由原事项（ArchBot 只读核验 → ReviewBot 独立复核）决定。
 - **未启动真实 Electron**：界面渲染路径未验证（本票无界面交付）。
 - **未接真实数据源**：全部用例使用本地合成夹具；`exchange` 来源只在离线合成夹具中出现，本票未新增可产出 `exchange` 的路径。
 - **`node_modules` 为临时软链**：验证后已移除，不进提交。
