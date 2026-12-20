@@ -7,9 +7,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
-
 import { DesktopHost } from '../host/desktop-host';
 import { createRedactingLogger, describeError, redact } from '../host/redact';
 import type { HostSnapshot } from '../host/types';
@@ -18,7 +17,7 @@ import type { LaunchMode } from '../services/static-context';
 import { resolveDatabaseFilePath } from '../storage';
 import { assertAccountId, assertTradingMode } from '../trade/modes';
 import type { TradingMode } from '../trade/modes';
-import { createExplicitQuit, resolveWindowCloseAction } from './explicit-quit';
+import { createAppExplicitQuit, onAppBeforeQuit, resolveWindowCloseAction } from './explicit-quit';
 import type { ExplicitQuitController } from './explicit-quit';
 import { toIpcSnapshot } from './ipc-boundary';
 import { IpcBoundaryError } from './ipc-boundary';
@@ -38,6 +37,7 @@ import {
   TRADE_ACCOUNT_ENV,
   TRADE_MODE_ENV,
   TradeSession,
+  demoCancelTimeoutFactsFor,
 } from './trade-session';
 import type { TradeSessionPort } from './trade-session';
 
@@ -301,13 +301,21 @@ function main(): void {
     mainWindow = created.window;
     const window = mainWindow;
 
-    quit = createExplicitQuit({
+    const currentSession = () => tradeSession;
+    quit = createAppExplicitQuit({
       host,
+      window,
+      app,
+      dialog,
+      currentSession,
       closeAllWindows: () => {
         mainWindow?.destroy();
         mainWindow = null;
       },
-      quitApp: () => app.quit(),
+      onCommitted: () => {
+        tradeSession?.close();
+        tradeSession = null;
+      },
       log: message => logger.log('info', message),
     });
     const quitController = quit;
@@ -361,16 +369,15 @@ function main(): void {
       showWindow();
     });
 
-    app.on('before-quit', event => {
-      if (!quitController.isQuitRequested()) {
-        event.preventDefault();
-        void quitController.requestExplicitQuit();
-      }
-      tradeSession?.close();
-      tradeSession = null;
-    });
+    app.on('before-quit', event => onAppBeforeQuit(
+      event,
+      quitController,
+      () => tradeSession,
+      () => { tradeSession = null; },
+    ));
 
     const snapshot = await host.start();
+    if (quitController.isQuitRequested()) return;
     // 交易会话在本机状态库迁移完成后再建：库表就绪才有意义（契约 §12）。
     const tradeScope = resolveTradeSessionScope(process.env);
     try {
@@ -381,6 +388,7 @@ function main(): void {
           userDataDir: app.getPath('userData'),
           env: process.env,
         }),
+        demoCancelTimeoutFacts: demoCancelTimeoutFactsFor(tradeScope.mode, tradeScope.accountId),
       });
       logger.log('info', '交易会话已就绪', {
         mode: tradeScope.mode,
@@ -414,6 +422,7 @@ function main(): void {
         detail: redact(describeError(error)),
       });
     }
+    if (quitController.isQuitRequested()) return;
     const visibility = decideInitialWindowVisibility({
       launchedAtLogin,
       hostState: snapshot.host_state,

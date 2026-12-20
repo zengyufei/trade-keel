@@ -12,8 +12,10 @@
  */
 
 import { SqliteDriver } from '../storage';
-import { buildLocalDemoDataset, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
-import { DemoSyncService, type DemoSyncRunOutcome } from './demo-sync-service';
+import { buildLocalDemoDataset, LOCAL_DEMO_CANCEL_TIMEOUT, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
+import { DemoSyncService, type DemoExitAssessment, type DemoSyncRunOutcome } from './demo-sync-service';
+import type { LocalDemoCancelTimeout } from './demo-sync-fixture';
+import { FakeDemoReadOnlyQueryPort, type DemoReadOnlyQueryPort } from '../trade/demo-sync';
 import { TradeError } from '../trade/errors';
 import { normalizeHaltFlags } from '../trade/account-risk';
 import {
@@ -58,6 +60,20 @@ export interface TradeSessionOptions {
   readonly databaseFilePath: string;
   /** 时间来源；缺省取当前 UTC。 */
   readonly now?: () => string;
+  /** 退出核对的 fake-only 只读快照替身。 */
+  readonly demoExitQuery?: DemoReadOnlyQueryPort;
+  /** 本地显式合成的已发撤单超时事实，与行情快照分离。 */
+  readonly demoCancelTimeoutFacts?: readonly LocalDemoCancelTimeout[];
+}
+
+/** 主进程默认接线使用的本地合成已发撤单超时事实（与行情快照分离）。 */
+export function demoCancelTimeoutFactsFor(
+  mode: TradingMode,
+  accountId: string,
+): readonly LocalDemoCancelTimeout[] {
+  return mode === 'demo'
+    ? [{ ...LOCAL_DEMO_CANCEL_TIMEOUT, scope: { mode: 'demo', account_id: accountId } }]
+    : [];
 }
 
 /** IPC 层用到的会话能力（主进程实现，渲染进程不可见）。 */
@@ -78,11 +94,16 @@ export class TradeSession implements TradeSessionPort {
   private readonly repository: TradeRepository;
   private readonly desk: ManualDesk;
   private readonly now: () => string;
+  private readonly demoExitQuery?: DemoReadOnlyQueryPort;
+  private readonly demoCancelTimeoutFacts: readonly LocalDemoCancelTimeout[];
 
   constructor(options: TradeSessionOptions) {
     this.mode = options.mode;
     this.accountId = options.accountId;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.demoExitQuery = options.demoExitQuery;
+    this.demoCancelTimeoutFacts = options.demoCancelTimeoutFacts ??
+      demoCancelTimeoutFactsFor(options.mode, options.accountId);
     this.driver = new SqliteDriver({ filePath: options.databaseFilePath });
     this.driver.open();
     const scope = makeScope(options.mode, options.accountId);
@@ -232,20 +253,39 @@ export class TradeSession implements TradeSessionPort {
   async syncDemoSnapshot(): Promise<DemoSyncRunOutcome | null> {
     if (this.mode !== 'demo') return null;
     const now = new Date(this.now()).toISOString();
+    const dataset = this.localDemoDataset(now);
+    return this.runDemoSync(now, dataset, new FakeDemoReadOnlyQueryPort(dataset));
+  }
+
+  async assessDemoExit(): Promise<DemoExitAssessment | null> {
+    if (this.mode !== 'demo') return null;
+    const now = new Date(this.now()).toISOString();
+    const dataset = this.localDemoDataset(now);
+    const query = this.demoExitQuery ?? new FakeDemoReadOnlyQueryPort(dataset);
+    const service = new DemoSyncService({ driver: this.driver, repository: this.repository, dataset, now: () => now });
+    return service.assessExit(this.demoCancelTimeoutFacts, query);
+  }
+
+  async evaluateDemoExit(): Promise<'clear' | 'pending' | 'unknown' | null> {
+    return (await this.assessDemoExit())?.decision ?? null;
+  }
+
+  private localDemoDataset(now: string) {
     const scope = this.scope;
     const storedOrder = this.repository.getOrder(scope, LOCAL_DEMO_ORDER_ID);
-    // 旧 fixture 的实体共用已确认合成订单的创建时刻，不从成交或持仓反填时间。
     const factAt = storedOrder?.exchange_order_id === LOCAL_DEMO_EXCHANGE_ORDER_ID
       ? storedOrder.created_at
       : undefined;
-    const dataset = buildLocalDemoDataset(scope, now, factAt);
-    const service = new DemoSyncService({
-      driver: this.driver,
-      repository: this.repository,
-      dataset,
-      now: () => now,
-    });
-    return service.syncOnce();
+    return buildLocalDemoDataset(scope, now, factAt);
+  }
+
+  private async runDemoSync(
+    now = new Date(this.now()).toISOString(),
+    dataset = this.localDemoDataset(now),
+    query?: DemoReadOnlyQueryPort,
+  ): Promise<DemoSyncRunOutcome> {
+    const service = new DemoSyncService({ driver: this.driver, repository: this.repository, dataset, now: () => now });
+    return service.syncOnce(query);
   }
 
   /** 撤销未成交完的委托（只有沙盘可执行）。 */
@@ -265,6 +305,25 @@ export class TradeSession implements TradeSessionPort {
 
   close(): void {
     this.driver.close();
+  }
+
+  appendForceExitAudit(requestId: string, reconcile: 'pending' | 'unknown'): void {
+    if (this.mode !== 'demo') {
+      throw new TradeError('trade_mode_not_executable', '该模式不支持虚拟盘强退审计', { mode: this.mode });
+    }
+    this.repository.appendAuditEvent(this.scope, {
+      event_id: `host.toggle:${requestId}`,
+      occurred_at: new Date(this.now()).toISOString(),
+      actor: 'user',
+      action: 'host.toggle',
+      entity_type: 'risk_state',
+      entity_id: `${this.mode}:${this.accountId}`,
+      request_id: requestId,
+      before_state: JSON.stringify({ exit_requested: true, reconcile }),
+      after_state: JSON.stringify({ force_exit_authorized: true }),
+      reason_code: reconcile === 'unknown' ? 'unknown_state_reconcile_required' : null,
+      payload: JSON.stringify({ accepted_unmanaged_fill_risk: true }),
+    }, { idempotent: true });
   }
 
   private assertSessionMatches(mode: string, accountId: string): void {
