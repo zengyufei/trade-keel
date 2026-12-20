@@ -12,7 +12,10 @@
  * 3. 授权白名单：只读复用 #35 的 `InstrumentAuthorization`（以端口注入）；
  * 4. 时间窗：只读复用 #38 的 `calculateSchedule`；
  * 5. 预算：只读复用 #34 的 `checkBudgetAvailability`；
- * 6. 风险阈值：arm 闸门（`risk_trading_disarmed`）+ 只读复用 #34 的 `evaluateAccountRisk`。
+ * 6. 风险阈值：arm 闸门（`risk_trading_disarmed`）+ 只读复用 #34 的 `evaluateAccountRisk`；
+ * 7. 保护覆盖（#62 契约 §3）：**只对 `increase_risk` 类生效**——快照里的保护覆盖事实
+ *    缺字段 / 不可核实 → `unknown_state_reconcile_required`；覆盖缺口 > 0 →
+ *    `protection_unconfirmed`。该闸门排在既有闸门之后，既有判定顺序与既有拒绝码语义不变。
  *
  * 减仓 / 平仓 / 撤单属于「降风险或撤单」类：不被开仓的白名单、时间窗、预算与
  * 新增风险阈值闸门阻塞，但必须证明方向确实不扩大敞口（reduce-only、方向与持仓相反、
@@ -32,6 +35,7 @@ import {
   type AccountRiskRejection,
 } from './account-risk';
 import { checkBudgetAvailability, type BudgetBucket, type BudgetSnapshot } from './capital-budget';
+import { Decimal } from './decimal';
 import type { AuthorizationRejection } from './instrument-authorization';
 import { ACCOUNT_ID_PATTERN, TRADING_MODES, makeScope, type TradeScope } from './modes';
 import { parseInstrument } from './instrument-authorization';
@@ -99,6 +103,21 @@ export interface AdmissionConfigFacts {
 }
 
 /**
+ * 保护覆盖事实（#62 契约 §3）：某个持仓的**已对清成交量**与
+ * `active` 的 `stop_loss` 覆盖量。
+ *
+ * 两者之差就是 `uncovered_quantity`：大于 0 说明还有仓位没被止损保护，
+ * 此时新增风险一律拒绝（领域码 `protection_unconfirmed`）。
+ */
+export interface AdmissionProtectionCoverageFact {
+  readonly instId: string;
+  /** 已与订单回报对清的成交量。 */
+  readonly filled_quantity: string;
+  /** `active` 的 `stop_loss` 覆盖量。 */
+  readonly covered_quantity: string;
+}
+
+/**
  * 准入快照（纯输入端口）。
  *
  * - `source` 固定为 {@link ADMISSION_SNAPSHOT_SOURCE}，只接受合成 fixture；
@@ -113,6 +132,12 @@ export interface AdmissionSnapshot {
   readonly positions?: AdmissionField<readonly AdmissionPositionFact[]> | undefined;
   readonly pending_entries?: AdmissionField<readonly string[]> | undefined;
   readonly config?: AdmissionField<AdmissionConfigFacts> | undefined;
+  /**
+   * 保护覆盖事实（#62 契约 §3）：新增风险的闸门输入。
+   *
+   * 缺字段 / 不可核实一律按 `unknown_state_reconcile_required` 拒绝（fail closed）。
+   */
+  readonly protection_coverage?: AdmissionField<readonly AdmissionProtectionCoverageFact[]> | undefined;
 }
 
 // ================================================== 意图与上下文
@@ -178,7 +203,9 @@ export type AdmissionReasonCode =
   | 'time_window_blocked'
   | 'risk_budget_exhausted'
   | 'risk_insufficient_balance'
-  | 'risk_trading_disarmed';
+  | 'risk_trading_disarmed'
+  /** 保护未确认：还有仓位没有 `active` 的 `stop_loss` 覆盖（#62 契约 §3）。 */
+  | 'protection_unconfirmed';
 
 /**
  * 脱敏理由：每个码对应一句固定文案，不含余额、持仓、密钥、原始异常或自由文本。
@@ -198,6 +225,7 @@ export const ADMISSION_SAFE_REASONS: Readonly<Record<AdmissionReasonCode, string
   risk_budget_exhausted: '预算额度不足',
   risk_insufficient_balance: '账户可用余额不足',
   risk_trading_disarmed: '尚未显式武装，禁止新增风险',
+  protection_unconfirmed: '存在未受止损保护的仓位，禁止新增风险',
 };
 
 export function admissionSafeReason(code: AdmissionReasonCode): string {
@@ -255,7 +283,7 @@ const ADMISSION_REASON_CODES: readonly AdmissionReasonCode[] = [
   'trade_invalid_argument', 'risk_unknown_position', 'unknown_state_reconcile_required',
   'risk_daily_stop', 'risk_weekly_stop', 'risk_drawdown_stop', 'risk_trade_limit', 'risk_total_limit',
   'product_unauthorized', 'short_not_supported', 'time_window_blocked', 'risk_budget_exhausted',
-  'risk_insufficient_balance', 'risk_trading_disarmed',
+  'risk_insufficient_balance', 'risk_trading_disarmed', 'protection_unconfirmed',
 ];
 const SAFE_INVALID_ID = 'invalid';
 const SAFE_UNKNOWN = 'unknown';
@@ -442,6 +470,29 @@ function parsePendingEntries(value: unknown): readonly string[] | null {
   return amounts;
 }
 
+/**
+ * 解析保护覆盖事实：任何形态错误都返回 `null`（按不可核实处理，不做容错猜测）。
+ */
+function parseProtectionCoverage(
+  value: unknown,
+): readonly AdmissionProtectionCoverageFact[] | null {
+  if (!Array.isArray(value)) return null;
+  const facts: AdmissionProtectionCoverageFact[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!isRecord(entry)) return null;
+    const instId = typeof entry.instId === 'string' ? entry.instId : null;
+    const filled = decimalText(entry.filled_quantity);
+    const covered = decimalText(entry.covered_quantity);
+    if (instId === null || !riskReference(instId) || parseInstrument(instId) === null) return null;
+    if (filled === null || covered === null) return null;
+    if (seen.has(instId)) return null;
+    seen.add(instId);
+    facts.push({ instId, filled_quantity: filled, covered_quantity: covered });
+  }
+  return facts;
+}
+
 // ================================================== 动作分类（方向判定）
 
 /** 数量比较：`left <= right`（十进制字符串，均为非负）。 */
@@ -591,6 +642,29 @@ function evaluateAdmission(
     known_positions: true,
   });
   if (!riskDecision.allowed) return reject(riskDecision.reason_code);
+
+  // 闸门 7：保护覆盖事实（#62 契约 §3）。**只对 increase_risk 生效**，
+  // 放在既有闸门之后：既有判定顺序与既有拒绝码语义不变。
+  const coverageField = readField<readonly AdmissionProtectionCoverageFact[]>(
+    snapshotRecord?.protection_coverage,
+  );
+  if (coverageField.state !== 'known') return reject('unknown_state_reconcile_required');
+  const coverage = parseProtectionCoverage(coverageField.value);
+  if (coverage === null) return reject('unknown_state_reconcile_required');
+  const byInstrument = new Map(coverage.map(fact => [fact.instId, fact]));
+  if (byInstrument.size !== positions.length) return reject('unknown_state_reconcile_required');
+  let hasGap = false;
+  for (const position of positions) {
+    const fact = byInstrument.get(position.instId);
+    if (fact === undefined) return reject('unknown_state_reconcile_required');
+    const filled = Decimal.parse(fact.filled_quantity);
+    const covered = Decimal.parse(fact.covered_quantity);
+    if (filled.compare(Decimal.parse(position.quantity)) !== 0 || covered.compare(filled) > 0) {
+      return reject('unknown_state_reconcile_required');
+    }
+    if (covered.compare(filled) < 0) hasGap = true;
+  }
+  if (hasGap) return reject('protection_unconfirmed');
 
   return { intent_class: 'increase_risk', reason_code: null, risk_context_version: riskContextVersion };
 }

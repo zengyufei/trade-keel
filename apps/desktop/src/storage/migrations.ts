@@ -384,6 +384,75 @@ SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM instrument_authorizations`,
       `DROP TABLE instrument_authorizations`,
     ],
   },
+  {
+    version: 5,
+    name: '005_protection_demo_confirmation_source',
+    up: [
+      // #62 契约 §1.1：确认来源扩到三值（`exchange` / `sandbox_sim` / `demo_sim`）。
+      // SQLite 不能直接改 CHECK 约束，只能按「建新表 → 搬数据 → 换名」重建。
+      `CREATE TABLE protections_v5 (
+  mode                TEXT NOT NULL,
+  account_id          TEXT NOT NULL,
+  protection_id       TEXT NOT NULL,
+  position_id         TEXT NOT NULL,
+  kind                TEXT NOT NULL,
+  state               TEXT NOT NULL,
+  quantity            TEXT NOT NULL,
+  trigger_price       TEXT NOT NULL,
+  confirmation_source TEXT NOT NULL,
+  exchange_order_id   TEXT,
+  reason_code         TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id, protection_id),
+  CHECK (kind IN ('stop_loss', 'take_profit', 'trailing_stop')),
+  CHECK (state IN ('none', 'pending', 'active', 'triggered', 'failed', 'canceled')),
+  CHECK (confirmation_source IN ('exchange', 'sandbox_sim', 'demo_sim')),
+  FOREIGN KEY (mode, account_id, position_id)
+    REFERENCES positions (mode, account_id, position_id)
+) STRICT`,
+      `INSERT INTO protections_v5 (mode, account_id, protection_id, position_id, kind, state, quantity, trigger_price, confirmation_source, exchange_order_id, reason_code, created_at, updated_at)
+SELECT mode, account_id, protection_id, position_id, kind, state, quantity, trigger_price, confirmation_source, exchange_order_id, reason_code, created_at, updated_at FROM protections`,
+      `DROP TABLE protections`,
+      `ALTER TABLE protections_v5 RENAME TO protections`,
+      `CREATE INDEX idx_protections_position ON protections (mode, account_id, position_id)`,
+    ],
+    down: [
+      // 回滚前先确认没有 `demo_sim` 行：有数据时不静默丢数据（守卫表触发 CHECK 失败）。
+      `CREATE TABLE _protections_demo_source_down_guard (
+  has_rows INTEGER NOT NULL CHECK (has_rows = 0)
+) STRICT`,
+      `INSERT INTO _protections_demo_source_down_guard
+SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM protections WHERE confirmation_source = 'demo_sim'`,
+      `DROP TABLE _protections_demo_source_down_guard`,
+      `CREATE TABLE protections_v4 (
+  mode                TEXT NOT NULL,
+  account_id          TEXT NOT NULL,
+  protection_id       TEXT NOT NULL,
+  position_id         TEXT NOT NULL,
+  kind                TEXT NOT NULL,
+  state               TEXT NOT NULL,
+  quantity            TEXT NOT NULL,
+  trigger_price       TEXT NOT NULL,
+  confirmation_source TEXT NOT NULL,
+  exchange_order_id   TEXT,
+  reason_code         TEXT,
+  created_at          TEXT NOT NULL,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id, protection_id),
+  CHECK (kind IN ('stop_loss', 'take_profit', 'trailing_stop')),
+  CHECK (state IN ('none', 'pending', 'active', 'triggered', 'failed', 'canceled')),
+  CHECK (confirmation_source IN ('exchange', 'sandbox_sim')),
+  FOREIGN KEY (mode, account_id, position_id)
+    REFERENCES positions (mode, account_id, position_id)
+) STRICT`,
+      `INSERT INTO protections_v4 (mode, account_id, protection_id, position_id, kind, state, quantity, trigger_price, confirmation_source, exchange_order_id, reason_code, created_at, updated_at)
+SELECT mode, account_id, protection_id, position_id, kind, state, quantity, trigger_price, confirmation_source, exchange_order_id, reason_code, created_at, updated_at FROM protections`,
+      `DROP TABLE protections`,
+      `ALTER TABLE protections_v4 RENAME TO protections`,
+      `CREATE INDEX idx_protections_position ON protections (mode, account_id, position_id)`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS.reduce(

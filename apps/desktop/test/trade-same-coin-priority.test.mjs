@@ -570,7 +570,7 @@ test('#44 AC4 占用与判断按模式 / 账户隔离', () => {
     assert.equal(decision.scope.mode, SCOPE.mode);
     assert.equal(decision.scope.account_id, SCOPE.account_id);
     const traceText = decision.rule_trace.join('|');
-    assert.ok(traceText.includes('sandbox/acct#'));
+    assert.ok(traceText.includes('沙盘/acct#'));
     assert.equal(traceText.includes(SCOPE.account_id), false, '过程留痕不回显账户号');
   });
 });

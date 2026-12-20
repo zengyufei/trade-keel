@@ -3,8 +3,10 @@
  *
  * 本模块的四条硬纪律：
  *
- * 1. **本地沙盘语义**：`confirmation_source` 恒为 `sandbox_sim`。本模块不接交易所、
+ * 1. **本地模拟语义**：`confirmation_source` 由**模式**决定——沙盘恒为 `sandbox_sim`，
+ *    虚拟盘恒为 `demo_sim`（#62 新增的「原生止盈止损」本地模拟语义）。本模块不接交易所、
  *    不声称 OKX 已确认（源方案 §3.1.1「只有 OKX 回报确认生效的保护才算交易所托管」）。
+ *    `exchange` 只作为状态映射的白名单成员存在，任何本地路径都产不出它。
  * 2. **确定性保护标识**：`protection_id = sha256(mode|account_id|position_id|kind|epoch)[:32]`。
  *    同一份成交证据重放必然得到同一个 id，因此「不重复建保护」靠的是**确定性键**，
  *    不是内存状态。
@@ -23,7 +25,8 @@
 
 import { Decimal } from './decimal';
 import { TradeError } from './errors';
-import type { TradeScope } from './modes';
+import { parseInstrument } from './instrument-authorization';
+import { assertScope, type TradeScope } from './modes';
 import type {
   FillRow,
   OrderRow,
@@ -35,8 +38,40 @@ import type {
 
 // ------------------------------------------------------------------ 取值集合
 
-/** 本机保护单的确认来源：恒为本地模拟撮合。 */
+/**
+ * 保护确认来源的三值（契约 §1.1）。
+ *
+ * - `sandbox_sim`：沙盘本地模拟撮合确认；
+ * - `demo_sim`：虚拟盘本地模拟的「原生止盈止损」语义确认（#62 新增）；
+ * - `exchange`：真实 OKX 回报确认（**本票不可达**）。
+ *
+ * 三者**不得互相顶替**：虚拟盘路径不得产出 `exchange`，也不得以任何模拟手段
+ * 合成 `exchange` 落库。
+ */
+export const PROTECTION_CONFIRMATION_SOURCES = ['sandbox_sim', 'demo_sim', 'exchange'] as const;
+export type ProtectionConfirmationSource = (typeof PROTECTION_CONFIRMATION_SOURCES)[number];
+
+/** 本机沙盘模拟撮合确认（既有取值，保持不变）。 */
 export const PROTECTION_CONFIRMATION_SOURCE = 'sandbox_sim' as const;
+
+/** 虚拟盘本地模拟的「原生止盈止损」语义确认（#62 新增）。 */
+export const DEMO_PROTECTION_CONFIRMATION_SOURCE = 'demo_sim' as const;
+
+/** 真实 OKX 回报确认：本票不存在该路径，只作为状态映射的白名单成员存在。 */
+export const EXCHANGE_PROTECTION_CONFIRMATION_SOURCE = 'exchange' as const;
+
+/**
+ * 模式 → 本地模拟确认来源。
+ *
+ * 沙盘写 `sandbox_sim`、虚拟盘写 `demo_sim`；实盘**没有**本地模拟语义，
+ * 返回 `null`（调用方必须拒绝写保护，不得把实盘标成沙盘来源）。
+ */
+export function localConfirmationSourceForMode(mode: string): ProtectionConfirmationSource | null {
+  if (mode === 'sandbox') return 'sandbox_sim';
+  if (mode === 'demo') return 'demo_sim';
+  return null;
+}
+
 
 /** 契约 §7 / 迁移 v3 冻结的三种保护类型。 */
 export const PROTECTION_KINDS = ['stop_loss', 'take_profit', 'trailing_stop'] as const;
@@ -376,7 +411,7 @@ export interface FillReconciliation {
  *
  * 一笔成交算对清，当且仅当：
  * 1. 它所属的订单存在；
- * 2. 订单状态不是 `new`（订单回报已经推进）；
+ * 2. 订单状态已离开 `new` / `open`；
  * 3. 订单声称的 `filled_quantity` 不小于该订单**已记录的成交量合计**。
  *
  * 不满足的成交一律不计入保护覆盖数量（源方案 §3.1.1「先对账再确认保护」）。
@@ -404,6 +439,7 @@ export function reconcileFills(
     const ok =
       order !== undefined &&
       order.state !== 'new' &&
+      order.state !== 'open' &&
       reported.compare(recorded) >= 0;
     if (ok) {
       reconciled.push(fill);
@@ -422,7 +458,8 @@ export function reconcileFills(
         reported_quantity: reported.toString(),
         order_state: order?.state ?? null,
         reconciled:
-          order !== undefined && order.state !== 'new' && reported.compare(recorded) >= 0,
+          order !== undefined && order.state !== 'new' && order.state !== 'open' &&
+          reported.compare(recorded) >= 0,
       };
     })
     .sort((left, right) =>
@@ -588,6 +625,108 @@ export function evaluateTightening(input: {
   return { decision: tightens ? 'tightened' : 'rejected_would_loosen', comparison };
 }
 
+// ------------------------------------------------------------------ 方向矩阵
+
+/** 品种类型（现货 / USDT 永续）。 */
+export type ProtectionProduct = 'spot' | 'perp';
+
+/**
+ * 方向判定的四个结论。
+ *
+ * - `ok`：候选触发价落在正确一侧；
+ * - `wrong_side`：候选触发价落在错误一侧（不写库、保留原行）；
+ * - `short_not_supported`：现货不支持做空；
+ * - `instrument_incomplete`：品种类型不可从既有事实核实（不得默认按现货处理）。
+ */
+export type ProtectionDirectionDecision =
+  | 'ok'
+  | 'wrong_side'
+  | 'short_not_supported'
+  | 'instrument_incomplete';
+
+export interface ProtectionDirectionOutcome {
+  readonly decision: ProtectionDirectionDecision;
+  readonly product: ProtectionProduct | 'unknown';
+  readonly direction: 'long' | 'short';
+  readonly kind: ProtectionKind;
+  /** 领域原因码（既有码，不新增）；`ok` / `wrong_side` 为 null。 */
+  readonly reason_code: 'short_not_supported' | 'instrument_incomplete' | null;
+}
+
+/**
+ * 方向矩阵（契约 §1.3）：触发价必须在成交价的哪一侧由
+ * **品种类型（现货 / USDT 永续）× 持仓方向（long / short）** 决定，
+ * 不得由调用方自由指定。
+ *
+ * | 品种 | 持仓 | `stop_loss` | `take_profit` |
+ * | --- | --- | --- | --- |
+ * | 现货 | long | 成交价下方 | 成交价上方 |
+ * | 现货 | short | 不支持（`short_not_supported`） | — |
+ * | 永续 | long | 成交价下方 | 成交价上方 |
+ * | 永续 | short | 成交价上方 | 成交价下方 |
+ *
+ * `trailing_stop` 不在本矩阵内：它的「正确一侧」由 {@link evaluateTightening}
+ * 按最新成交价判定，本函数对它不做约束。
+ */
+export function resolveProtectionDirection(input: {
+  readonly instId: string;
+  readonly direction: 'long' | 'short';
+  readonly kind: ProtectionKind;
+  /** 成交价（参考价）。 */
+  readonly reference_price: string;
+  readonly candidate_trigger_price: string;
+}): ProtectionDirectionOutcome {
+  const instrument = parseInstrument(input.instId);
+  if (instrument === null) {
+    // 品种类型不可核实 → 不发单、不建保护；**不得**默认按现货处理。
+    return {
+      decision: 'instrument_incomplete',
+      product: 'unknown',
+      direction: input.direction,
+      kind: input.kind,
+      reason_code: 'instrument_incomplete',
+    };
+  }
+  const product = instrument.product;
+  if (product === 'spot' && input.direction === 'short') {
+    return {
+      decision: 'short_not_supported',
+      product,
+      direction: input.direction,
+      kind: input.kind,
+      reason_code: 'short_not_supported',
+    };
+  }
+  if (input.kind === 'trailing_stop') {
+    return {
+      decision: 'ok',
+      product,
+      direction: input.direction,
+      kind: input.kind,
+      reason_code: null,
+    };
+  }
+  const reference = Decimal.parse(input.reference_price);
+  const candidate = Decimal.parse(input.candidate_trigger_price);
+  const below = candidate.compare(reference) < 0;
+  const above = candidate.compare(reference) > 0;
+  const ok =
+    input.direction === 'long'
+      ? input.kind === 'stop_loss'
+        ? below
+        : above
+      : input.kind === 'stop_loss'
+        ? above
+        : below;
+  return {
+    decision: ok ? 'ok' : 'wrong_side',
+    product,
+    direction: input.direction,
+    kind: input.kind,
+    reason_code: null,
+  };
+}
+
 // -------------------------------------------------------------- 证据读取源
 
 const ORDER_COLUMNS =
@@ -658,11 +797,15 @@ export interface ProtectionEnsureOutcome {
   readonly state: ProtectionState;
   readonly quantity: string;
   readonly trigger_price: string;
-  readonly confirmation_source: typeof PROTECTION_CONFIRMATION_SOURCE;
+  readonly confirmation_source: ProtectionConfirmationSource;
   readonly coverage: ProtectionCoverage;
   /** 本次调用是否新建了行。 */
   readonly created: boolean;
   readonly reason_code: ProtectionReasonCode | null;
+  /** 方向矩阵判定结论（`ok` 表示候选触发价落在正确一侧）。 */
+  readonly direction_decision: ProtectionDirectionDecision;
+  /** 方向判定的领域原因码（既有码）；`wrong_side` / `ok` 为 null。 */
+  readonly direction_reason_code: 'short_not_supported' | 'instrument_incomplete' | null;
 }
 
 export interface ProtectionTransitionRequest {
@@ -732,13 +875,27 @@ export class ProtectionManager {
    *
    * - 没有已对清成交 → 不写库，返回 `state = 'none'`；
    * - 已有终态行（`triggered` / `failed` / `canceled`）→ 原样返回，不复活；
+   * - 方向矩阵不满足（候选触发价落在错误一侧 / 品种不可核实 / 现货做空）→
+   *   **不写库**，原保护行逐字段保持不变；
    * - 否则数量对齐到已对清成交量，数量等于成交量时 `pending → active`。
    *
-   * 保护数量**永远不会超过**已对清成交量，因此不存在「放大保护量」。
+   * 保护数量**永远不会超过**已对清成交量，因此不存在「放大保护量」；
+   * 减仓后数量同步下调。
+   *
+   * `confirmation_source` 由**模式**决定（沙盘 `sandbox_sim` / 虚拟盘 `demo_sim`），
+   * 调用方不能指定，也永远拿不到 `exchange`。
    */
   ensure(request: ProtectionEnsureRequest): ProtectionEnsureOutcome {
     const { scope, position, kind } = request;
     this.repository.assertScope(scope);
+    assertScope({ mode: position.mode as TradeScope['mode'], account_id: position.account_id }, scope);
+    const confirmationSource = localConfirmationSourceForMode(scope.mode);
+    if (confirmationSource === null) {
+      // 实盘没有本地模拟语义：不得把实盘保护标成沙盘 / 虚拟盘来源，直接拒绝写。
+      throw new TradeError('trade_mode_not_executable', '该模式没有本地模拟保护语义，拒绝写入', {
+        mode: scope.mode,
+      });
+    }
     const evidence = this.readEvidence(scope, position);
     const replay = replayFills(evidence.fills);
     const reconciledReplay = replayFills(reconcileFills(evidence.fills, evidence.orders).reconciled);
@@ -766,15 +923,22 @@ export class ProtectionManager {
         state: existing === undefined ? 'none' : (existing.state as ProtectionState),
         quantity: existing === undefined ? Decimal.ZERO.toString() : existing.quantity,
         trigger_price: fallbackTrigger,
-        confirmation_source: PROTECTION_CONFIRMATION_SOURCE,
+        confirmation_source: confirmationSource,
         coverage,
         created: false,
         reason_code: null,
+        direction_decision: 'ok',
+        direction_reason_code: null,
       };
     }
 
+    const coveredOf = (row: ProtectionRow | undefined): Decimal =>
+      row !== undefined && PROTECTION_COVERING_STATES.includes(row.state as ProtectionState)
+        ? Decimal.parse(row.quantity)
+        : Decimal.ZERO;
+
     if (existing !== undefined && isTerminalProtectionState(existing.state as ProtectionState)) {
-      const coverage = computeCoverage(filled, Decimal.parse(existing.quantity));
+      const coverage = computeCoverage(filled, Decimal.ZERO);
       return {
         protection_id: protectionId,
         epoch: replay.epoch,
@@ -782,12 +946,58 @@ export class ProtectionManager {
         state: existing.state as ProtectionState,
         quantity: existing.quantity,
         trigger_price: existing.trigger_price,
-        confirmation_source: PROTECTION_CONFIRMATION_SOURCE,
+        confirmation_source: confirmationSource,
         coverage,
         created: false,
         reason_code: Decimal.parse(coverage.uncovered_quantity).isPositive()
           ? 'protection_unconfirmed'
           : null,
+        direction_decision: 'ok',
+        direction_reason_code: null,
+      };
+    }
+
+    // ---- 方向矩阵（契约 §1.3）：候选触发价必须在正确一侧，否则不写库、保留原行 ----
+    const positionDirection =
+      position.direction === 'long' ? 'long' : position.direction === 'short' ? 'short' : null;
+    const referencePrice = reconciledReplay.last_fill_price;
+    const directionOutcome =
+      positionDirection === null || referencePrice === null
+        ? ({
+            decision: 'instrument_incomplete',
+            product: 'unknown',
+            direction: positionDirection ?? 'long',
+            kind,
+            reason_code: 'instrument_incomplete',
+          } as const)
+        : resolveProtectionDirection({
+            instId: position.instId,
+            direction: positionDirection,
+            kind,
+            reference_price: referencePrice,
+            candidate_trigger_price: request.trigger_price,
+          });
+
+    if (directionOutcome.decision !== 'ok') {
+      const coverage = computeCoverage(filled, coveredOf(existing));
+      return {
+        protection_id: protectionId,
+        epoch: replay.epoch,
+        kind,
+        state: existing === undefined ? 'none' : (existing.state as ProtectionState),
+        quantity: existing === undefined ? Decimal.ZERO.toString() : existing.quantity,
+        trigger_price:
+          existing === undefined
+            ? Decimal.parse(request.trigger_price).toString()
+            : existing.trigger_price,
+        confirmation_source: confirmationSource,
+        coverage,
+        created: false,
+        reason_code: Decimal.parse(coverage.uncovered_quantity).isPositive()
+          ? 'protection_unconfirmed'
+          : null,
+        direction_decision: directionOutcome.decision,
+        direction_reason_code: directionOutcome.reason_code,
       };
     }
 
@@ -813,7 +1023,7 @@ export class ProtectionManager {
       state,
       quantity: coveredQuantity.toString(),
       trigger_price: triggerPrice,
-      confirmation_source: PROTECTION_CONFIRMATION_SOURCE,
+      confirmation_source: confirmationSource,
       exchange_order_id: null,
       reason_code: null,
       created_at: existing === undefined ? request.now : existing.created_at,
@@ -829,10 +1039,12 @@ export class ProtectionManager {
       state,
       quantity: row.quantity,
       trigger_price: row.trigger_price,
-      confirmation_source: PROTECTION_CONFIRMATION_SOURCE,
+      confirmation_source: confirmationSource,
       coverage,
       created: existing === undefined,
       reason_code: null,
+      direction_decision: 'ok',
+      direction_reason_code: null,
     };
   }
 

@@ -17,6 +17,18 @@ export const TRADING_MODES = ['sandbox', 'demo', 'live'] as const;
 export type TradingMode = (typeof TRADING_MODES)[number];
 
 /**
+ * 三种模式的中文名（沙盘 / 虚拟盘 / 实盘）。
+ *
+ * 展示与日志一律用它（契约 §2 L6）：虚拟盘文案不得被误读成实盘，
+ * 且「虚拟盘」相关文案里不得出现「已由交易所确认」「已确认」字样。
+ */
+export const MODE_LABELS: Readonly<Record<TradingMode, string>> = {
+  sandbox: '沙盘',
+  demo: '虚拟盘',
+  live: '实盘',
+};
+
+/**
  * `account_id` 形态：契约 §3 的字面量是 `acct_...`。
  *
  * 字符集里没有 `/`、`\`、`.`、`:`，因此路径形态的入参必然被拒。
@@ -90,7 +102,12 @@ export function assertScope(actual: TradeScope, expected: TradeScope): void {
   }
 }
 
-/** 展示用的命名空间标签（脱敏：只带账户号长度，不带账户号内容）。 */
+/**
+ * 展示 / 日志用的命名空间标签（契约 §2 L6）。
+ *
+ * 只带**模式中文名**与**账户号长度**，不带账户号内容：账户号是逻辑标识，
+ * 但标签进入界面与日志后不应原样回显，避免被误粘的凭证类文本借名混入。
+ */
 export function scopeLabel(scope: TradeScope): string {
-  return `${scope.mode}/acct#${scope.account_id.length}`;
+  return `${MODE_LABELS[scope.mode]}/acct#${scope.account_id.length}`;
 }

@@ -20,11 +20,26 @@ export type PositionSource = 'manual_sandbox' | 'strategy' | 'external' | 'unkno
 export type ProtectionStatus = 'confirmed' | 'local_only' | 'unknown';
 
 /**
- * 保护确认来源（契约 §7）：只有 `exchange`（交易所回报）算「交易所已确认」，
- * `sandbox_sim`（本地模拟撮合确认）只能算「仅本机在线有效」。
+ * 保护确认来源（契约 §7 / #62 契约 §1.1）：只有 `exchange`（交易所回报）算「交易所已确认」，
+ * `sandbox_sim`（沙盘本地模拟确认）与 `demo_sim`（虚拟盘本地模拟确认）只能算「仅本机在线有效」。
  */
 export const EXCHANGE_CONFIRMATION_SOURCE = 'exchange';
 export const LOCAL_CONFIRMATION_SOURCE = 'sandbox_sim';
+export const DEMO_LOCAL_CONFIRMATION_SOURCE = 'demo_sim';
+
+/**
+ * 确认来源 → 保护状态三态的**白名单**映射。
+ *
+ * 白名单（而不是「非 exchange 即 local_only」的默认分支）是为了保证：
+ * 虚拟盘保护永远不会被显示成沙盘来源，未知来源也不会被默认当成「仅本机有效」。
+ */
+export const CONFIRMATION_SOURCE_STATUS: Readonly<
+  Record<string, { readonly status: ProtectionStatus; readonly detail: string }>
+> = {
+  exchange: { status: 'confirmed', detail: '保护单已由交易所确认' },
+  sandbox_sim: { status: 'local_only', detail: '沙盘本地模拟确认（sandbox_sim），未获交易所确认' },
+  demo_sim: { status: 'local_only', detail: '虚拟盘本地模拟确认（demo_sim），未获交易所确认' },
+};
 
 /** 来源中文标签。 */
 export const POSITION_SOURCE_LABELS: Readonly<Record<PositionSource, string>> = {
@@ -90,8 +105,9 @@ export interface PositionProtectionAssessment {
  *
  * - 没有保护行 → `unknown`（未受保护）。
  * - 有 `active` 保护且来源是 `exchange`（交易所回报） → `confirmed`。
- * - 有 `active` 保护但来源是 `sandbox_sim`（本地模拟确认） → `local_only`。
- * - 其余（pending / failed / canceled / triggered） → `unknown`，
+ * - 有 `active` 保护但来源是 `sandbox_sim` / `demo_sim`（本地模拟确认） → `local_only`，
+ *   且文案按来源区分（沙盘 / 虚拟盘），不得把虚拟盘写成沙盘来源。
+ * - 其余（pending / failed / canceled / triggered / 未知来源） → `unknown`，
  *   并在 detail 里写明原因；**不得**因此显示为已确认安全。
  */
 export function assessProtectionStatus(
@@ -103,13 +119,23 @@ export function assessProtectionStatus(
 
   const active = protections.filter(row => row.state === 'active');
   if (active.length > 0) {
-    const exchangeConfirmed = active.some(
-      row => row.confirmation_source === EXCHANGE_CONFIRMATION_SOURCE,
-    );
-    if (exchangeConfirmed) {
+    const sources = [...new Set(active.map(row => row.confirmation_source))];
+    const known = sources.map(source => ({ source, mapped: CONFIRMATION_SOURCE_STATUS[source] }));
+    if (known.some(entry => entry.mapped?.status === 'confirmed')) {
       return { status: 'confirmed', detail: '保护单已由交易所确认' };
     }
-    return { status: 'local_only', detail: '保护单为本地模拟确认（sandbox_sim），未获交易所确认' };
+    const localDetails = known
+      .filter(entry => entry.mapped !== undefined && entry.mapped.status === 'local_only')
+      .map(entry => (entry.mapped as { readonly detail: string }).detail);
+    if (localDetails.length > 0) {
+      // 多个本地来源同时存在时逐条列出，避免把虚拟盘来源混进沙盘文案里。
+      return { status: 'local_only', detail: localDetails.join('；') };
+    }
+    // 生效保护但来源不在白名单内 → 未知，不得默认当成「仅本机在线有效」。
+    return {
+      status: 'unknown',
+      detail: '保护单确认来源不在已知范围内，未确认生效',
+    };
   }
 
   const states = [...new Set(protections.map(row => row.state))].sort();
