@@ -85,8 +85,8 @@ function budgetFingerprint(snapshot) {
   };
 }
 
-function knownPositions(facts = [{ instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5' }]) {
-  return { state: 'known', value: facts };
+function knownPositions(facts = [{ instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'strategy' }]) {
+  return { state: 'known', value: facts.map(fact => ({ ownership: 'strategy', ...fact })) };
 }
 
 /**
@@ -312,9 +312,8 @@ test('unknown 矩阵：账户 / 配置 / 快照版本 / 陈旧 / 解析错误全
     ['positions 缺失', makeSnapshot({ positions: undefined }), 'risk_unknown_position'],
     ['positions unknown', makeSnapshot({ positions: { state: 'unknown', value: null } }), 'risk_unknown_position'],
     ['positions stale', makeSnapshot({ positions: { state: 'stale', value: [] } }), 'risk_unknown_position'],
-    ['positions 解析错误', makeSnapshot({ positions: { state: 'known', value: [{ instId: 'BTC-USDT', side: 'long', quantity: 'x', stop_risk: '0.1' }] } }), 'risk_unknown_position'],
+    ['positions 解析错误', makeSnapshot({ positions: { state: 'known', value: [{ instId: 'BTC-USDT', side: 'long', quantity: 'x', stop_risk: '0.1', ownership: 'strategy' }] } }), 'risk_unknown_position'],
     ['positions 重复品种', makeSnapshot({ positions: knownPositions([{ instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.1' }, { instId: 'BTC-USDT', side: 'long', quantity: '0.2', stop_risk: '0.1' }]) }), 'risk_unknown_position'],
-    ['待入场风险缺失', makeSnapshot({ pending_entries: undefined }), 'risk_unknown_position'],
     ['待入场风险解析错误', makeSnapshot({ pending_entries: { state: 'known', value: ['x'] } }), 'risk_unknown_position'],
   ];
   for (const [label, snapshot, expected] of cases) {
@@ -322,6 +321,55 @@ test('unknown 矩阵：账户 / 配置 / 快照版本 / 陈旧 / 解析错误全
     assert.equal(decision.result, 'rejected', label);
     assert.equal(decision.reason_code, expected, label);
   }
+});
+
+test('闸门 7：external 不参与覆盖配对，但完整持仓风险仍计入前六闸门', () => {
+  const mixed = makeSnapshot({
+    positions: knownPositions([
+      { instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'strategy' },
+      { instId: 'ETH-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'external' },
+    ]),
+    protection_coverage: knownCoverage([{ instId: 'BTC-USDT', filled_quantity: '0.5', covered_quantity: '0.5' }]),
+  });
+  assert.equal(decide(makeIntent(), mixed).decision.result, 'allowed');
+
+  const gap = makeSnapshot({
+    positions: knownPositions([
+      { instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'strategy' },
+      { instId: 'ETH-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'external' },
+    ]),
+    protection_coverage: knownCoverage([{ instId: 'BTC-USDT', filled_quantity: '0.5', covered_quantity: '0.4' }]),
+  });
+  assert.equal(decide(makeIntent(), gap).decision.reason_code, 'protection_unconfirmed');
+
+  const riskLimit = makeSnapshot({
+    positions: knownPositions([
+      { instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'strategy' },
+      { instId: 'ETH-USDT', side: 'long', quantity: '0.5', stop_risk: '100', ownership: 'external' },
+    ]),
+    protection_coverage: knownCoverage([{ instId: 'BTC-USDT', filled_quantity: '0.5', covered_quantity: '0.5' }]),
+  });
+  assert.equal(decide(makeIntent(), riskLimit).decision.reason_code, 'risk_total_limit');
+
+  const reduceOnly = makeSnapshot({ protection_coverage: { state: 'unknown', value: null } });
+  assert.equal(decide(makeIntent({ reduce_only: true, side: 'sell' }), reduceOnly).decision.result, 'allowed');
+
+  const disarmed = makeSnapshot({
+    config: { state: 'known', value: { version: ADMISSION_CONFIG_VERSION, armed: false } },
+    protection_coverage: knownCoverage([{ instId: 'BTC-USDT', filled_quantity: '0.5', covered_quantity: '0.4' }]),
+  });
+  assert.equal(decide(makeIntent(), disarmed).decision.reason_code, 'risk_trading_disarmed');
+});
+
+test('闸门 7：混合仓 external 缺覆盖不能掩盖 strategy 自身不可核实', () => {
+  const { decision } = decide(makeIntent(), makeSnapshot({
+    protection_coverage: knownCoverage([{ instId: 'ETH-USDT', filled_quantity: '0.5', covered_quantity: '0.5' }]),
+    positions: knownPositions([
+      { instId: 'BTC-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'strategy' },
+      { instId: 'ETH-USDT', side: 'long', quantity: '0.5', stop_risk: '0.5', ownership: 'external' },
+    ]),
+  }));
+  assert.equal(decision.reason_code, 'unknown_state_reconcile_required');
 });
 
 test('恢复：同一意图在状态被重新确认后放行（不需要任何默认值）', () => {

@@ -111,6 +111,52 @@ test('保护三态：exchange → confirmed，sandbox_sim → local_only，无 a
   );
 });
 
+test('同仓混合 active 来源产生去重结构化明细；单来源保留旧形状与文案', () => {
+  const positionId = BASE_POSITION.position_id;
+  const [mixed] = buildPositionViewRows({
+    positions: [BASE_POSITION],
+    protections: [
+      protection({ confirmation_source: 'exchange' }),
+      protection({ protection_id: 'prot_0002', confirmation_source: 'exchange' }),
+      protection({ protection_id: 'prot_0003', confirmation_source: 'sandbox_sim' }),
+      protection({ protection_id: 'prot_0004', confirmation_source: 'future_source' }),
+    ],
+  });
+  assert.equal(mixed.protection_status, 'confirmed');
+  assert.deepEqual(mixed.protection_sources, [
+    { source: 'exchange', status: 'confirmed', label: '交易所已确认保护', detail: '保护单已由交易所确认' },
+    { source: 'sandbox_sim', status: 'local_only', label: '仅本机在线有效', detail: '沙盘本地模拟确认（sandbox_sim），未获交易所确认' },
+    { source: 'future_source', status: 'unknown', label: '未知 / 未确认', detail: '保护单确认来源不在已知范围内，未确认生效' },
+  ]);
+
+  for (const source of ['sandbox_sim', 'demo_sim', 'exchange', 'future_source']) {
+    for (const rows of [[protection({ confirmation_source: source })], [
+      protection({ confirmation_source: source }), protection({ protection_id: 'prot_0002', confirmation_source: source }),
+    ]]) {
+      const [single] = buildPositionViewRows({ positions: [BASE_POSITION], protections: rows });
+      assert.equal(Object.hasOwn(single, 'protection_sources'), false);
+      assert.equal(single.protection_status, source === 'exchange' ? 'confirmed' : source === 'future_source' ? 'unknown' : 'local_only');
+    }
+  }
+
+  const [empty] = buildPositionViewRows({ positions: [BASE_POSITION], protections: [] });
+  assert.equal(Object.hasOwn(empty, 'protection_sources'), false);
+  assert.equal(empty.protection_status, 'unknown');
+});
+
+test('混合来源按 position_id 隔离，不跨仓触发分列', () => {
+  const otherPosition = { ...BASE_POSITION, position_id: 'pos_other' };
+  const [first, second] = buildPositionViewRows({
+    positions: [BASE_POSITION, otherPosition],
+    protections: [
+      protection({ confirmation_source: 'exchange' }),
+      protection({ position_id: 'pos_other', protection_id: 'prot_0002', confirmation_source: 'sandbox_sim' }),
+    ],
+  });
+  assert.equal(Object.hasOwn(first, 'protection_sources'), false);
+  assert.equal(Object.hasOwn(second, 'protection_sources'), false);
+});
+
 test('unknown 的文案不含「已确认 / 安全 / 受保护」这类误导字样', () => {
   const label = PROTECTION_STATUS_LABELS.unknown;
   assert.ok(!label.includes('已确认'), label);

@@ -161,6 +161,15 @@ export class TradeSession implements TradeSessionPort {
         protection_status: row.protection_status,
         protection_label: row.protection_label,
         protection_detail: row.protection_detail,
+        // 只有同仓混合来源才有这个字段；缺失时不写属性，响应结构保持不变。
+        ...(row.protection_sources === undefined
+          ? {}
+          : { protection_sources: row.protection_sources.map(source => ({
+              source: source.source,
+              status: source.status,
+              label: source.label,
+              detail: source.detail,
+            })) }),
       })),
       orders: this.repository.listOrders(scope).map(toOrderView),
       budget,

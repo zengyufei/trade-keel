@@ -291,6 +291,15 @@ export function toTradeIpcSnapshot(snapshot: TradeSnapshot): TradeSnapshot {
       protection_status: position.protection_status,
       protection_label: position.protection_label,
       protection_detail: position.protection_detail,
+      // 只有同仓混合来源才有这个字段；缺失时不写属性，响应结构保持不变。
+      ...(position.protection_sources === undefined
+        ? {}
+        : { protection_sources: position.protection_sources.map(source => ({
+            source: source.source,
+            status: source.status,
+            label: source.label,
+            detail: source.detail,
+          })) }),
     })),
     orders: snapshot.orders.map(order => ({
       client_order_id: order.client_order_id,
