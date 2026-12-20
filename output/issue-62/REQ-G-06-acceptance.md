@@ -81,7 +81,7 @@ node --test apps/desktop/test/trade-issue-62.test.mjs
 | 全量测试 | `tests 595 / pass 595 / fail 0 / skipped 0 / todo 0` |
 | 静态扫描 | `scan:ipc` 0 违规、`scan:storage` 0 违规、`scan:trade` 0 违规 |
 | 脱敏链路 | `npm run evidence:marker` 退出码 0，合成标记未进入快照 / IPC 错误 / 主进程日志 / DOM 文本 |
-| 禁网探针 | `network_probe_result=EPERM`（退出码 0） |
+| 禁网探针 | `network_probe_result=EPERM`（退出码 0；目标 `1.1.1.1:443`） |
 
 契约 §7 的十条必测用例与断言的逐条映射见 `README.md` §4。
 

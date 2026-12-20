@@ -8,7 +8,7 @@
 - 授权基线 / PR base：`main` = `293fcd8c22bccc8483e4da65c617fba77f09ba7e`（#197 合并后）。
 - 实现工作区：`/Users/Zhuanz1/orca/workspaces/trade-keel/paddlefish`（**不是** `/Users/Zhuanz1/orca/trade-keel` 的 detached 陈旧检出）。
 - 分支：`feat/be-issue-62-native-protection`（不 rebase、不强推、不改 PR base）。
-- 冻结实现 SHA / 证据提交 SHA / PR URL：见 §2（终稿在仅证据提交里补齐）。
+- 冻结实现 SHA：`6b4ff73166749a7d28af5b178fe762393998bcec`；证据提交 SHA：见 §2；PR：`https://github.com/zengyufei/trade-keel/pull/199`。
 - **本票不含合并授权**：不合并、不部署、不发布。
 
 ## 2. 冻结实现与证据提交
@@ -16,9 +16,9 @@
 | 项 | 值 |
 |---|---|
 | base SHA | `293fcd8c22bccc8483e4da65c617fba77f09ba7e` |
-| 冻结实现 SHA | `（终稿补齐）` |
-| 证据提交 SHA | `（终稿补齐）` |
-| PR URL | `（终稿补齐）` |
+| 冻结实现 SHA | `6b4ff73166749a7d28af5b178fe762393998bcec` |
+| 证据提交 SHA | `（本提交完成后回填）` |
+| PR URL | `https://github.com/zengyufei/trade-keel/pull/199` |
 
 ## 3. 实现范围
 
@@ -103,7 +103,7 @@
 | `npm run evidence:marker` | 0 | 合成标记未出现在快照、IPC 错误、主进程日志与渲染进程 DOM 文本中 |
 | `node output/issue-62/network-probe.mjs` | 0 | `network_probe_result=EPERM`（期望 EPERM） |
 
-（终稿补齐：逐条命令的原始输出片段。）
+原始验证输出摘要：`typecheck=0`、`build=0`、`npm test=0`、`evidence:marker=0`、`network-probe=0`；测试计数 `tests 595 / pass 595 / fail 0 / skipped 0 / todo 0`；`scan:ipc`、`scan:storage`、`scan:trade` 均为 `0 违规`；探针输出 `network_probe_result=EPERM`。
 
 ## 7. 已知问题与未验证项
 
