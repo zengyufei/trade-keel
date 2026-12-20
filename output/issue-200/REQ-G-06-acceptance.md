@@ -1,8 +1,8 @@
 # REQ-G-06 验收包 — #200 三条非阻断遗留（候选交付）
 
 > 证据产物，不是规范。配套说明见同目录 `README.md`。本包记录 **BackendBot 领域层候选 + FrontendBot 渲染侧增量**，
-> 不是集成最终冻结，也不含合并授权。契约版本：ArchBot 实现契约 **v1.2**（item 293 当前附件
-> `/Users/Zhuanz1/Library/Application Support/orca/agent-session-attachments/a708a2f3-7642-4c41-bb28-f6aa7aa37642/archbot-trade-keel-200-contract-v1.2.md`）。
+> 不是集成最终冻结，也不含合并授权。契约版本：ArchBot 实现契约 **v1.2**（item 293 当期附件，文件名
+> `archbot-trade-keel-200-contract-v1.2.md`；同名早期副本 v1.0 / v1.1 与 v1.2 旧副本均已被取代，不得作依据；逐字校对以 item 293 当期附件为准）。
 
 ## 0. 版本口径
 

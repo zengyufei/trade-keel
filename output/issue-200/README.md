@@ -2,8 +2,7 @@
 
 > 证据产物，不是规范。本目录记录 **BackendBot 领域层候选 + FrontendBot 渲染侧增量** 的实现与离线验证结果；
 > 它**不是**集成最终冻结，也不含合并授权。契约版本：ArchBot 实现契约 **v1.2**
-> （item 293 当前附件：`/Users/Zhuanz1/Library/Application Support/orca/agent-session-attachments/a708a2f3-7642-4c41-bb28-f6aa7aa37642/archbot-trade-keel-200-contract-v1.2.md`；
-> 同名早期副本 v1.0 / v1.1 已被取代，v1.1 缺主进程两处透传的授权说明，不得作为依据）。
+> （item 293 当期附件，文件名 `archbot-trade-keel-200-contract-v1.2.md`；同名早期副本 v1.0 / v1.1 与 v1.2 旧副本均已被取代，不得作依据；逐字校对以 item 293 当期附件为准）。
 
 ## 1. 基线与分支
 
