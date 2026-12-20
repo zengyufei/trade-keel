@@ -308,6 +308,18 @@ function main(): void {
         mainWindow = null;
       },
       quitApp: () => app.quit(),
+      reconcile: async () => {
+        if (tradeSession?.mode !== 'demo') return 'clear';
+        return await tradeSession.evaluateDemoExit() ?? 'unknown';
+      },
+      auditForceExit: async requestId => {
+        if (!tradeSession || tradeSession.mode !== 'demo') throw new Error('audit unavailable');
+        tradeSession.appendForceExitAudit(requestId);
+      },
+      onCommitted: () => {
+        tradeSession?.close();
+        tradeSession = null;
+      },
       log: message => logger.log('info', message),
     });
     const quitController = quit;

@@ -14,6 +14,7 @@
 import { SqliteDriver } from '../storage';
 import { buildLocalDemoDataset, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
 import { DemoSyncService, type DemoSyncRunOutcome } from './demo-sync-service';
+import { evaluateDemoExit } from '../trade/demo-recovery-policy';
 import { TradeError } from '../trade/errors';
 import { normalizeHaltFlags } from '../trade/account-risk';
 import {
@@ -231,20 +232,23 @@ export class TradeSession implements TradeSessionPort {
    */
   async syncDemoSnapshot(): Promise<DemoSyncRunOutcome | null> {
     if (this.mode !== 'demo') return null;
+    return this.runDemoSync();
+  }
+
+  async evaluateDemoExit(): Promise<'clear' | 'pending' | 'unknown' | null> {
+    if (this.mode !== 'demo') return null;
+    return evaluateDemoExit(await this.runDemoSync());
+  }
+
+  private async runDemoSync(): Promise<DemoSyncRunOutcome> {
     const now = new Date(this.now()).toISOString();
     const scope = this.scope;
     const storedOrder = this.repository.getOrder(scope, LOCAL_DEMO_ORDER_ID);
-    // 旧 fixture 的实体共用已确认合成订单的创建时刻，不从成交或持仓反填时间。
     const factAt = storedOrder?.exchange_order_id === LOCAL_DEMO_EXCHANGE_ORDER_ID
       ? storedOrder.created_at
       : undefined;
     const dataset = buildLocalDemoDataset(scope, now, factAt);
-    const service = new DemoSyncService({
-      driver: this.driver,
-      repository: this.repository,
-      dataset,
-      now: () => now,
-    });
+    const service = new DemoSyncService({ driver: this.driver, repository: this.repository, dataset, now: () => now });
     return service.syncOnce();
   }
 
@@ -265,6 +269,25 @@ export class TradeSession implements TradeSessionPort {
 
   close(): void {
     this.driver.close();
+  }
+
+  appendForceExitAudit(requestId: string): void {
+    if (this.mode !== 'demo') {
+      throw new TradeError('trade_mode_not_executable', '该模式不支持虚拟盘强退审计', { mode: this.mode });
+    }
+    this.repository.appendAuditEvent(this.scope, {
+      event_id: `host.toggle:${requestId}`,
+      occurred_at: new Date(this.now()).toISOString(),
+      actor: 'user',
+      action: 'host.toggle',
+      entity_type: 'risk_state',
+      entity_id: `${this.mode}:${this.accountId}`,
+      request_id: requestId,
+      before_state: JSON.stringify({ exit_requested: true, reconcile: 'pending' }),
+      after_state: JSON.stringify({ force_exit_authorized: true }),
+      reason_code: 'unknown_state_reconcile_required',
+      payload: JSON.stringify({ accepted_unmanaged_fill_risk: true }),
+    }, { idempotent: true });
   }
 
   private assertSessionMatches(mode: string, accountId: string): void {
