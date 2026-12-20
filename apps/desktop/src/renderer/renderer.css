@@ -373,6 +373,23 @@ button.danger {
   color: var(--muted);
 }
 
+.position__protection-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+}
+
+.position__protection-sources__title {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.position__protection-source {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .position__actions,
 .order__actions {
   display: flex;

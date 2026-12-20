@@ -10,6 +10,7 @@ import type {
   TradeSnapshot,
 } from '../trade/trade-ipc-contract';
 import type { TradePositionView } from '../trade/trade-ipc-contract';
+import type { TradeProtectionSourceView } from '../trade/trade-ipc-contract';
 
 declare global {
   interface Window {
@@ -170,6 +171,41 @@ function renderModeBanner(snapshot: TradeSnapshot): void {
   modeBannerExecution.textContent = snapshot.execution_label;
 }
 
+/**
+ * 逐来源明细分区（#200 遗留二）。
+ *
+ * **只在字段存在时渲染**：领域层只有在同一持仓的 `active` 保护行出现多个不同
+ * 实际来源时才给出 `protection_sources`；字段不存在（单来源、无 `active` 保护）
+ * 时这里不产出任何分区或标题，单来源仓的可见结构与文案与 #62 冻结版逐字一致。
+ *
+ * 文案一律取字段里的 `label` / `detail`：渲染侧不另做三态映射，也不复制
+ * 中文文案常量。未知来源按字段原样显示（不得显示为安全），本地来源保留
+ * 「未获交易所确认」的否定表述。
+ */
+function renderProtectionSources(
+  sources: readonly TradeProtectionSourceView[],
+): HTMLDivElement {
+  const section = document.createElement('div');
+  section.className = 'position__protection-sources';
+  section.dataset.protectionSourceCount = String(sources.length);
+
+  const title = document.createElement('span');
+  title.className = 'position__protection-sources__title';
+  title.textContent = '保护来源明细';
+  section.append(title);
+
+  for (const source of sources) {
+    const entry = document.createElement('span');
+    entry.className = 'position__protection-source';
+    entry.dataset.protectionSource = source.source;
+    entry.dataset.protectionStatus = source.status;
+    entry.textContent = `${source.source}：${source.label} · ${source.detail}`;
+    section.append(entry);
+  }
+
+  return section;
+}
+
 function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'position';
@@ -210,6 +246,12 @@ function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIE
   detail.textContent = row.protection_detail;
 
   item.append(head, facts, detail);
+
+  // 逐来源明细：字段不存在（单来源 / 无 active 保护）时不新增分区与标题。
+  const sources = row.protection_sources;
+  if (sources !== undefined && sources.length > 0) {
+    item.append(renderProtectionSources(sources));
+  }
 
   if (executable && row.state !== 'closed') {
     const actions = document.createElement('div');
