@@ -172,15 +172,19 @@ function renderModeBanner(snapshot: TradeSnapshot): void {
 }
 
 /**
- * 逐来源明细分区（#200 遗留二）。
+ * 逐来源明细分区（#200 遗留二 · 契约 v1.2 §2 第 4 条）。
  *
  * **只在字段存在时渲染**：领域层只有在同一持仓的 `active` 保护行出现多个不同
  * 实际来源时才给出 `protection_sources`；字段不存在（单来源、无 `active` 保护）
  * 时这里不产出任何分区或标题，单来源仓的可见结构与文案与 #62 冻结版逐字一致。
  *
+ * 混合来源时整仓层面不出任何来源的确认结论（整仓不渲染「保护状态」条目，也
+ * 不渲染整仓详情段落），确认与否只由分区内各来源项自己说明：只有 `exchange`
+ * 项可显示交易所确认，本地来源保留「未获交易所确认」的否定表述，未知来源按
+ * 字段原样显示（不得显示为安全）。
+ *
  * 文案一律取字段里的 `label` / `detail`：渲染侧不另做三态映射，也不复制
- * 中文文案常量。未知来源按字段原样显示（不得显示为安全），本地来源保留
- * 「未获交易所确认」的否定表述。
+ * 中文文案常量。
  */
 function renderProtectionSources(
   sources: readonly TradeProtectionSourceView[],
@@ -210,6 +214,10 @@ function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIE
   const item = document.createElement('li');
   item.className = 'position';
   item.dataset.positionId = row.position_id;
+  // 取舍说明（契约 v1.2 §2 第 4 条）：`data-protection-status` 继续透传领域层的
+  // `protection_status` 原值（契约明确 `protection_status` 语义不动，#62 冻结版已有
+  // 该属性）。混合来源时**只是不把整仓结论渲染成可见文案**，不改写、不删除该属性，
+  // 也不在渲染层另做三态映射或自造「混合」之类的状态词。
   item.dataset.protectionStatus = row.protection_status;
   item.dataset.strategyKnown = String(row.strategy_known);
 
@@ -224,16 +232,23 @@ function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIE
   state.textContent = row.state;
   head.append(title, state);
 
+  // 逐来源明细：字段不存在（单来源 / 无 active 保护）时不新增分区与标题。
+  const sources = row.protection_sources;
+  const mixedSources = sources !== undefined && sources.length > 0;
+
   const facts = document.createElement('div');
   facts.className = 'position__facts';
-  const entries: readonly (readonly [string, string])[] = [
+  const entries: (readonly [string, string])[] = [
     ['来源', row.source_label],
     ['策略归属', row.strategy_label],
     ['自动管理', row.auto_managed_label],
-    ['保护状态', row.protection_label],
-    ['资金占用', row.margin],
-    ['均价', row.average_entry_price],
   ];
+  // 混合来源时整仓层面不出任何来源的确认结论：省略「保护状态」条目，
+  // 只呈现「保护来源明细」分区。其余 facts 的内容与顺序不变。
+  if (!mixedSources) {
+    entries.push(['保护状态', row.protection_label]);
+  }
+  entries.push(['资金占用', row.margin], ['均价', row.average_entry_price]);
   for (const [label, value] of entries) {
     const fact = document.createElement('span');
     fact.className = 'fact';
@@ -241,16 +256,18 @@ function renderPositionRow(row: TradePositionView, executable: boolean): HTMLLIE
     facts.append(fact);
   }
 
-  const detail = document.createElement('p');
-  detail.className = 'position__detail';
-  detail.textContent = row.protection_detail;
+  item.append(head, facts);
 
-  item.append(head, facts, detail);
-
-  // 逐来源明细：字段不存在（单来源 / 无 active 保护）时不新增分区与标题。
-  const sources = row.protection_sources;
   if (sources !== undefined && sources.length > 0) {
+    // 混合来源：整仓不呈现任何来源的确认结论（无整仓详情段落），
+    // 确认与否只由分区内各来源项自己说明。
     item.append(renderProtectionSources(sources));
+  } else {
+    // 单来源 / 无 active 保护：整仓详情段落与 #62 冻结版逐字一致。
+    const detail = document.createElement('p');
+    detail.className = 'position__detail';
+    detail.textContent = row.protection_detail;
+    item.append(detail);
   }
 
   if (executable && row.state !== 'closed') {

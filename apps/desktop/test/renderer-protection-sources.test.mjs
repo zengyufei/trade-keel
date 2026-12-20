@@ -5,12 +5,20 @@
  * 不同实际来源**时给出可选字段 `protection_sources`；单一来源（含多条同源行）、
  * 没有 `active` 保护行时该属性根本不存在。
  *
- * 渲染层的硬口径：
- * - 字段不存在 → 不渲染任何来源分区或标题，可见结构与文案与 #62 冻结版逐字一致；
- * - 字段存在 → 每个实际来源各占一项，三态与领域输出一致；只有 `exchange` 项可以
- *   展示交易所确认，本地来源必须保留「未获交易所确认」的否定表述，未知来源不得
- *   显示为安全；
- * - 分列只由同一 `position_id` 内部的混合来源触发，不同仓的来源不得合并。
+ * 渲染层的硬口径（契约 v1.2 §2 第 4 条）：
+ * - **混合来源**：整仓层面不得出现任何来源的确认结论——省略整仓 facts 里的
+ *   「保护状态」条目、省略整仓 `position__detail` 段落，只呈现「保护来源明细」
+ *   分区；分区之外不得出现「已确认」「交易所已确认」「已由交易所确认」「安全」
+ *   「受保护」等整仓确认措辞；分区内只有 `exchange` 项可显示交易所确认，本地项
+ *   保留「未获交易所确认」，未知项不得显示为安全 / 受保护。
+ * - **单来源（含多条同源）与无 `active` 保护行**：节点类名序列、行与子节点的
+ *   `data-*` 属性、全文字面必须与 **#62 冻结版** `renderPositionRow` 逐字一致，
+ *   且分区数与分区标题数为 0（不渲染新增分区或占位标题）。
+ * - **分列只由同一 `position_id` 内部的混合来源触发**，不同仓的来源不合并。
+ *
+ * 两类断言都在本文件里：单来源逐字一致用 `FROZEN_BASELINES`（基线取自 #62 冻结树
+ * `origin/main` @ `5a10200` 的冻结 `renderPositionRow`，由一次性脚本导出后固化在此，
+ * 只作为测试期望值存在，**不进生产渲染层**）；混合来源用分区外汇总节点的断言。
  *
  * 保护状态相关字段（三态标签、逐来源明细）一律取领域层真实产出的值，
  * 渲染侧与本用例都不另写中文文案常量，避免与领域口径漂移。
@@ -31,6 +39,160 @@ import {
 } from '../dist/trade/position-view.js';
 import { createFakeBridge } from './ipc-helpers.mjs';
 import { createFakeDom, readProjectFile } from './fake-dom.mjs';
+
+/**
+ * #62 冻结版基线（来源：`origin/main` @ `5a10200730c3080a1d106fb517671b3781d7b293`
+ * 的冻结 `renderPositionRow`，由一次性脚本在该冻结树上渲染各场景后导出）。
+ *
+ * - `classes`：持仓行的直接子节点类名序列；
+ * - `trail`：整棵子树的节点类名与 `data-*` 属性（文档序）；
+ * - `text`：持仓行的全文字面。
+ *
+ * 这些字面只作为**测试期望值**存在，生产渲染层不引用任何基线文案常量。
+ */
+const FROZEN_BASELINES = {
+  '沙盘 sandbox_sim 单条': {
+    classes: ['position__head', 'position__facts', 'position__detail', 'position__actions'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'local_only', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+      { className: 'position__actions', dataset: {} },
+      { className: '', dataset: {} },
+      { className: '', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动（沙盘）策略归属：归属未知（未标注策略）自动管理：关保护状态：仅本机在线有效资金占用：25.00均价：100000.00沙盘本地模拟确认（sandbox_sim），未获交易所确认减半全平',
+  },
+  '沙盘 sandbox_sim 多条同源': {
+    classes: ['position__head', 'position__facts', 'position__detail', 'position__actions'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'local_only', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+      { className: 'position__actions', dataset: {} },
+      { className: '', dataset: {} },
+      { className: '', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动（沙盘）策略归属：归属未知（未标注策略）自动管理：关保护状态：仅本机在线有效资金占用：25.00均价：100000.00沙盘本地模拟确认（sandbox_sim），未获交易所确认减半全平',
+  },
+  '虚拟盘 demo_sim 单条': {
+    classes: ['position__head', 'position__facts', 'position__detail'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'local_only', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动模拟策略归属：归属未知（未标注策略）自动管理：关保护状态：仅本机在线有效资金占用：25.00均价：100000.00虚拟盘本地模拟确认（demo_sim），未获交易所确认',
+  },
+  '虚拟盘 demo_sim 多条同源': {
+    classes: ['position__head', 'position__facts', 'position__detail'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'local_only', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动模拟策略归属：归属未知（未标注策略）自动管理：关保护状态：仅本机在线有效资金占用：25.00均价：100000.00虚拟盘本地模拟确认（demo_sim），未获交易所确认',
+  },
+  '无 active 保护行': {
+    classes: ['position__head', 'position__facts', 'position__detail', 'position__actions'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'unknown', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+      { className: 'position__actions', dataset: {} },
+      { className: '', dataset: {} },
+      { className: '', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动（沙盘）策略归属：归属未知（未标注策略）自动管理：关保护状态：未知 / 未确认资金占用：25.00均价：100000.00保护单状态为 triggered，未确认生效减半全平',
+  },
+  '单一 exchange': {
+    classes: ['position__head', 'position__facts', 'position__detail', 'position__actions'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'confirmed', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+      { className: 'position__actions', dataset: {} },
+      { className: '', dataset: {} },
+      { className: '', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动（沙盘）策略归属：归属未知（未标注策略）自动管理：关保护状态：交易所已确认保护资金占用：25.00均价：100000.00保护单已由交易所确认减半全平',
+  },
+  '单一未知来源': {
+    classes: ['position__head', 'position__facts', 'position__detail', 'position__actions'],
+    trail: [
+      { className: 'position', dataset: { positionId: 'pos-1', protectionStatus: 'unknown', strategyKnown: 'false' } },
+      { className: 'position__head', dataset: {} },
+      { className: 'position__title', dataset: {} },
+      { className: 'badge', dataset: { state: 'open' } },
+      { className: 'position__facts', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'fact', dataset: {} },
+      { className: 'position__detail', dataset: {} },
+      { className: 'position__actions', dataset: {} },
+      { className: '', dataset: {} },
+      { className: '', dataset: {} },
+    ],
+    text: 'BTC-USDT · 多 0.010open来源：手动（沙盘）策略归属：归属未知（未标注策略）自动管理：关保护状态：未知 / 未确认资金占用：25.00均价：100000.00保护单确认来源不在已知范围内，未确认生效减半全平',
+  },
+};
 
 function budget(overrides = {}) {
   return {
@@ -94,6 +256,17 @@ function positionView({ position_id = 'pos-1', protections = [], overrides = {} 
     ...(sources === undefined ? {} : { protection_sources: sources }),
     ...overrides,
   };
+}
+
+/**
+ * 虚拟盘（demo）持仓视图：领域层没有虚拟盘专属的持仓来源标签，
+ * 这里沿用领域常量 `POSITION_SOURCE_LABELS.manual_sandbox`，不在用例里另写文案。
+ */
+function demoPositionView({ protections = [] } = {}) {
+  return positionView({
+    protections,
+    overrides: { source_label: POSITION_SOURCE_LABELS.manual_sandbox },
+  });
 }
 
 function snapshotWith(positions, overrides = {}) {
@@ -188,6 +361,11 @@ function byDataset(root, key) {
   );
 }
 
+/** 按 className 取子元素（最小 DOM 替身没有 classList / querySelector）。 */
+function byClass(root, className) {
+  return descendants(root).filter(element => element.className === className);
+}
+
 function positionRows(document) {
   return document.getElementById('position-list').childNodes;
 }
@@ -205,9 +383,7 @@ function sourceSections(root) {
 
 /** 分区标题。 */
 function sourceTitles(root) {
-  return descendants(root).filter(
-    element => element.className === 'position__protection-sources__title',
-  );
+  return byClass(root, 'position__protection-sources__title');
 }
 
 /** 分区里的单条来源明细（`data-protection-source` / `data-protection-status`）。 */
@@ -215,16 +391,77 @@ function sourceEntries(root) {
   return byDataset(root, 'protectionSource');
 }
 
-/** 按 className 取子元素（最小 DOM 替身没有 classList / querySelector）。 */
-function byClass(root, className) {
-  return descendants(root).filter(element => element.className === className);
-}
-
 /** 持仓行的保护详情段落。 */
-function detailOf(row) {
-  const detail = byClass(row, 'position__detail');
+function detailOf(root) {
+  const detail = byClass(root, 'position__detail');
   assert.equal(detail.length, 1, '持仓行必须有且只有一个保护详情段落');
   return detail[0];
+}
+
+/** 整仓 facts 的条目文本。 */
+function factTexts(root) {
+  const facts = byClass(root, 'position__facts');
+  assert.equal(facts.length, 1, '持仓行必须有且只有一个 facts 区块');
+  return facts[0].childNodes.map(child => child.textContent);
+}
+
+/** 子树里每个节点的类名与 `data-*` 属性（文档序），用于与冻结基线逐字比对。 */
+function trail(node, out = []) {
+  out.push({ className: node.className, dataset: { ...node.dataset } });
+  for (const child of node.childNodes ?? []) {
+    trail(child, out);
+  }
+  return out;
+}
+
+/** 剔除某个直接子节点后的行文本（用于「分区之外」的整仓断言）。 */
+function textExcluding(node, excluded) {
+  let text = node._text ?? '';
+  for (const child of node.childNodes ?? []) {
+    if (child === excluded) continue;
+    text += child.textContent;
+  }
+  return text;
+}
+
+/**
+ * 单来源 / 无 active 保护行的**逐字一致**断言：
+ * 节点类名序列、行与子节点的 `data-*` 属性、全文字面必须等于 #62 冻结基线，
+ * 且分区数与分区标题数为 0。
+ */
+function assertMatchesFrozenBaseline(row, baselineKey) {
+  const baseline = FROZEN_BASELINES[baselineKey];
+  assert.ok(baseline, `缺少冻结基线：${baselineKey}`);
+  assert.deepEqual(
+    row.childNodes.map(child => child.className),
+    baseline.classes,
+    `${baselineKey}：直接子节点类名序列必须与 #62 冻结版逐字一致`,
+  );
+  assert.deepEqual(
+    trail(row),
+    baseline.trail,
+    `${baselineKey}：行与子节点的 data-* 属性必须与 #62 冻结版逐字一致`,
+  );
+  assert.equal(row.textContent, baseline.text, `${baselineKey}：全文字面必须与 #62 冻结版逐字一致`);
+  assert.equal(sourceSections(row).length, 0, `${baselineKey}：不得渲染来源分区`);
+  assert.equal(sourceTitles(row).length, 0, `${baselineKey}：不得渲染来源分区标题`);
+}
+
+/**
+ * 混合来源的**整仓层**断言：剔除「保护来源明细」分区后，整仓行不得出现任何
+ * 来源的确认结论——既没有「保护状态」条目，也没有整仓详情段落。
+ */
+function assertWholePositionHasNoConclusion(row, section) {
+  const rest = textExcluding(row, section);
+  for (const forbidden of ['已确认', '交易所已确认', '已由交易所确认', '安全', '受保护']) {
+    assert.ok(!rest.includes(forbidden), `分区之外的整仓文本不得出现「${forbidden}」`);
+  }
+  const facts = factTexts(row);
+  assert.ok(
+    !facts.some(text => text.startsWith('保护状态：')),
+    '整仓 facts 里不得再有「保护状态」条目',
+  );
+  assert.equal(byClass(row, 'position__detail').length, 0, '整仓不得再有保护详情段落');
 }
 
 /**
@@ -236,7 +473,7 @@ function claimsExchangeConfirmation(text) {
   return text.includes('交易所已确认');
 }
 
-test('单一本地来源：状态仍为 local_only，且不新增来源分区与标题', async () => {
+test('沙盘 sandbox_sim 单条 active 行：与 #62 冻结版逐字一致，不新增分区与标题', async () => {
   const view = positionView({ protections: [protectionRow()] });
   assert.equal(view.protection_status, 'local_only');
   assert.equal('protection_sources' in view, false, '单来源时领域层不得给出该字段');
@@ -244,37 +481,18 @@ test('单一本地来源：状态仍为 local_only，且不新增来源分区与
   const { document } = await renderWith([snapshotWith([view])]);
   const row = rowById(document, 'pos-1');
 
-  assert.equal(sourceSections(row).length, 0, '单一来源不得渲染来源分区');
-  assert.equal(sourceTitles(row).length, 0, '单一来源不得渲染来源分区标题');
+  assertMatchesFrozenBaseline(row, '沙盘 sandbox_sim 单条');
 
-  const text = row.textContent;
-  assert.ok(text.includes('保护状态：仅本机在线有效'));
-  assert.ok(text.includes('沙盘本地模拟确认（sandbox_sim），未获交易所确认'));
-  assert.ok(!claimsExchangeConfirmation(text), '本地来源不得被显示为交易所已确认');
-  assert.ok(text.includes('未获交易所确认'), '否定表述必须保留');
-
-  // 与 #62 冻结版 renderPositionRow 的可见结构、文案逐字一致。
-  assert.deepEqual(
-    row.childNodes.map(child => child.className),
-    ['position__head', 'position__facts', 'position__detail', 'position__actions'],
-    '可见结构必须与 #62 冻结版一致',
-  );
-  assert.equal(
-    text,
-    'BTC-USDT · 多 0.010open'
-      + '来源：手动（沙盘）'
-      + '策略归属：归属未知（未标注策略）'
-      + '自动管理：关'
-      + '保护状态：仅本机在线有效'
-      + '资金占用：25.00'
-      + '均价：100000.00'
-      + '沙盘本地模拟确认（sandbox_sim），未获交易所确认'
-      + '减半全平',
-    '单来源可见文案必须与 #62 冻结版逐字一致',
+  // 冻结版语义复述：本地来源保留否定表述，且不得被识别为交易所确认。
+  assert.ok(row.textContent.includes('未获交易所确认'), '否定表述必须保留');
+  assert.ok(!claimsExchangeConfirmation(row.textContent), '本地来源不得被显示为交易所已确认');
+  assert.ok(
+    !row.textContent.includes(CONFIRMATION_SOURCE_STATUS.exchange.detail),
+    '本地来源不得出现交易所确认详情文案',
   );
 });
 
-test('多条同源 active 保护行：同样不触发分列，也不新增分区与标题', async () => {
+test('沙盘 sandbox_sim 多条同源 active 行：与 #62 冻结版逐字一致，不触发分列', async () => {
   const view = positionView({
     protections: [
       protectionRow({ protection_id: 'prot-1', confirmation_source: 'sandbox_sim' }),
@@ -287,12 +505,91 @@ test('多条同源 active 保护行：同样不触发分列，也不新增分区
   const { document } = await renderWith([snapshotWith([view])]);
   const row = rowById(document, 'pos-1');
 
-  assert.equal(sourceSections(row).length, 0);
-  assert.equal(sourceTitles(row).length, 0);
+  assertMatchesFrozenBaseline(row, '沙盘 sandbox_sim 多条同源');
   assert.ok(!claimsExchangeConfirmation(row.textContent));
 });
 
-test('同仓混合来源：按实际来源分列，只有 exchange 项展示交易所确认', async () => {
+test('虚拟盘 demo_sim 单条 active 行：与 #62 冻结版逐字一致，不新增分区与标题', async () => {
+  const view = demoPositionView({
+    protections: [protectionRow({ mode: 'demo', confirmation_source: 'demo_sim' })],
+  });
+  assert.equal(view.protection_status, 'local_only');
+  assert.equal('protection_sources' in view, false, '单来源时领域层不得给出该字段');
+
+  const { document } = await renderWith([demoSnapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assertMatchesFrozenBaseline(row, '虚拟盘 demo_sim 单条');
+
+  // 逐字等于领域层给出的虚拟盘本地模拟文案，且不得写成沙盘来源。
+  assert.equal(detailOf(row).textContent, CONFIRMATION_SOURCE_STATUS.demo_sim.detail);
+  assert.ok(
+    !row.textContent.includes(CONFIRMATION_SOURCE_STATUS.sandbox_sim.detail),
+    '虚拟盘来源不得写成沙盘来源文案',
+  );
+  assert.ok(row.textContent.includes('未获交易所确认'), '否定表述必须保留');
+  assert.ok(!claimsExchangeConfirmation(row.textContent), '虚拟盘本地来源不得显示为交易所已确认');
+});
+
+test('虚拟盘 demo_sim 多条同源 active 行：与 #62 冻结版逐字一致，不触发分列', async () => {
+  const view = demoPositionView({
+    protections: [
+      protectionRow({ mode: 'demo', protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
+      protectionRow({ mode: 'demo', protection_id: 'prot-2', confirmation_source: 'demo_sim' }),
+    ],
+  });
+  assert.equal(view.protection_status, 'local_only');
+  assert.equal('protection_sources' in view, false, '同源多行也不得给出该字段');
+
+  const { document } = await renderWith([demoSnapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assertMatchesFrozenBaseline(row, '虚拟盘 demo_sim 多条同源');
+  assert.ok(!claimsExchangeConfirmation(row.textContent));
+});
+
+test('没有 active 保护行：与 #62 冻结版逐字一致，保持 unknown 呈现', async () => {
+  const view = positionView({
+    protections: [protectionRow({ state: 'triggered' })],
+  });
+  assert.equal(view.protection_status, 'unknown');
+  assert.equal('protection_sources' in view, false);
+
+  const { document } = await renderWith([snapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assertMatchesFrozenBaseline(row, '无 active 保护行');
+  assert.ok(!claimsExchangeConfirmation(row.textContent));
+});
+
+test('单一 exchange 来源：与 #62 冻结版逐字一致，仍为 confirmed 且无新增分区', async () => {
+  const view = positionView({
+    protections: [protectionRow({ confirmation_source: 'exchange' })],
+  });
+  assert.equal(view.protection_status, 'confirmed');
+  assert.equal('protection_sources' in view, false);
+
+  const { document } = await renderWith([snapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assertMatchesFrozenBaseline(row, '单一 exchange');
+});
+
+test('单一未知来源：与 #62 冻结版逐字一致，仍为 unknown 且无新增分区', async () => {
+  const view = positionView({
+    protections: [protectionRow({ confirmation_source: 'mystery_feed' })],
+  });
+  assert.equal(view.protection_status, 'unknown');
+  assert.equal('protection_sources' in view, false);
+
+  const { document } = await renderWith([snapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assertMatchesFrozenBaseline(row, '单一未知来源');
+  assert.ok(!claimsExchangeConfirmation(row.textContent));
+});
+
+test('同仓混合来源：整仓层不出任何来源的确认结论，只有 exchange 项展示交易所确认', async () => {
   const view = positionView({
     protections: [
       protectionRow({ protection_id: 'prot-1', confirmation_source: 'sandbox_sim' }),
@@ -309,6 +606,14 @@ test('同仓混合来源：按实际来源分列，只有 exchange 项展示交�
   assert.equal(sections[0].dataset.protectionSourceCount, '2');
   assert.equal(sourceTitles(row).length, 1, '混合来源渲染一个分区标题');
   assert.equal(sourceTitles(row)[0].textContent, '保护来源明细');
+
+  // 整仓层：剔除分区后不得出现任何来源的确认结论。
+  assertWholePositionHasNoConclusion(row, sections[0]);
+  assert.deepEqual(
+    factTexts(row),
+    ['来源：手动（沙盘）', '策略归属：归属未知（未标注策略）', '自动管理：关', '资金占用：25.00', '均价：100000.00'],
+    '混合来源时整仓 facts 只剩其余五条，顺序不变',
+  );
 
   const entries = sourceEntries(row);
   assert.equal(entries.length, 2, '只渲染实际存在的来源明细');
@@ -333,7 +638,53 @@ test('同仓混合来源：按实际来源分列，只有 exchange 项展示交�
   assert.equal(confirming.length, 1, '只有 exchange 项可展示交易所确认');
 });
 
-test('同仓混合来源含未知来源：未知项不显示为安全，本地项保留否定表述', async () => {
+test('同仓混合来源（exchange + 本地 + 未知）：整仓无确认结论，未知项不显示为安全', async () => {
+  const view = positionView({
+    protections: [
+      protectionRow({ protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
+      protectionRow({ protection_id: 'prot-2', confirmation_source: 'exchange' }),
+      protectionRow({ protection_id: 'prot-3', confirmation_source: 'mystery_feed' }),
+    ],
+  });
+  const unknown = view.protection_sources.find(entry => entry.source === 'mystery_feed');
+  assert.equal(unknown.status, 'unknown');
+
+  const { document } = await renderWith([snapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  const sections = sourceSections(row);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].dataset.protectionSourceCount, '3');
+  assertWholePositionHasNoConclusion(row, sections[0]);
+
+  const entries = sourceEntries(row);
+  assert.equal(entries.length, 3);
+  assert.deepEqual(
+    entries.map(entry => entry.dataset.protectionSource),
+    ['demo_sim', 'exchange', 'mystery_feed'],
+  );
+
+  const local = entries[0];
+  assert.equal(local.dataset.protectionStatus, 'local_only');
+  assert.ok(local.textContent.includes(CONFIRMATION_SOURCE_STATUS.demo_sim.detail));
+  assert.ok(local.textContent.includes('未获交易所确认'));
+
+  const exchange = entries[1];
+  assert.equal(exchange.dataset.protectionStatus, 'confirmed');
+  assert.ok(exchange.textContent.includes('交易所已确认保护'));
+
+  const unknownEntry = entries[2];
+  assert.equal(unknownEntry.dataset.protectionStatus, 'unknown');
+  assert.ok(unknownEntry.textContent.includes(PROTECTION_STATUS_LABELS.unknown));
+  assert.ok(!claimsExchangeConfirmation(unknownEntry.textContent), '未知来源不得显示为交易所已确认');
+  assert.ok(!unknownEntry.textContent.includes('安全'), '未知来源不得显示为安全');
+  assert.ok(!unknownEntry.textContent.includes('受保护'), '未知来源不得显示为受保护');
+
+  const confirming = entries.filter(entry => claimsExchangeConfirmation(entry.textContent));
+  assert.equal(confirming.length, 1, '只有 exchange 项可展示交易所确认');
+});
+
+test('同仓混合来源含未知来源（本地 + 未知）：未知项不显示为安全，本地项保留否定表述', async () => {
   const view = positionView({
     protections: [
       protectionRow({ protection_id: 'prot-1', confirmation_source: 'sandbox_sim' }),
@@ -346,7 +697,10 @@ test('同仓混合来源含未知来源：未知项不显示为安全，本地�
   const { document } = await renderWith([snapshotWith([view])]);
   const row = rowById(document, 'pos-1');
 
-  assert.equal(sourceSections(row).length, 1);
+  const sections = sourceSections(row);
+  assert.equal(sections.length, 1);
+  assertWholePositionHasNoConclusion(row, sections[0]);
+
   const entries = sourceEntries(row);
   assert.equal(entries.length, 2);
 
@@ -383,151 +737,9 @@ test('不同仓的来源不得合并触发分列', async () => {
   assert.equal(sourceSections(rowById(document, 'pos-single')).length, 0);
   assert.equal(sourceTitles(rowById(document, 'pos-single')).length, 0);
   assert.equal(sourceEntries(rowById(document, 'pos-single')).length, 0);
-});
 
-test('单一 exchange 来源：仍为 confirmed，且不新增分区与标题', async () => {
-  const view = positionView({
-    protections: [protectionRow({ confirmation_source: 'exchange' })],
-  });
-  assert.equal(view.protection_status, 'confirmed');
-  assert.equal('protection_sources' in view, false);
-
-  const { document } = await renderWith([snapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  assert.equal(sourceSections(row).length, 0);
-  assert.equal(sourceTitles(row).length, 0);
-  assert.ok(row.textContent.includes('保护状态：交易所已确认保护'));
-});
-
-test('单一未知来源：仍为 unknown，且不新增分区与标题', async () => {
-  const view = positionView({
-    protections: [protectionRow({ confirmation_source: 'mystery_feed' })],
-  });
-  assert.equal(view.protection_status, 'unknown');
-  assert.equal('protection_sources' in view, false);
-
-  const { document } = await renderWith([snapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  assert.equal(sourceSections(row).length, 0);
-  assert.equal(sourceTitles(row).length, 0);
-  assert.ok(row.textContent.includes(`保护状态：${PROTECTION_STATUS_LABELS.unknown}`));
-  assert.ok(!claimsExchangeConfirmation(row.textContent));
-});
-
-test('没有 active 保护行：保持未知态呈现，且不新增分区与标题', async () => {
-  const view = positionView({
-    protections: [protectionRow({ state: 'triggered' })],
-  });
-  assert.equal(view.protection_status, 'unknown');
-  assert.equal('protection_sources' in view, false);
-
-  const { document } = await renderWith([snapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  assert.equal(sourceSections(row).length, 0);
-  assert.equal(sourceTitles(row).length, 0);
-  assert.ok(row.textContent.includes('保护单状态为 triggered，未确认生效'));
-  assert.ok(!claimsExchangeConfirmation(row.textContent));
-});
-
-/**
- * 虚拟盘（demo）持仓视图：领域层没有虚拟盘专属的持仓来源标签，
- * 这里沿用领域常量 `POSITION_SOURCE_LABELS.manual_sandbox`，不在用例里另写文案。
- */
-function demoPositionView({ protections = [] } = {}) {
-  return positionView({
-    protections,
-    overrides: { source_label: POSITION_SOURCE_LABELS.manual_sandbox },
-  });
-}
-
-test('虚拟盘单条 demo_sim active 保护行：local_only、字段不存在、不分列', async () => {
-  const view = demoPositionView({
-    protections: [protectionRow({ mode: 'demo', confirmation_source: 'demo_sim' })],
-  });
-  assert.equal(view.protection_status, 'local_only');
-  assert.equal('protection_sources' in view, false, '单来源时领域层不得给出该字段');
-
-  const { document } = await renderWith([demoSnapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  assert.equal(sourceSections(row).length, 0, '单一来源不得渲染来源分区');
-  assert.equal(sourceTitles(row).length, 0, '单一来源不得渲染来源分区标题');
-
-  // 逐字等于领域层给出的虚拟盘本地模拟文案。
-  assert.equal(detailOf(row).textContent, CONFIRMATION_SOURCE_STATUS.demo_sim.detail);
-  assert.ok(
-    !row.textContent.includes(CONFIRMATION_SOURCE_STATUS.sandbox_sim.detail),
-    '虚拟盘来源不得写成沙盘来源文案',
-  );
-  assert.ok(row.textContent.includes('未获交易所确认'), '否定表述必须保留');
-  assert.ok(!claimsExchangeConfirmation(row.textContent), '虚拟盘本地来源不得显示为交易所已确认');
-
-  // 可见结构与 #62 冻结版一致（虚拟盘无可执行入口，因此没有操作按钮分区）。
-  assert.deepEqual(
-    row.childNodes.map(child => child.className),
-    ['position__head', 'position__facts', 'position__detail'],
-    '可见结构必须与 #62 冻结版一致',
-  );
-});
-
-test('虚拟盘多条同源 demo_sim active 保护行：同样不分列、无分区无标题', async () => {
-  const view = demoPositionView({
-    protections: [
-      protectionRow({ mode: 'demo', protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
-      protectionRow({ mode: 'demo', protection_id: 'prot-2', confirmation_source: 'demo_sim' }),
-    ],
-  });
-  assert.equal(view.protection_status, 'local_only');
-  assert.equal('protection_sources' in view, false, '同源多行也不得给出该字段');
-
-  const { document } = await renderWith([demoSnapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  assert.equal(sourceSections(row).length, 0);
-  assert.equal(sourceTitles(row).length, 0);
-  assert.equal(detailOf(row).textContent, CONFIRMATION_SOURCE_STATUS.demo_sim.detail);
-  assert.ok(!claimsExchangeConfirmation(row.textContent));
-});
-
-test('同仓 demo_sim + exchange 混合：分列只含实际两个来源，只有 exchange 项展示交易所确认', async () => {
-  const view = demoPositionView({
-    protections: [
-      protectionRow({ mode: 'demo', protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
-      protectionRow({ mode: 'demo', protection_id: 'prot-2', confirmation_source: 'exchange' }),
-    ],
-  });
-  assert.equal(view.protection_sources.length, 2);
-
-  const { document } = await renderWith([demoSnapshotWith([view])]);
-  const row = rowById(document, 'pos-1');
-
-  const sections = sourceSections(row);
-  assert.equal(sections.length, 1, '混合来源必须渲染一个分区');
-  assert.equal(sections[0].dataset.protectionSourceCount, '2');
-  assert.equal(sourceTitles(row).length, 1, '混合来源渲染一个分区标题');
-
-  const entries = sourceEntries(row);
-  assert.equal(entries.length, 2, '只渲染实际存在的来源明细');
-  assert.deepEqual(
-    entries.map(entry => entry.dataset.protectionSource),
-    ['demo_sim', 'exchange'],
-  );
-  assert.deepEqual(
-    entries.map(entry => entry.dataset.protectionStatus),
-    ['local_only', 'confirmed'],
-  );
-
-  const local = entries[0];
-  assert.ok(local.textContent.includes(CONFIRMATION_SOURCE_STATUS.demo_sim.detail));
-  assert.ok(local.textContent.includes('未获交易所确认'), '本地来源必须保留否定表述');
-  assert.ok(!claimsExchangeConfirmation(local.textContent), '本地来源项不得显示为交易所已确认');
-
-  const exchange = entries[1];
-  assert.ok(exchange.textContent.includes('交易所已确认保护'));
-
-  const confirming = entries.filter(entry => claimsExchangeConfirmation(entry.textContent));
-  assert.equal(confirming.length, 1, '只有 exchange 项可展示交易所确认');
+  // 单来源的那个仓仍是 #62 冻结版的整仓呈现（有「保护状态」条目与整仓详情段落）。
+  const singleRow = rowById(document, 'pos-single');
+  assert.ok(factTexts(singleRow).some(text => text.startsWith('保护状态：')));
+  assert.equal(byClass(singleRow, 'position__detail').length, 1);
 });
