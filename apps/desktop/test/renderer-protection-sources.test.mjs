@@ -23,6 +23,8 @@ import vm from 'node:vm';
 import { createHostApi } from '../dist/preload/host-api.js';
 import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
 import {
+  CONFIRMATION_SOURCE_STATUS,
+  POSITION_SOURCE_LABELS,
   PROTECTION_STATUS_LABELS,
   assessProtectionSources,
   assessProtectionStatus,
@@ -94,7 +96,7 @@ function positionView({ position_id = 'pos-1', protections = [], overrides = {} 
   };
 }
 
-function snapshotWith(positions) {
+function snapshotWith(positions, overrides = {}) {
   return {
     mode: 'sandbox',
     mode_label: '沙盘',
@@ -116,7 +118,25 @@ function snapshotWith(positions) {
     ledger_entry_count: 1,
     consistency_ok: true,
     consistency_issues: [],
+    ...overrides,
   };
+}
+
+/** 虚拟盘快照：只读展示（无可执行入口），持仓渲染口径与沙盘一致。 */
+function demoSnapshotWith(positions) {
+  return snapshotWith(positions, {
+    mode: 'demo',
+    mode_label: '虚拟盘',
+    mode_description: '交易所虚拟盘（本阶段只读展示）',
+    account_id: 'acct_demo_issue_200',
+    account_display_name: '虚拟盘账户',
+    venue: 'okx',
+    connection_state: 'disconnected',
+    connection_label: '未连接（只读展示）',
+    executable: false,
+    execution_label: '仅展示，不提供执行入口',
+    namespace: 'demo/acct_demo_issue_200',
+  });
 }
 
 async function renderWith(snapshots) {
@@ -193,6 +213,18 @@ function sourceTitles(root) {
 /** 分区里的单条来源明细（`data-protection-source` / `data-protection-status`）。 */
 function sourceEntries(root) {
   return byDataset(root, 'protectionSource');
+}
+
+/** 按 className 取子元素（最小 DOM 替身没有 classList / querySelector）。 */
+function byClass(root, className) {
+  return descendants(root).filter(element => element.className === className);
+}
+
+/** 持仓行的保护详情段落。 */
+function detailOf(row) {
+  const detail = byClass(row, 'position__detail');
+  assert.equal(detail.length, 1, '持仓行必须有且只有一个保护详情段落');
+  return detail[0];
 }
 
 /**
@@ -398,4 +430,104 @@ test('没有 active 保护行：保持未知态呈现，且不新增分区与标
   assert.equal(sourceTitles(row).length, 0);
   assert.ok(row.textContent.includes('保护单状态为 triggered，未确认生效'));
   assert.ok(!claimsExchangeConfirmation(row.textContent));
+});
+
+/**
+ * 虚拟盘（demo）持仓视图：领域层没有虚拟盘专属的持仓来源标签，
+ * 这里沿用领域常量 `POSITION_SOURCE_LABELS.manual_sandbox`，不在用例里另写文案。
+ */
+function demoPositionView({ protections = [] } = {}) {
+  return positionView({
+    protections,
+    overrides: { source_label: POSITION_SOURCE_LABELS.manual_sandbox },
+  });
+}
+
+test('虚拟盘单条 demo_sim active 保护行：local_only、字段不存在、不分列', async () => {
+  const view = demoPositionView({
+    protections: [protectionRow({ mode: 'demo', confirmation_source: 'demo_sim' })],
+  });
+  assert.equal(view.protection_status, 'local_only');
+  assert.equal('protection_sources' in view, false, '单来源时领域层不得给出该字段');
+
+  const { document } = await renderWith([demoSnapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assert.equal(sourceSections(row).length, 0, '单一来源不得渲染来源分区');
+  assert.equal(sourceTitles(row).length, 0, '单一来源不得渲染来源分区标题');
+
+  // 逐字等于领域层给出的虚拟盘本地模拟文案。
+  assert.equal(detailOf(row).textContent, CONFIRMATION_SOURCE_STATUS.demo_sim.detail);
+  assert.ok(
+    !row.textContent.includes(CONFIRMATION_SOURCE_STATUS.sandbox_sim.detail),
+    '虚拟盘来源不得写成沙盘来源文案',
+  );
+  assert.ok(row.textContent.includes('未获交易所确认'), '否定表述必须保留');
+  assert.ok(!claimsExchangeConfirmation(row.textContent), '虚拟盘本地来源不得显示为交易所已确认');
+
+  // 可见结构与 #62 冻结版一致（虚拟盘无可执行入口，因此没有操作按钮分区）。
+  assert.deepEqual(
+    row.childNodes.map(child => child.className),
+    ['position__head', 'position__facts', 'position__detail'],
+    '可见结构必须与 #62 冻结版一致',
+  );
+});
+
+test('虚拟盘多条同源 demo_sim active 保护行：同样不分列、无分区无标题', async () => {
+  const view = demoPositionView({
+    protections: [
+      protectionRow({ mode: 'demo', protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
+      protectionRow({ mode: 'demo', protection_id: 'prot-2', confirmation_source: 'demo_sim' }),
+    ],
+  });
+  assert.equal(view.protection_status, 'local_only');
+  assert.equal('protection_sources' in view, false, '同源多行也不得给出该字段');
+
+  const { document } = await renderWith([demoSnapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  assert.equal(sourceSections(row).length, 0);
+  assert.equal(sourceTitles(row).length, 0);
+  assert.equal(detailOf(row).textContent, CONFIRMATION_SOURCE_STATUS.demo_sim.detail);
+  assert.ok(!claimsExchangeConfirmation(row.textContent));
+});
+
+test('同仓 demo_sim + exchange 混合：分列只含实际两个来源，只有 exchange 项展示交易所确认', async () => {
+  const view = demoPositionView({
+    protections: [
+      protectionRow({ mode: 'demo', protection_id: 'prot-1', confirmation_source: 'demo_sim' }),
+      protectionRow({ mode: 'demo', protection_id: 'prot-2', confirmation_source: 'exchange' }),
+    ],
+  });
+  assert.equal(view.protection_sources.length, 2);
+
+  const { document } = await renderWith([demoSnapshotWith([view])]);
+  const row = rowById(document, 'pos-1');
+
+  const sections = sourceSections(row);
+  assert.equal(sections.length, 1, '混合来源必须渲染一个分区');
+  assert.equal(sections[0].dataset.protectionSourceCount, '2');
+  assert.equal(sourceTitles(row).length, 1, '混合来源渲染一个分区标题');
+
+  const entries = sourceEntries(row);
+  assert.equal(entries.length, 2, '只渲染实际存在的来源明细');
+  assert.deepEqual(
+    entries.map(entry => entry.dataset.protectionSource),
+    ['demo_sim', 'exchange'],
+  );
+  assert.deepEqual(
+    entries.map(entry => entry.dataset.protectionStatus),
+    ['local_only', 'confirmed'],
+  );
+
+  const local = entries[0];
+  assert.ok(local.textContent.includes(CONFIRMATION_SOURCE_STATUS.demo_sim.detail));
+  assert.ok(local.textContent.includes('未获交易所确认'), '本地来源必须保留否定表述');
+  assert.ok(!claimsExchangeConfirmation(local.textContent), '本地来源项不得显示为交易所已确认');
+
+  const exchange = entries[1];
+  assert.ok(exchange.textContent.includes('交易所已确认保护'));
+
+  const confirming = entries.filter(entry => claimsExchangeConfirmation(entry.textContent));
+  assert.equal(confirming.length, 1, '只有 exchange 项可展示交易所确认');
 });
