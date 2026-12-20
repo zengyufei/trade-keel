@@ -26,11 +26,20 @@
 import type { SqliteDriver } from '../storage';
 import {
   FakeDemoReadOnlyQueryPort,
+  resolveTimedOutOrder,
   runDemoSync,
   type FakeDemoDataset,
+  type DemoReadOnlyQueryPort,
   type DemoSyncResult,
+  type DemoSyncSnapshot,
+  type ExchangeConfirmedOrder,
+  type TimedOutQueryResult,
 } from '../trade/demo-sync';
-import { makeScope, type TradeScope } from '../trade/modes';
+import { Decimal } from '../trade/decimal';
+import { TradeError } from '../trade/errors';
+import { evaluateDemoExit, type DemoExitDecision } from '../trade/demo-recovery-policy';
+import { assertScope, makeScope, type TradeScope } from '../trade/modes';
+import type { LocalDemoCancelTimeout } from './demo-sync-fixture';
 import { readOrderStateFacts, type OrderStateFact } from '../trade/order-state-facts';
 import type { FillEvidence } from '../trade/protection';
 import { recoverAfterRestart, type RecoveryReport } from '../trade/recovery';
@@ -63,6 +72,44 @@ export interface DemoSyncRunOutcome {
   readonly rule_2_recovery_unknown: boolean | null;
 }
 
+// 固定 resolver 和完整同步的读能力；新增任何方法（含通用传输口）都会使 typecheck 失败。
+type ReadOnlyPort<T extends true> = T;
+type ResolverPort = Parameters<typeof resolveTimedOutOrder>[2];
+type SyncPort = Parameters<typeof runDemoSync>[0]['query'];
+type ReadKeys = 'name' | 'writable' | 'queryOrders' | 'queryFills' | 'queryPositions' | 'queryAccountReport';
+export type DemoExitReadOnlyCheck = ReadOnlyPort<
+  [ResolverPort['writable'], SyncPort['writable']] extends [false, false]
+    ? Exclude<keyof ResolverPort | keyof SyncPort, ReadKeys> extends never ? true : false
+    : false
+>;
+
+export interface DemoExitAssessment {
+  readonly decision: DemoExitDecision;
+  readonly evidence: string;
+}
+
+function sameQuantity(left: string, right: string): boolean {
+  return Decimal.parse(left).equals(Decimal.parse(right));
+}
+
+function matchesCurrentOrder(
+  result: TimedOutQueryResult,
+  snapshot: DemoSyncSnapshot<ExchangeConfirmedOrder> | undefined,
+): boolean {
+  const order = snapshot?.entities.find(row => row.client_order_id === result.client_order_id);
+  return result.resolution === 'confirmed' && result.order_state !== null && result.filled_quantity !== null &&
+    order?.confirmation === 'confirmed' && order.state === result.order_state &&
+    sameQuantity(order.filled_quantity, result.filled_quantity);
+}
+
+function matchesOrderState(
+  result: TimedOutQueryResult,
+  order: { readonly state: string; readonly filled_quantity: string },
+): boolean {
+  return result.resolution === 'confirmed' && result.order_state === order.state && result.filled_quantity !== null &&
+    sameQuantity(result.filled_quantity, order.filled_quantity);
+}
+
 export class DemoSyncService {
   private readonly driver: SqliteDriver;
   private readonly repository: TradeRepository;
@@ -81,21 +128,101 @@ export class DemoSyncService {
     return makeScope(this.dataset.mode, this.dataset.account_id);
   }
 
+  /** 退出核对：先查超时目标，再读完整快照；两次读取共用同一判定时刻。 */
+  async assessExit(
+    facts: readonly LocalDemoCancelTimeout[],
+    query: DemoReadOnlyQueryPort = new FakeDemoReadOnlyQueryPort(this.dataset),
+  ): Promise<DemoExitAssessment> {
+    const scope = this.scope;
+    const now = this.now();
+    const snapshots: unknown[] = [];
+    const read = async <T>(next: Promise<DemoSyncSnapshot<T>>): Promise<DemoSyncSnapshot<T>> => {
+      const snapshot = await next;
+      if (snapshot) {
+        if (snapshot.mode !== scope.mode || snapshot.account_id !== scope.account_id) {
+          throw new TradeError('trade_scope_violation', '虚拟盘快照的命名空间与请求不一致', {});
+        }
+        snapshots.push([snapshot.source, Array.isArray(snapshot.entities) ? snapshot.entities.map(entity => {
+          // 观测时间会随重查改变，不是告警所依据的业务事实。
+          const { observed_at: _observedAt, updated_at: _updatedAt, ...risk } = entity as {
+            observed_at?: string; updated_at?: string;
+          };
+          return risk;
+        }) : null]);
+      }
+      return snapshot;
+    };
+    const observed: DemoReadOnlyQueryPort = {
+      name: query.name,
+      writable: false,
+      queryOrders: bound => read(query.queryOrders(bound)),
+      queryFills: bound => read(query.queryFills(bound)),
+      queryPositions: bound => read(query.queryPositions(bound)),
+      queryAccountReport: bound => read(query.queryAccountReport(bound)),
+    };
+    const preliminary: TimedOutQueryResult[] = [];
+    for (const fact of facts) {
+      assertScope(fact.scope, scope);
+      if (fact.action !== 'cancel' || fact.issued !== true || fact.result !== 'timeout') {
+        throw new Error('未决的合成撤单事实格式无效');
+      }
+      preliminary.push(await resolveTimedOutOrder(scope, fact.client_order_id, observed, now));
+    }
+
+    let orders: DemoSyncSnapshot<ExchangeConfirmedOrder> | undefined;
+    const outcome = await this.syncOnce({
+      ...observed,
+      queryOrders: async bound => orders = await observed.queryOrders(bound),
+      queryAccountReport: async bound => {
+        const account = await observed.queryAccountReport(bound);
+        if (preliminary.some(result => !matchesCurrentOrder(result, orders))) {
+          // 四份快照已读取，但与预查无法互证。沿用 #61 的证据不可用路径，不落库，
+          // #40 也不得把这批成交当成 #62 覆盖核对的已确认证据。
+          throw new Error('撤单超时证据未决');
+        }
+        return account;
+      },
+    }, now);
+
+    let decision = evaluateDemoExit(outcome);
+    if (decision !== 'unknown') {
+      for (const result of preliminary) {
+        const order = outcome.recovery.orders.find(row => row.client_order_id === result.client_order_id);
+        const fact = outcome.order_facts.find(row => row.client_order_id === result.client_order_id);
+        if (!order || !fact?.recorded_matches_reported || fact.source !== 'exchange_confirmed_snapshot' ||
+            !sameQuantity(order.recorded_quantity, order.filled_quantity) ||
+            !matchesOrderState(result, order) || !matchesOrderState(result, fact)) {
+          decision = 'unknown';
+          break;
+        }
+        // 仅 canceled 表示撤销；filled 是成交。拒绝状态不是撤销成功。
+        if (order.state !== 'canceled' && order.state !== 'filled') decision = 'pending';
+      }
+    }
+    return {
+      decision,
+      evidence: JSON.stringify({
+        scope, facts, preliminary, snapshots,
+        syncUnknowns: outcome.sync.unknowns,
+        orderFacts: outcome.order_facts,
+        recovery: outcome.recovery,
+      }),
+    };
+  }
+
   /**
    * 跑一次同步 + 恢复对账。
    *
    * 顺序固定：同步（fail-closed，不一致即不写）→ 读订单状态事实 → #40 恢复对账
    * （喂入同一份已确认成交证据）→ 比对规则 2 的两个结论。
    */
-  async syncOnce(): Promise<DemoSyncRunOutcome> {
+  async syncOnce(query: DemoReadOnlyQueryPort = new FakeDemoReadOnlyQueryPort(this.dataset), now = this.now()): Promise<DemoSyncRunOutcome> {
     const scope = this.scope;
-    // 端口注入方 = 主进程 trade 服务层（唯一）；fake-only 合成快照，无写入口。
-    const query = new FakeDemoReadOnlyQueryPort(this.dataset);
     const sync = await runDemoSync({
       scope,
       repository: this.repository,
       query,
-      now: this.now(),
+      now,
     });
     const orderFacts = readOrderStateFacts(this.repository, scope);
     // R2 的证据来源：**#61 已校验通过的那一份已确认成交**（`runDemoSync` 的闸门 3 产物），

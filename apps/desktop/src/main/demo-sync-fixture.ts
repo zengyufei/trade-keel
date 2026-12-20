@@ -26,6 +26,23 @@ const FROZEN_DEMO_FACT_TIME = '2026-01-01T00:00:00Z';
 export const LOCAL_DEMO_ORDER_ID = 'ord_demo_local_0001';
 export const LOCAL_DEMO_EXCHANGE_ORDER_ID = 'demo_order_local_0001';
 
+export interface LocalDemoCancelTimeout {
+  readonly scope: TradeScope;
+  readonly action: 'cancel';
+  readonly issued: true;
+  readonly result: 'timeout';
+  readonly client_order_id: string;
+}
+
+/** 本地默认路径的合成记录明确表达已发撤单超时；不是订单 ID 或状态推断。 */
+export const LOCAL_DEMO_CANCEL_TIMEOUT: LocalDemoCancelTimeout = {
+  scope: { mode: 'demo', account_id: 'acct_demo_local' },
+  action: 'cancel',
+  issued: true,
+  result: 'timeout',
+  client_order_id: LOCAL_DEMO_ORDER_ID,
+};
+
 /** 合成一个命名空间的虚拟盘已确认快照（观测时刻与实体事实时间分离）。 */
 export function buildLocalDemoDataset(
   scope: TradeScope,
