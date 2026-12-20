@@ -7,8 +7,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
+import {
+  confirmDemoRiskExit,
+  DEMO_EXIT_WARNING_OPTIONS,
+} from './demo-exit-confirmation';
 
 import { DesktopHost } from '../host/desktop-host';
 import { createRedactingLogger, describeError, redact } from '../host/redact';
@@ -312,6 +316,13 @@ function main(): void {
         if (tradeSession?.mode !== 'demo') return 'clear';
         return await tradeSession.evaluateDemoExit() ?? 'unknown';
       },
+      confirmExit: () => confirmDemoRiskExit(async options => {
+        const result = await dialog.showMessageBox(window, {
+          ...options,
+          buttons: [...options.buttons],
+        });
+        return { response: result.response };
+      }),
       auditForceExit: async requestId => {
         if (!tradeSession || tradeSession.mode !== 'demo') throw new Error('audit unavailable');
         tradeSession.appendForceExitAudit(requestId);
