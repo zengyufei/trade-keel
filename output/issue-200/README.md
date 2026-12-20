@@ -11,6 +11,9 @@
 | 授权基线 / PR base | `main` = `5a10200730c3080a1d106fb517671b3781d7b293`（#199 / #62 合并提交） |
 | 工作区 | `/Users/Zhuanz1/orca/workspaces/trade-keel/paddlefish`（**不是** `/Users/Zhuanz1/orca/trade-keel` 的 detached 陈旧检出） |
 | 分支 | `feat/be-issue-200-followups`（自 `origin/main` 新建，未变基、未强推、未改 PR base） |
+| 实现 SHA | `1ddfaadd9cfa89b03f6513c01d53b77e33535bf7`（领域代码 + 非渲染测试 + #62 两处文字修订） |
+| 证据 head | 本目录 README / 验收包所在提交（PR #201 head） |
+| PR | https://github.com/zengyufei/trade-keel/pull/201 （**draft**，base `main` @ `5a102007`） |
 | 合并状态 | **未合并、未部署、未发布**；合并由 PMBot 在复核通过并取得 owner 授权后决定 |
 | 前端协作 | 字段由 BackendBot 交付后**由 BackendBot 协调 FrontendBot 独立写入**；本轮未派 FrontendBot / ReviewBot，未作集成冻结 |
 
