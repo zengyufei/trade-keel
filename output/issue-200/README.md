@@ -1,8 +1,9 @@
-# Issue #200 领域层切片（裁定一 / 裁定二 / 裁定三）— 验证记录（领域候选）
+# Issue #200 领域层切片（裁定一 / 裁定二 / 裁定三）— 验证记录（候选交付）
 
-> 证据产物，不是规范。本目录记录 **BackendBot 领域层候选** 的实现与离线验证结果；
-> 它**不是**集成最终冻结，也不含合并授权。契约版本：ArchBot 实现契约 **v1.1**
-> （`/Users/Zhuanz1/Library/Application Support/orca/agent-session-attachments/4ed78369-64fe-47d6-9a3e-becd554b13c2/archbot-trade-keel-200-contract-v1.1.md`）。
+> 证据产物，不是规范。本目录记录 **BackendBot 领域层候选 + FrontendBot 渲染侧增量** 的实现与离线验证结果；
+> 它**不是**集成最终冻结，也不含合并授权。契约版本：ArchBot 实现契约 **v1.2**
+> （item 293 当前附件：`/Users/Zhuanz1/Library/Application Support/orca/agent-session-attachments/a708a2f3-7642-4c41-bb28-f6aa7aa37642/archbot-trade-keel-200-contract-v1.2.md`；
+> 同名早期副本 v1.0 / v1.1 已被取代，v1.1 缺主进程两处透传的授权说明，不得作为依据）。
 
 ## 1. 基线与分支
 
@@ -12,8 +13,11 @@
 | 工作区 | `/Users/Zhuanz1/orca/workspaces/trade-keel/paddlefish`（**不是** `/Users/Zhuanz1/orca/trade-keel` 的 detached 陈旧检出） |
 | 分支 | `feat/be-issue-200-followups`（自 `origin/main` 新建，未变基、未强推、未改 PR base） |
 | 实现 SHA | `1ddfaadd9cfa89b03f6513c01d53b77e33535bf7`（领域代码 + 非渲染测试 + #62 两处文字修订） |
-| 渲染增量 SHA | `e72610e`（实现）+ `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（补齐虚拟盘 `demo_sim` 用例），由 FrontendBot 独立提交 |
-| 候选 head | 本目录 README / 验收包所在提交（即 PR #201 head）；代码、测试与渲染侧改动止于上一行的 `82dbd8b`，本 README 所在提交只改本文件 |
+| 渲染增量 SHA | `e72610e`（渲染实现）+ `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（补齐虚拟盘 `demo_sim` 用例）+ `44a31b124c9d1bf94d062eb9004a723c181d1cae`（契约 v1.2 §2.4：混合来源整仓不下确认结论），均由 FrontendBot 独立提交 |
+| **最终候选 head** | PR #201 的 head，即本目录 README 与验收包所在提交（本批为纯文档订正，无代码改动） |
+| **最后代码提交** | `44a31b124c9d1bf94d062eb9004a723c181d1cae`（渲染修订；领域代码止于 `1ddfaad`） |
+| **最后文档提交** | 同「最终候选 head」；本批之前的文档提交为 `299d2db`（去掉自指 head 表述） |
+| **复跑点** | `44a31b124c9d1bf94d062eb9004a723c181d1cae`（本轮禁网复跑在该提交上，`tests 611 / pass 611`）；早期领域切片的复跑点为 `810847508cd43c6e4980c037ea3b2f726c1b6768`（`tests 600 / pass 600`），仅作过程记录 |
 | PR | https://github.com/zengyufei/trade-keel/pull/201 （**draft**，base `main` @ `5a102007`） |
 | 合并状态 | **未合并、未部署、未发布**；合并由 PMBot 在复核通过并取得 owner 授权后决定 |
 | 前端协作 | 字段由 BackendBot 交付后**由 BackendBot 协调 FrontendBot 独立写入**；本轮未派 ReviewBot，未作集成冻结 |
@@ -67,6 +71,8 @@
 | `output/issue-62/README.md`、`output/issue-62/REQ-G-06-acceptance.md` | 文字修订（各一处） |
 | `output/issue-200/README.md`、`output/issue-200/REQ-G-06-acceptance.md`、`output/issue-200/network-probe.mjs` | 新增证据 |
 
+渲染侧改动（**FrontendBot 独立提交，BackendBot 未写**）：`apps/desktop/src/renderer/renderer.ts`、`apps/desktop/src/renderer/renderer.css`、`apps/desktop/test/renderer-protection-sources.test.mjs`。
+
 ## 3. 领域验收用例
 
 ### 3.1 裁定一（`apps/desktop/test/trade-intent-admission.test.mjs`）
@@ -101,14 +107,14 @@
 |---|---|---|
 | `npm run typecheck` | 0 | 无类型错误 |
 | `npm run build` | 0 | 构建成功 |
-| `npm test` | 0 | 候选 head `82dbd8b` 上复跑：`tests 611 / pass 611 / fail 0 / skipped 0 / todo 0`；`scan:ipc` / `scan:storage` / `scan:trade` 均 `0 违规`（领域侧 `8108475` 时为 `tests 600 / pass 600`） |
+| `npm test` | 0 | **复跑点 `44a31b1`**：`tests 611 / pass 611 / fail 0 / skipped 0 / todo 0`；`scan:ipc` / `scan:storage` / `scan:trade` 均 `0 违规`（早期领域切片复跑点 `8108475`：`tests 600 / pass 600`） |
 | `npm run evidence:marker` | 0 | 合成标记未出现在快照、IPC 错误、主进程日志与渲染进程 DOM 文本中 |
 | `node output/issue-200/network-probe.mjs` | 0 | `network_probe_result=EPERM`（目标 `1.1.1.1:443`） |
 
 ## 5. 已知问题与未验证项
 
-- **本目录记录的是候选交付，不是集成最终冻结**：渲染侧已由 FrontendBot 独立提交（`e72610e` / `82dbd8b`，仅 `apps/desktop/src/renderer/renderer.ts`、`renderer.css` 与渲染侧测试），与本票领域改动无文件重叠；PR #201 为 draft，最终冻结与合并由原事项（ArchBot 只读核验 → ReviewBot 独立复核）决定。
-- **未启动真实 Electron**：界面渲染路径未验证（本票无界面交付）。
+- **本目录记录的是候选交付，不是集成最终冻结**：渲染侧已由 FrontendBot 独立提交（`e72610e` / `82dbd8b` / `44a31b1`，仅 `apps/desktop/src/renderer/renderer.ts`、`renderer.css` 与渲染侧测试），与本票领域改动无文件重叠；`44a31b1` 按契约 v1.2 §2.4 在混合来源时省略整仓三态条目与整仓详情。PR #201 为 draft，最终冻结与合并由原事项（ArchBot 只读核验 → ReviewBot 独立复核）决定。
+- **未启动真实 Electron**：**本票含渲染侧增量，未做浏览器实机渲染**；界面渲染路径未在真实 Electron 中验证。
 - **未接真实数据源**：全部用例使用本地合成夹具；`exchange` 来源只在离线合成夹具中出现，本票未新增可产出 `exchange` 的路径。
 - **`node_modules` 为临时软链**：验证后已移除，不进提交。
 - **快照归属由调用方提供**：`ownership` 缺标注时按 `strategy` 处理；若未来需要区分「未知归属」与「外部仓」，属契约变更，须回到 ArchBot。
