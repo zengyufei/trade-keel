@@ -17,7 +17,7 @@ sandbox-exec -p '(version 1) (deny network*) (allow default)' node output/issue-
 单跑本票用例：
 
 ```sh
-node --test apps/desktop/test/trade-issue-62.test.mjs
+node --test test/trade-issue-62.test.mjs
 ```
 
 依赖说明：验证期**未下载依赖**，临时软链本机既有离线工具链到 `apps/desktop/node_modules`（验证后移除，不进提交）。

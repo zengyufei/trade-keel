@@ -11,6 +11,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import { TradeSession } from '../dist/main/trade-session.js';
+import { toTradeIpcSnapshot } from '../dist/main/ipc-boundary.js';
 import { TradeError } from '../dist/trade/errors.js';
 import { registerHostIpc } from '../dist/main/host-ipc.js';
 import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
@@ -124,6 +125,38 @@ test('四个交易通道都已注册；交易快照是只读白名单', async ()
     session.close();
   }
 });
+test('trade:snapshot 可选来源明细经过主进程与 IPC 两级白名单透传，单来源不增加属性', () => {
+  const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
+  try {
+    session.repository.upsertPosition(session.scope, {
+      mode: 'sandbox', account_id: 'acct_sandbox_ipc', position_id: 'pos_contract', instId: 'BTC-USDT',
+      base_ccy: 'BTC', quote_ccy: 'USDT', ownership: 'strategy', direction: 'long', state: 'open',
+      quantity: '1', average_entry_price: '10', realized_pnl: '0', margin: '1', leverage: '1',
+      opened_at: '2026-12-14T00:00:00Z', updated_at: '2026-12-14T00:00:00Z',
+    });
+    const protectionRow = (id, source) => ({
+      mode: 'sandbox', account_id: 'acct_sandbox_ipc', protection_id: id, position_id: 'pos_contract',
+      kind: 'stop_loss', state: 'active', quantity: '1', trigger_price: '9', confirmation_source: source,
+      exchange_order_id: null, reason_code: null, created_at: '2026-12-14T00:00:00Z', updated_at: '2026-12-14T00:00:00Z',
+    });
+    session.repository.upsertProtection(session.scope, protectionRow('prot_exchange', 'exchange'));
+    session.repository.upsertProtection(session.scope, protectionRow('prot_local', 'sandbox_sim'));
+
+    const sessionSnapshot = session.snapshot();
+    assert.equal(sessionSnapshot.positions.length, 1);
+    const sources = sessionSnapshot.positions[0].protection_sources;
+    assert.deepEqual(sources.map(item => item.source), ['exchange', 'sandbox_sim']);
+    assert.deepEqual(toTradeIpcSnapshot(sessionSnapshot).positions[0].protection_sources, sources);
+
+    session.repository.upsertProtection(session.scope, { ...protectionRow('prot_local', 'sandbox_sim'), state: 'canceled' });
+    const singleSource = session.snapshot();
+    assert.equal(Object.hasOwn(singleSource.positions[0], 'protection_sources'), false);
+    assert.equal(Object.hasOwn(toTradeIpcSnapshot(singleSource).positions[0], 'protection_sources'), false);
+  } finally {
+    session.close();
+  }
+});
+
 test('手动闭环走真实 IPC：下单成交 → 持仓行四要素 → 平仓', async () => {
   const { session } = makeSession('sandbox', 'acct_sandbox_ipc');
   const { ipcMain, mainFrame } = setup(session);

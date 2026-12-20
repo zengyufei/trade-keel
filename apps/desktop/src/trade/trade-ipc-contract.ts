@@ -80,6 +80,14 @@ export interface TradeOrderView {
   readonly cancelable: boolean;
 }
 
+/** 逐保护来源明细（#200 裁定二）：只有同一持仓出现多个不同 `active` 来源时才存在。 */
+export interface TradeProtectionSourceView {
+  readonly source: string;
+  readonly status: ProtectionStatus;
+  readonly label: string;
+  readonly detail: string;
+}
+
 /** 持仓视图（跨 IPC 白名单）：字段名 `snake_case`，与领域类型 `PositionViewRow` 区分。 */
 export interface TradePositionView {
   readonly position_id: string;
@@ -99,6 +107,11 @@ export interface TradePositionView {
   readonly protection_status: ProtectionStatus;
   readonly protection_label: string;
   readonly protection_detail: string;
+  /**
+   * 逐保护来源明细：同仓混合来源时才有；单来源或无 `active` 保护时字段不存在，
+   * 响应结构与既有文案不变。
+   */
+  readonly protection_sources?: readonly TradeProtectionSourceView[] | undefined;
 }
 
 /** 预算 / 资金占用视图（白名单）。 */

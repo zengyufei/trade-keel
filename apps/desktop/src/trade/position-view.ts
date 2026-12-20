@@ -70,6 +70,16 @@ export interface PositionAttribution {
   readonly auto_managed: boolean;
 }
 
+/** 单一保护来源的三态呈现（#200 裁定二：混合来源才分列）。 */
+export interface PositionProtectionSourceView {
+  /** 实际确认来源（`confirmation_source` 原值）。 */
+  readonly source: string;
+  /** 该来源自己的三态。 */
+  readonly status: ProtectionStatus;
+  readonly label: string;
+  readonly detail: string;
+}
+
 export interface PositionViewRow {
   readonly position_id: string;
   readonly instId: string;
@@ -93,6 +103,11 @@ export interface PositionViewRow {
   readonly protection_status: ProtectionStatus;
   readonly protection_label: string;
   readonly protection_detail: string;
+  /**
+   * 逐来源明细（#200 裁定二）：**只有同一持仓的 `active` 保护行出现多个不同实际来源时**
+   * 才存在；单来源（含多条同源）与没有 `active` 保护都不带这个字段，既有响应结构不变。
+   */
+  readonly protection_sources?: readonly PositionProtectionSourceView[] | undefined;
 }
 
 export interface PositionProtectionAssessment {
@@ -153,6 +168,40 @@ export interface BuildPositionViewInput {
 }
 
 /**
+ * 逐来源明细（#200 裁定二）：同一持仓的 `active` 保护行出现**多个不同实际来源**时才分列。
+ *
+ * - 单一来源（哪怕有多条同源 `active` 行）→ 返回 `undefined`，既有响应结构与文案不变；
+ * - 没有 `active` 行 → `undefined`（不新增分区）；
+ * - 每个来源各自按既有白名单映射三态：只有 `exchange` 是「交易所已确认」，
+ *   `sandbox_sim` / `demo_sim` 是「仅本机在线有效」并保留「未获交易所确认」的否定文案，
+ *   未知来源一律 `unknown`，不得显示为安全。
+ */
+export function assessProtectionSources(
+  protections: readonly ProtectionRow[],
+): readonly PositionProtectionSourceView[] | undefined {
+  const active = protections.filter(row => row.state === 'active');
+  const sources = [...new Set(active.map(row => row.confirmation_source))];
+  if (sources.length <= 1) return undefined;
+  return sources.map(source => {
+    const mapped = CONFIRMATION_SOURCE_STATUS[source];
+    if (mapped === undefined) {
+      return {
+        source,
+        status: 'unknown' as ProtectionStatus,
+        label: PROTECTION_STATUS_LABELS.unknown,
+        detail: '保护单确认来源不在已知范围内，未确认生效',
+      };
+    }
+    return {
+      source,
+      status: mapped.status,
+      label: PROTECTION_STATUS_LABELS[mapped.status],
+      detail: mapped.detail,
+    };
+  });
+}
+
+/**
  * 构造逐仓视图行。
  *
  * 归属没登记时：
@@ -178,6 +227,7 @@ export function buildPositionViewRows(input: BuildPositionViewInput): PositionVi
       row => row.position_id === position.position_id,
     );
     const protection = assessProtectionStatus(protections);
+    const sources = assessProtectionSources(protections);
 
     return {
       position_id: position.position_id,
@@ -199,6 +249,8 @@ export function buildPositionViewRows(input: BuildPositionViewInput): PositionVi
       protection_status: protection.status,
       protection_label: PROTECTION_STATUS_LABELS[protection.status],
       protection_detail: protection.detail,
+      // 只有混合来源才带这个字段；单来源时属性根本不存在（响应结构不变）。
+      ...(sources === undefined ? {} : { protection_sources: sources }),
     };
   });
 }

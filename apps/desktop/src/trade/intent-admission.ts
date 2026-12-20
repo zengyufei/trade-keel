@@ -82,12 +82,21 @@ export interface AdmissionField<T> {
   readonly value: T | null;
 }
 
+/**
+ * 持仓归属：只有 `strategy` 的仓位进入保护覆盖闸门（#200 裁定一）。
+ *
+ * `external`（外部持仓）既不纳入覆盖判定，也不得因缺覆盖事实而被判不可核实。
+ * 快照未标注归属时按 `strategy` 处理（fail closed：仍要求覆盖事实）。
+ */
+export type AdmissionPositionOwnership = 'strategy' | 'external';
+
 /** 持仓事实：只含准入需要的字段，不含凭证、不含自由文本。 */
 export interface AdmissionPositionFact {
   readonly instId: string;
   readonly side: 'long' | 'short';
   readonly quantity: string;
   readonly stop_risk: string;
+  readonly ownership: AdmissionPositionOwnership;
 }
 
 export interface AdmissionAccountFacts {
@@ -454,7 +463,11 @@ function parsePositions(value: unknown): readonly AdmissionPositionFact[] | null
     if (instId === null || !riskReference(instId) || seen.has(instId)) return null;
     if (side === null || quantity === null || stopRisk === null) return null;
     seen.add(instId);
-    facts.push({ instId, side, quantity, stop_risk: stopRisk });
+    // 归属缺失时按 `strategy` 处理（fail closed：仍要求覆盖事实）；
+    // 显式 `external` 的仓位不进入覆盖闸门（#200 裁定一）。
+    const ownership: AdmissionPositionOwnership =
+      entry.ownership === 'external' ? 'external' : 'strategy';
+    facts.push({ instId, side, quantity, stop_risk: stopRisk, ownership });
   }
   return facts;
 }
@@ -643,8 +656,12 @@ function evaluateAdmission(
   });
   if (!riskDecision.allowed) return reject(riskDecision.reason_code);
 
-  // 闸门 7：保护覆盖事实（#62 契约 §3）。**只对 increase_risk 生效**，
+  // 闸门 7：保护覆盖事实（#62 契约 §3；#200 裁定一）。**只对 increase_risk 生效**，
   // 放在既有闸门之后：既有判定顺序与既有拒绝码语义不变。
+  //
+  // 覆盖判定的对象集合 = 快照中 `ownership='strategy'` 的持仓：
+  // `external` 仓位既不要求覆盖事实，也不因为缺覆盖事实而被判不可核实；
+  // 策略仓自身缺覆盖事实或数值不自洽时仍照常 fail closed。
   const coverageField = readField<readonly AdmissionProtectionCoverageFact[]>(
     snapshotRecord?.protection_coverage,
   );
@@ -652,9 +669,15 @@ function evaluateAdmission(
   const coverage = parseProtectionCoverage(coverageField.value);
   if (coverage === null) return reject('unknown_state_reconcile_required');
   const byInstrument = new Map(coverage.map(fact => [fact.instId, fact]));
-  if (byInstrument.size !== positions.length) return reject('unknown_state_reconcile_required');
+  const positionInstIds = new Set(positions.map(position => position.instId));
+  // 覆盖事实必须指向快照里真实存在的持仓（否则覆盖集与持仓集不一致，不可核实）。
+  // 这不是「全量数量比较」：外部仓**缺**覆盖事实不触发本检查。
+  for (const fact of coverage) {
+    if (!positionInstIds.has(fact.instId)) return reject('unknown_state_reconcile_required');
+  }
+  const strategyPositions = positions.filter(position => position.ownership === 'strategy');
   let hasGap = false;
-  for (const position of positions) {
+  for (const position of strategyPositions) {
     const fact = byInstrument.get(position.instId);
     if (fact === undefined) return reject('unknown_state_reconcile_required');
     const filled = Decimal.parse(fact.filled_quantity);
