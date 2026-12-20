@@ -12,7 +12,8 @@
 | 工作区 | `/Users/Zhuanz1/orca/workspaces/trade-keel/paddlefish`（**不是** `/Users/Zhuanz1/orca/trade-keel` 的 detached 陈旧检出） |
 | 分支 | `feat/be-issue-200-followups`（自 `origin/main` 新建，未变基、未强推、未改 PR base） |
 | 实现 SHA | `1ddfaadd9cfa89b03f6513c01d53b77e33535bf7`（领域代码 + 非渲染测试 + #62 两处文字修订） |
-| 证据 head | 本目录 README / 验收包所在提交（PR #201 head） |
+| 渲染增量 SHA | `e72610e`（实现）+ `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（补齐虚拟盘 `demo_sim` 用例），由 FrontendBot 独立提交 |
+| 候选 head | `82dbd8be8a32619343c7c80fad9b7bf45bca88cb`（领域 + 渲染两侧改动均在此提交上；本 README 所在提交为其后一位文档提交） |
 | PR | https://github.com/zengyufei/trade-keel/pull/201 （**draft**，base `main` @ `5a102007`） |
 | 合并状态 | **未合并、未部署、未发布**；合并由 PMBot 在复核通过并取得 owner 授权后决定 |
 | 前端协作 | 字段由 BackendBot 交付后**由 BackendBot 协调 FrontendBot 独立写入**；本轮未派 FrontendBot / ReviewBot，未作集成冻结 |
@@ -100,13 +101,13 @@
 |---|---|---|
 | `npm run typecheck` | 0 | 无类型错误 |
 | `npm run build` | 0 | 构建成功 |
-| `npm test` | 0 | `tests 600 / pass 600 / fail 0 / skipped 0 / todo 0`；`scan:ipc` / `scan:storage` / `scan:trade` 均 `0 违规` |
+| `npm test` | 0 | 候选 head `82dbd8b` 上复跑：`tests 611 / pass 611 / fail 0 / skipped 0 / todo 0`；`scan:ipc` / `scan:storage` / `scan:trade` 均 `0 违规`（领域侧 `8108475` 时为 `tests 600 / pass 600`） |
 | `npm run evidence:marker` | 0 | 合成标记未出现在快照、IPC 错误、主进程日志与渲染进程 DOM 文本中 |
 | `node output/issue-200/network-probe.mjs` | 0 | `network_probe_result=EPERM`（目标 `1.1.1.1:443`） |
 
 ## 5. 已知问题与未验证项
 
-- **本目录是领域候选，不是集成冻结**：渲染侧尚未消费 `protection_sources`；前端可见结构、分区数量与标题断言属 FrontendBot 的独立工作。
+- **本目录记录的是候选交付，不是集成最终冻结**：渲染侧已由 FrontendBot 独立提交（`e72610e` / `82dbd8b`，仅 `apps/desktop/src/renderer/renderer.ts`、`renderer.css` 与渲染侧测试），与本票领域改动无文件重叠；PR #201 当前 head 为 `82dbd8b`，draft，最终冻结与合并由原事项（ArchBot 只读核验 → ReviewBot 独立复核）决定。
 - **未启动真实 Electron**：界面渲染路径未验证（本票无界面交付）。
 - **未接真实数据源**：全部用例使用本地合成夹具；`exchange` 来源只在离线合成夹具中出现，本票未新增可产出 `exchange` 的路径。
 - **`node_modules` 为临时软链**：验证后已移除，不进提交。
@@ -115,7 +116,7 @@
 ## 6. 本版不做清单
 
 - 不新增 / 不修改 IPC 通道；不改 `ipc-manifest.ts`、通道名、参数、权限与拒绝语义。
-- 不改渲染层（`apps/desktop/src/renderer/**`）与渲染侧测试。
+- 不由 BackendBot 写渲染层（`apps/desktop/src/renderer/**`）与渲染侧测试：该处改动由 FrontendBot 独立提交，本票只消费其对 `protection_sources` 的呈现。
 - 不改 `docs/architecture/`、`docs/requirements/`、`docs/adr/`、`contracts/`、`AGENTS.md`、`GLOSSARY.md` 等受保护文件。
 - 不改保护键派生、`order_fee_mismatch` 严格判据、#59 拒绝路径与既有拒绝码分工。
 - 不新增风险参数；不扩展实盘退出能力；不接真实 OKX 虚拟盘 / 实盘 API；不开放 demo 下单。
