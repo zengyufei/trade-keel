@@ -20,6 +20,8 @@
 | 证据提交 SHA | `5a3b97bb24cc5d33ab6de106867d7e68499a7118` |
 | PR URL | `https://github.com/zengyufei/trade-keel/pull/199` |
 
+本 README 所在的提交即最终证据 head，其完整 SHA 无法自引用写入本文件，由交付回报与远端分支 `refs/heads/feat/be-issue-62-native-protection` 给出。上表「证据提交 SHA」是本 README 与 REQ-G-06 验收包定稿的那次提交；其后仅有回填该 SHA 的 README-only 提交。冻结实现 SHA 到最终证据 head 的净差异仍只落在 `output/issue-62/` 目录内。
+
 ## 3. 实现范围
 
 ### 3.1 裁定一：保护确认来源与数量口径（REQ-T6-04）
