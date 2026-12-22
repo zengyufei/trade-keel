@@ -1,0 +1,10 @@
+{
+  "status": "pending_owner_decision",
+  "decision_owner": null,
+  "decided_at": null,
+  "approved_snapshot_id": null,
+  "approved_rule_version": null,
+  "approval_of_values": null,
+  "binding_samples": [],
+  "decision_ref": null
+}

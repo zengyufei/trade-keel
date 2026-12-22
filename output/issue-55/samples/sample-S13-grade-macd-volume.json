@@ -1,0 +1,719 @@
+{
+  "sample_id": "S13-grade-macd-volume",
+  "title": "等级：RSI 不满足、量减弱满足 → macd_plus_volume",
+  "scenario": "grade_macd_plus_volume",
+  "input_summary": "基础 5m 样本把 index 290–293 收盘改为高位平台使底部 RSI 不背离；成交量保持 1000 中 294=800",
+  "assertions": {
+    "signal_grade": "macd_plus_volume",
+    "rsi_satisfied": false,
+    "volume_satisfied": true
+  },
+  "output": {
+    "sample_id": "issue55-long-base",
+    "rule_version": "B-v0.1",
+    "semantics_version": "B-v0.1-contract-v1",
+    "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "parameter_status": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "owner_decision_ref": null
+    },
+    "params": {
+      "key_zone_timeframes": [
+        "1h",
+        "1d"
+      ],
+      "key_zone_sources": [
+        "confirmed_swing_high",
+        "confirmed_swing_low",
+        "previous_utc_day_high",
+        "previous_utc_day_low"
+      ],
+      "swing_left_bars": 3,
+      "swing_right_bars": 3,
+      "swing_strict": true,
+      "key_zone_atr_bar": "1h",
+      "key_zone_atr_period": 14,
+      "key_zone_width_atr_multiple": "0.25",
+      "entry_bar": "5m",
+      "macd_fast": 12,
+      "macd_slow": 26,
+      "macd_signal": 9,
+      "rsi_period": 14,
+      "volume_lookback_bars": 20,
+      "volume_median_ratio": "0.9",
+      "fib_trigger_ratio": "0.236",
+      "fib_first_target_ratio": "0.382",
+      "fib_final_target_ratio": "0.667",
+      "invalidation_new_extreme": true,
+      "invalidation_zone_leave_atr_multiple": "1",
+      "wait_max_5m_bars": 12,
+      "stop_atr_bar": "5m",
+      "stop_atr_period": 14,
+      "stop_atr_multiple": "0.2",
+      "max_stop_distance_ratio": "0.01",
+      "default_risk_per_trade_rate": "0.005",
+      "first_target_reduce_fraction": "0.5",
+      "trailing_swing_bars_left": 3,
+      "trailing_swing_bars_right": 3,
+      "trailing_atr_multiple": "0.2",
+      "breakeven_after_first_target": true,
+      "max_holding_bars": null
+    },
+    "conclusion": "PASS",
+    "state": "completed",
+    "signal": {
+      "setup_confirm_time": "2026-01-02T00:50:00Z",
+      "trigger_open_time": "2026-01-02T00:50:00Z",
+      "trigger_close_time": "2026-01-02T00:55:00Z",
+      "trigger_index": 298,
+      "wait_bar_index": 1,
+      "submit_time": "2026-01-02T00:55:01.000Z",
+      "fill_time": "2026-01-02T00:55:01.000Z",
+      "direction": "long",
+      "zone": {
+        "source": "previous_utc_day_low",
+        "timeframe": "1d",
+        "source_time": "2026-01-01T00:00:00Z",
+        "confirm_time": "2026-01-02T00:00:00Z",
+        "available_at": "2026-01-02T00:00:00Z",
+        "center_price": "94.50000000",
+        "atr_1h": "2.00000000",
+        "lower": "94.00000000",
+        "upper": "95.00000000"
+      },
+      "previous_extreme": {
+        "kind": "low",
+        "center_open_time": "2026-01-01T22:30:00Z",
+        "center_close_time": "2026-01-01T22:35:00Z",
+        "confirm_time": "2026-01-01T22:50:00Z",
+        "price": "95.00000000",
+        "dif": -0.8968766387278322,
+        "rsi": 14.3241228706936,
+        "volume": "1000.00000000"
+      },
+      "new_extreme": {
+        "kind": "low",
+        "center_open_time": "2026-01-02T00:30:00Z",
+        "center_close_time": "2026-01-02T00:35:00Z",
+        "confirm_time": "2026-01-02T00:50:00Z",
+        "price": "94.00000000",
+        "dif": -0.769067437273705,
+        "rsi": 14.297500828522757,
+        "volume": "800.00000000"
+      },
+      "macd_divergence": {
+        "direction": "bottom",
+        "previous_extreme": {
+          "kind": "low",
+          "center_open_time": "2026-01-01T22:30:00Z",
+          "center_close_time": "2026-01-01T22:35:00Z",
+          "confirm_time": "2026-01-01T22:50:00Z",
+          "price": "95.00000000",
+          "dif": -0.8968766387278322,
+          "rsi": 14.3241228706936,
+          "volume": "1000.00000000"
+        },
+        "new_extreme": {
+          "kind": "low",
+          "center_open_time": "2026-01-02T00:30:00Z",
+          "center_close_time": "2026-01-02T00:35:00Z",
+          "confirm_time": "2026-01-02T00:50:00Z",
+          "price": "94.00000000",
+          "dif": -0.769067437273705,
+          "rsi": 14.297500828522757,
+          "volume": "800.00000000"
+        },
+        "previous_price": "95.00000000",
+        "new_price": "94.00000000",
+        "previous_dif": -0.8968766387278322,
+        "new_dif": -0.769067437273705,
+        "price_condition": true,
+        "dif_condition": true,
+        "satisfied": true
+      },
+      "rsi_divergence": {
+        "direction": "bottom",
+        "previous_rsi": 14.3241228706936,
+        "new_rsi": 14.297500828522757,
+        "satisfied": false
+      },
+      "volume_weakening": {
+        "lookback_bars": 20,
+        "previous_volume": "1000.00000000",
+        "new_volume": "800.00000000",
+        "median_20": "1000.00000000",
+        "threshold_ratio": "0.9",
+        "threshold": "900.00000000",
+        "satisfied": true
+      },
+      "signal_grade": "macd_plus_volume",
+      "fib_anchor_a": "96.45000000",
+      "fib_anchor_b": "94.00000000",
+      "fib_range": "2.45000000",
+      "fib_23_6": "94.57820000",
+      "fib_38_2": "94.93590000",
+      "fib_66_7": "95.63415000",
+      "trigger_threshold": "94.57820000",
+      "target_38_2": "94.94000000",
+      "target_66_7": "95.64000000",
+      "extreme_price": "94.00000000",
+      "swing_price": "94.00000000",
+      "close": "94.6500",
+      "atr_5m": "0.40133013",
+      "stop_buffer": "0.08026603",
+      "stop_raw": "93.91973397",
+      "stop_price": "93.91000000",
+      "limit_price": "94.74000000",
+      "stop_distance_ratio": "0.00876082"
+    },
+    "invalidation": null,
+    "decision_reasons": [
+      "no_macd_divergence",
+      "rsi_divergence_absent",
+      "waiting_trigger",
+      "triggered"
+    ],
+    "rejection_reason": null,
+    "entry": {
+      "order": {
+        "client_order_id": "issue55-long-base-entry",
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "order_type": "limit",
+        "order_state": "filled",
+        "requested_quantity": "0.15800000",
+        "filled_quantity": "0.15800000",
+        "remaining_quantity": "0.00000000",
+        "limit_price": "94.74000000",
+        "average_price": "94.70000000",
+        "total_fee": "0.00748130",
+        "fee_currency": "USDT",
+        "fills": [
+          {
+            "fill_id": "issue55-long-base-entry-f001",
+            "client_order_id": "issue55-long-base-entry",
+            "instId": "BTC-USDT",
+            "side": "buy",
+            "quantity": "0.15800000",
+            "price": "94.70000000",
+            "notional": "14.96260000",
+            "fee_rate": "0.00050000",
+            "fee_amount": "0.00748130",
+            "fee_currency": "USDT",
+            "liquidity": "taker",
+            "filled_at": "2026-01-02T00:55:01.000Z",
+            "slice_index": 0
+          }
+        ],
+        "reason_code": null,
+        "matched_at": "2026-01-02T00:55:01.000Z",
+        "reduce_only": false,
+        "close_position": false
+      },
+      "sizing": {
+        "ok": true,
+        "side": "long",
+        "product": "spot",
+        "quantity": "0.15800000",
+        "quantity_unit": "base",
+        "base_quantity": "0.15800000",
+        "contracts": null,
+        "stop_price": "93.91000000",
+        "stop_distance_ratio": "0.00876082",
+        "price_distance": "0.83000000",
+        "price_loss": "0.13114000",
+        "entry_fee": "0.00748446",
+        "exit_fee": "0.00741889",
+        "stop_slippage": "0.01483778",
+        "funding_buffer": "0.00000000",
+        "per_unit_loss": "1.01823500",
+        "planned_risk": "0.16088113",
+        "notional": "14.96892000",
+        "margin_required": null,
+        "leverage": 1,
+        "taker_fee_rate": "0.00050000",
+        "funding_rate_used": "0.00000000",
+        "funding_settlements": 0,
+        "max_holding_hours": null,
+        "budget_breakdown": {
+          "single_trade_risk_rate": "0.00500000",
+          "single_trade_risk_limit": "5.00000000",
+          "total_risk_limit": "15.00000000",
+          "total_risk_remaining": "15.00000000",
+          "total_risk_remaining_effective": "15.00000000",
+          "sub_budget_remaining": "15.00000000",
+          "user_max_notional": null,
+          "user_max_quantity": null,
+          "available_balance": "1000.00000000",
+          "max_quantity_by_single_trade_risk": "4.91045780",
+          "max_quantity_by_total_risk": "14.73137340",
+          "max_quantity_by_sub_budget": "0.15832805",
+          "max_quantity_by_user_max_notional": null,
+          "max_quantity_by_user_max_quantity": null,
+          "max_quantity_by_available_balance": "10.54470520",
+          "notional_per_unit": "94.74000000",
+          "margin_per_unit": null,
+          "budget_margin_per_unit": null,
+          "sub_budget_occupancy_per_unit": "94.74000000",
+          "available_balance_requirement_per_unit": "94.83432500",
+          "binding_constraint": "sub_budget"
+        }
+      },
+      "quantity": "0.15800000",
+      "average_price": "94.70000000",
+      "protection": {
+        "state": "active",
+        "covered_quantity": "0.15800000",
+        "uncovered_quantity": "0.00000000",
+        "reason_code": null
+      },
+      "gate": {
+        "action": "increase_risk",
+        "allowed": true,
+        "reason_code": null,
+        "uncovered_quantity": null,
+        "position_id": null,
+        "manual_review_required": false
+      }
+    },
+    "exits": [
+      {
+        "event_time": "2026-01-02T00:55:30Z",
+        "kind": "first_target_38_2",
+        "result": "executed",
+        "order": {
+          "client_order_id": "issue55-long-base-exit-first_target_38_2-000",
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "order_type": "market",
+          "order_state": "filled",
+          "requested_quantity": "0.07900000",
+          "filled_quantity": "0.07900000",
+          "remaining_quantity": "0.00000000",
+          "limit_price": null,
+          "average_price": "94.96000000",
+          "total_fee": "0.00375092",
+          "fee_currency": "USDT",
+          "fills": [
+            {
+              "fill_id": "issue55-long-base-exit-first_target_38_2-000-f001",
+              "client_order_id": "issue55-long-base-exit-first_target_38_2-000",
+              "instId": "BTC-USDT",
+              "side": "sell",
+              "quantity": "0.07900000",
+              "price": "94.96000000",
+              "notional": "7.50184000",
+              "fee_rate": "0.00050000",
+              "fee_amount": "0.00375092",
+              "fee_currency": "USDT",
+              "liquidity": "taker",
+              "filled_at": "2026-01-02T00:55:30Z",
+              "slice_index": 0
+            }
+          ],
+          "reason_code": null,
+          "matched_at": "2026-01-02T00:55:30Z",
+          "reduce_only": true,
+          "close_position": false
+        },
+        "detail": "退出已落库",
+        "reason": "退出已落库",
+        "plan_id": "issue55-long-base-b-exit-first-38-2",
+        "planned_quantity": "0.07900000",
+        "confirmed_quantity": "0.07900000",
+        "reduce_only": true,
+        "close_position": false,
+        "below_min_qty": false,
+        "dust_quantity": "0.00000000"
+      },
+      {
+        "event_time": "2026-01-02T01:40:00Z",
+        "kind": "final_target_66_7",
+        "result": "executed",
+        "order": {
+          "client_order_id": "issue55-long-base-exit-final_target_66_7-001",
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "order_type": "market",
+          "order_state": "filled",
+          "requested_quantity": "0.07900000",
+          "filled_quantity": "0.07900000",
+          "remaining_quantity": "0.00000000",
+          "limit_price": null,
+          "average_price": "95.70000000",
+          "total_fee": "0.00378015",
+          "fee_currency": "USDT",
+          "fills": [
+            {
+              "fill_id": "issue55-long-base-exit-final_target_66_7-001-f001",
+              "client_order_id": "issue55-long-base-exit-final_target_66_7-001",
+              "instId": "BTC-USDT",
+              "side": "sell",
+              "quantity": "0.07900000",
+              "price": "95.70000000",
+              "notional": "7.56030000",
+              "fee_rate": "0.00050000",
+              "fee_amount": "0.00378015",
+              "fee_currency": "USDT",
+              "liquidity": "taker",
+              "filled_at": "2026-01-02T01:40:00Z",
+              "slice_index": 0
+            }
+          ],
+          "reason_code": null,
+          "matched_at": "2026-01-02T01:40:00Z",
+          "reduce_only": true,
+          "close_position": true
+        },
+        "detail": "退出已落库",
+        "reason": "退出已落库",
+        "plan_id": "issue55-long-base-b-exit-final_target_66_7",
+        "planned_quantity": "0.07900000",
+        "confirmed_quantity": "0.07900000",
+        "reduce_only": true,
+        "close_position": true,
+        "below_min_qty": false,
+        "dust_quantity": "0.00000000"
+      }
+    ],
+    "same_bar_stop_first": false,
+    "trailing_moves": [
+      {
+        "event_time": "2026-01-02T00:56:00Z",
+        "source": "fee_breakeven",
+        "candidate_price": "94.80000000",
+        "previous_stop": "93.91000000",
+        "decision": "tightened",
+        "applied": true,
+        "trigger_price": "94.80000000",
+        "reason": "tightened",
+        "swing_center_open_time": null,
+        "swing_confirm_time": null,
+        "atr_5m": null
+      },
+      {
+        "event_time": "2026-01-02T01:40:00Z",
+        "source": "fee_breakeven",
+        "candidate_price": "94.80000000",
+        "previous_stop": "94.80000000",
+        "decision": "unchanged",
+        "applied": false,
+        "trigger_price": "94.80000000",
+        "reason": "unchanged",
+        "swing_center_open_time": null,
+        "swing_confirm_time": null,
+        "atr_5m": null
+      },
+      {
+        "event_time": "2026-01-02T01:40:00Z",
+        "source": "confirmed_swing",
+        "candidate_price": "94.57000000",
+        "previous_stop": "94.80000000",
+        "decision": "rejected_would_loosen",
+        "applied": false,
+        "trigger_price": "94.80000000",
+        "reason": "rejected_would_loosen",
+        "swing_center_open_time": "2026-01-02T01:15:00Z",
+        "swing_confirm_time": "2026-01-02T01:35:00Z",
+        "atr_5m": "0.39807998"
+      }
+    ],
+    "dust": {
+      "q0": "0.15800000",
+      "sold_quantity": "0.15800000",
+      "remaining_quantity": "0.00000000",
+      "dust_quantity": "0.00000000",
+      "unfilled_exit_quantity": "0.00000000",
+      "reconciled": true,
+      "entries": []
+    },
+    "rule_trace": [
+      "swing_confirm:5m:low:2026-01-01T22:30:00Z:2026-01-01T22:50:00Z",
+      "divergence_bottom:fail_closed:no_previous:2026-01-01T22:50:00Z",
+      "swing_confirm:5m:low:2026-01-02T00:30:00Z:2026-01-02T00:50:00Z",
+      "zone:previous_utc_day_low:1d:2026-01-01T00:00:00Z:2026-01-02T00:00:00Z:2026-01-02T00:00:00Z:2.00000000:94.00000000:94.50000000:95.00000000",
+      "grade:macd_plus_volume:2026-01-02T00:50:00Z",
+      "setup_confirm:2026-01-02T00:50:00Z",
+      "signal:2026-01-02T00:55:00Z",
+      "submit:2026-01-02T00:55:01.000Z",
+      "entry_order:filled:0.15800000",
+      "tighten:long:tightened:fee_breakeven:2026-01-02T00:56:00Z",
+      "tighten:long:unchanged:fee_breakeven:2026-01-02T01:40:00Z",
+      "tighten:long:rejected_would_loosen:confirmed_swing:2026-01-02T01:40:00Z"
+    ],
+    "not_run_reasons": [],
+    "database_dump": [
+      {
+        "table": "orders",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "client_order_id": "issue55-long-base-entry",
+          "intent_id": "issue55-long-base-intent",
+          "exchange_order_id": null,
+          "instId": "BTC-USDT",
+          "side": "buy",
+          "order_type": "limit",
+          "state": "filled",
+          "price": "94.74000000",
+          "quantity": "0.15800000",
+          "filled_quantity": "0.15800000",
+          "average_price": "94.70000000",
+          "fee_total": "0.00748130",
+          "currency": "USDT",
+          "reason_code": null,
+          "created_at": "2026-01-02T00:55:01.000Z",
+          "updated_at": "2026-01-02T00:55:01.000Z"
+        }
+      },
+      {
+        "table": "orders",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "client_order_id": "issue55-long-base-exit-first_target_38_2-000",
+          "intent_id": "issue55-long-base-exit-intent-first_target_38_2-000",
+          "exchange_order_id": null,
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "order_type": "market",
+          "state": "filled",
+          "price": null,
+          "quantity": "0.07900000",
+          "filled_quantity": "0.07900000",
+          "average_price": "94.96000000",
+          "fee_total": "0.00375092",
+          "currency": "USDT",
+          "reason_code": null,
+          "created_at": "2026-01-02T00:55:30Z",
+          "updated_at": "2026-01-02T00:55:30Z"
+        }
+      },
+      {
+        "table": "orders",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "client_order_id": "issue55-long-base-exit-final_target_66_7-001",
+          "intent_id": "issue55-long-base-exit-intent-final_target_66_7-001",
+          "exchange_order_id": null,
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "order_type": "market",
+          "state": "filled",
+          "price": null,
+          "quantity": "0.07900000",
+          "filled_quantity": "0.07900000",
+          "average_price": "95.70000000",
+          "fee_total": "0.00378015",
+          "currency": "USDT",
+          "reason_code": null,
+          "created_at": "2026-01-02T01:40:00Z",
+          "updated_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "fills",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "fill_id": "issue55-long-base-entry-f001",
+          "client_order_id": "issue55-long-base-entry",
+          "instId": "BTC-USDT",
+          "side": "buy",
+          "quantity": "0.15800000",
+          "price": "94.70000000",
+          "notional": "14.96260000",
+          "fee_rate": "0.00050000",
+          "fee_amount": "0.00748130",
+          "fee_currency": "USDT",
+          "liquidity": "taker",
+          "filled_at": "2026-01-02T00:55:01.000Z"
+        }
+      },
+      {
+        "table": "fills",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "fill_id": "issue55-long-base-exit-first_target_38_2-000-f001",
+          "client_order_id": "issue55-long-base-exit-first_target_38_2-000",
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "quantity": "0.07900000",
+          "price": "94.96000000",
+          "notional": "7.50184000",
+          "fee_rate": "0.00050000",
+          "fee_amount": "0.00375092",
+          "fee_currency": "USDT",
+          "liquidity": "taker",
+          "filled_at": "2026-01-02T00:55:30Z"
+        }
+      },
+      {
+        "table": "fills",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "fill_id": "issue55-long-base-exit-final_target_66_7-001-f001",
+          "client_order_id": "issue55-long-base-exit-final_target_66_7-001",
+          "instId": "BTC-USDT",
+          "side": "sell",
+          "quantity": "0.07900000",
+          "price": "95.70000000",
+          "notional": "7.56030000",
+          "fee_rate": "0.00050000",
+          "fee_amount": "0.00378015",
+          "fee_currency": "USDT",
+          "liquidity": "taker",
+          "filled_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "positions",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "position_id": "pos-issue55-long-base-entry",
+          "instId": "BTC-USDT",
+          "base_ccy": "BTC",
+          "quote_ccy": "USDT",
+          "ownership": "strategy",
+          "direction": "long",
+          "state": "closed",
+          "quantity": "0.00000000",
+          "average_entry_price": "94.70000000",
+          "realized_pnl": "0.09954000",
+          "margin": "0.00000000",
+          "leverage": "1.00000000",
+          "opened_at": "2026-01-02T00:55:01.000Z",
+          "updated_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "protections",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "protection_id": "8805ce54f088c9293195f56b19741b74",
+          "position_id": "pos-issue55-long-base-entry",
+          "kind": "stop_loss",
+          "state": "canceled",
+          "quantity": "0.00000000",
+          "trigger_price": "94.80000000",
+          "confirmation_source": "sandbox_sim",
+          "exchange_order_id": null,
+          "reason_code": null,
+          "created_at": "2026-01-02T00:55:01.000Z",
+          "updated_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "exit_plans",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "exit_plan_id": "issue55-long-base-b-exit-first-38-2",
+          "position_id": "pos-issue55-long-base-entry",
+          "state": "completed",
+          "target_price": "94.94000000",
+          "planned_fraction": "0.5",
+          "time_limit_at": null,
+          "created_at": "2026-01-02T00:55:01.000Z",
+          "updated_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "exit_plans",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "exit_plan_id": "issue55-long-base-b-exit-final_target_66_7",
+          "position_id": "pos-issue55-long-base-entry",
+          "state": "completed",
+          "target_price": "95.64000000",
+          "planned_fraction": "1",
+          "time_limit_at": null,
+          "created_at": "2026-01-02T00:55:01.000Z",
+          "updated_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-entry-f001-fee",
+          "entry_type": "fee",
+          "amount": "-0.00748130",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-entry-f001",
+          "occurred_at": "2026-01-02T00:55:01.000Z",
+          "created_at": "2026-01-02T00:55:01.000Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-exit-first_target_38_2-000-f001-fee",
+          "entry_type": "fee",
+          "amount": "-0.00375092",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-exit-first_target_38_2-000-f001",
+          "occurred_at": "2026-01-02T00:55:30Z",
+          "created_at": "2026-01-02T00:55:30Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-exit-first_target_38_2-000-f001-pnl",
+          "entry_type": "realized_pnl",
+          "amount": "0.02054000",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-exit-first_target_38_2-000-f001",
+          "occurred_at": "2026-01-02T00:55:30Z",
+          "created_at": "2026-01-02T00:55:30Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-exit-final_target_66_7-001-f001-fee",
+          "entry_type": "fee",
+          "amount": "-0.00378015",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-exit-final_target_66_7-001-f001",
+          "occurred_at": "2026-01-02T01:40:00Z",
+          "created_at": "2026-01-02T01:40:00Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-exit-final_target_66_7-001-f001-pnl",
+          "entry_type": "realized_pnl",
+          "amount": "0.07900000",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-exit-final_target_66_7-001-f001",
+          "occurred_at": "2026-01-02T01:40:00Z",
+          "created_at": "2026-01-02T01:40:00Z"
+        }
+      }
+    ]
+  }
+}

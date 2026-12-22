@@ -1,0 +1,98 @@
+{
+  "sample_id": "S08-swing-before-confirm",
+  "title": "摆动点：右侧第 3 根收盘前不确认，不形成 setup",
+  "scenario": "swing_before_confirm",
+  "input_summary": "基础 5m 合成 K 线截断到 index 296（2026-01-02T00:40Z 收盘），新低尚未确认",
+  "assertions": {
+    "signal": null,
+    "waiting_trigger": false,
+    "setup_confirm_trace_absent": true
+  },
+  "output": {
+    "sample_id": "issue55-long-base",
+    "rule_version": "B-v0.1",
+    "semantics_version": "B-v0.1-contract-v1",
+    "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "parameter_status": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "owner_decision_ref": null
+    },
+    "params": {
+      "key_zone_timeframes": [
+        "1h",
+        "1d"
+      ],
+      "key_zone_sources": [
+        "confirmed_swing_high",
+        "confirmed_swing_low",
+        "previous_utc_day_high",
+        "previous_utc_day_low"
+      ],
+      "swing_left_bars": 3,
+      "swing_right_bars": 3,
+      "swing_strict": true,
+      "key_zone_atr_bar": "1h",
+      "key_zone_atr_period": 14,
+      "key_zone_width_atr_multiple": "0.25",
+      "entry_bar": "5m",
+      "macd_fast": 12,
+      "macd_slow": 26,
+      "macd_signal": 9,
+      "rsi_period": 14,
+      "volume_lookback_bars": 20,
+      "volume_median_ratio": "0.9",
+      "fib_trigger_ratio": "0.236",
+      "fib_first_target_ratio": "0.382",
+      "fib_final_target_ratio": "0.667",
+      "invalidation_new_extreme": true,
+      "invalidation_zone_leave_atr_multiple": "1",
+      "wait_max_5m_bars": 12,
+      "stop_atr_bar": "5m",
+      "stop_atr_period": 14,
+      "stop_atr_multiple": "0.2",
+      "max_stop_distance_ratio": "0.01",
+      "default_risk_per_trade_rate": "0.005",
+      "first_target_reduce_fraction": "0.5",
+      "trailing_swing_bars_left": 3,
+      "trailing_swing_bars_right": 3,
+      "trailing_atr_multiple": "0.2",
+      "breakeven_after_first_target": true,
+      "max_holding_bars": null
+    },
+    "conclusion": "PASS",
+    "state": "waiting_trigger",
+    "signal": null,
+    "invalidation": null,
+    "decision_reasons": [
+      "no_macd_divergence"
+    ],
+    "rejection_reason": null,
+    "entry": {
+      "order": null,
+      "sizing": null,
+      "quantity": null,
+      "average_price": null,
+      "protection": null,
+      "gate": null
+    },
+    "exits": [],
+    "same_bar_stop_first": false,
+    "trailing_moves": [],
+    "dust": {
+      "q0": "0.00000000",
+      "sold_quantity": "0.00000000",
+      "remaining_quantity": "0.00000000",
+      "dust_quantity": "0.00000000",
+      "unfilled_exit_quantity": "0.00000000",
+      "reconciled": true,
+      "entries": []
+    },
+    "rule_trace": [
+      "swing_confirm:5m:low:2026-01-01T22:30:00Z:2026-01-01T22:50:00Z",
+      "divergence_bottom:fail_closed:no_previous:2026-01-01T22:50:00Z"
+    ],
+    "not_run_reasons": [],
+    "database_dump": []
+  }
+}

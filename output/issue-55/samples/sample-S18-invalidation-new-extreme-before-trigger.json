@@ -1,0 +1,124 @@
+{
+  "sample_id": "S18-invalidation-new-extreme-before-trigger",
+  "title": "失效：同根再创新极值且收盘越过触发线，失效先于触发",
+  "scenario": "invalidated_new_extreme_same_bar",
+  "input_summary": "基础 5m 样本 bar 298 同时 low=93.90 < 前极值 94.0 且 close=94.60 > 阈值 94.5782，无报价",
+  "assertions": {
+    "signal": null,
+    "state": "invalidated",
+    "invalidation": {
+      "type": "invalidated_new_extreme",
+      "time": "2026-01-02T00:55:00Z",
+      "bar": "2026-01-02T00:50:00Z",
+      "bar_index": 298
+    },
+    "invalidation_precedes_trigger": true
+  },
+  "output": {
+    "sample_id": "issue55-long-base",
+    "rule_version": "B-v0.1",
+    "semantics_version": "B-v0.1-contract-v1",
+    "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "parameter_status": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "owner_decision_ref": null
+    },
+    "params": {
+      "key_zone_timeframes": [
+        "1h",
+        "1d"
+      ],
+      "key_zone_sources": [
+        "confirmed_swing_high",
+        "confirmed_swing_low",
+        "previous_utc_day_high",
+        "previous_utc_day_low"
+      ],
+      "swing_left_bars": 3,
+      "swing_right_bars": 3,
+      "swing_strict": true,
+      "key_zone_atr_bar": "1h",
+      "key_zone_atr_period": 14,
+      "key_zone_width_atr_multiple": "0.25",
+      "entry_bar": "5m",
+      "macd_fast": 12,
+      "macd_slow": 26,
+      "macd_signal": 9,
+      "rsi_period": 14,
+      "volume_lookback_bars": 20,
+      "volume_median_ratio": "0.9",
+      "fib_trigger_ratio": "0.236",
+      "fib_first_target_ratio": "0.382",
+      "fib_final_target_ratio": "0.667",
+      "invalidation_new_extreme": true,
+      "invalidation_zone_leave_atr_multiple": "1",
+      "wait_max_5m_bars": 12,
+      "stop_atr_bar": "5m",
+      "stop_atr_period": 14,
+      "stop_atr_multiple": "0.2",
+      "max_stop_distance_ratio": "0.01",
+      "default_risk_per_trade_rate": "0.005",
+      "first_target_reduce_fraction": "0.5",
+      "trailing_swing_bars_left": 3,
+      "trailing_swing_bars_right": 3,
+      "trailing_atr_multiple": "0.2",
+      "breakeven_after_first_target": true,
+      "max_holding_bars": null
+    },
+    "conclusion": "PASS",
+    "state": "invalidated",
+    "signal": null,
+    "invalidation": {
+      "type": "invalidated_new_extreme",
+      "time": "2026-01-02T00:55:00Z",
+      "bar": "2026-01-02T00:50:00Z",
+      "bar_index": 298
+    },
+    "decision_reasons": [
+      "no_macd_divergence",
+      "waiting_trigger",
+      "invalidated_new_extreme",
+      "no_confirmed_extreme_in_key_zone",
+      "rsi_divergence_absent",
+      "volume_weakening_absent"
+    ],
+    "rejection_reason": null,
+    "entry": {
+      "order": null,
+      "sizing": null,
+      "quantity": null,
+      "average_price": null,
+      "protection": null,
+      "gate": null
+    },
+    "exits": [],
+    "same_bar_stop_first": false,
+    "trailing_moves": [],
+    "dust": {
+      "q0": "0.00000000",
+      "sold_quantity": "0.00000000",
+      "remaining_quantity": "0.00000000",
+      "dust_quantity": "0.00000000",
+      "unfilled_exit_quantity": "0.00000000",
+      "reconciled": true,
+      "entries": []
+    },
+    "rule_trace": [
+      "swing_confirm:5m:low:2026-01-01T22:30:00Z:2026-01-01T22:50:00Z",
+      "divergence_bottom:fail_closed:no_previous:2026-01-01T22:50:00Z",
+      "swing_confirm:5m:low:2026-01-02T00:30:00Z:2026-01-02T00:50:00Z",
+      "zone:previous_utc_day_low:1d:2026-01-01T00:00:00Z:2026-01-02T00:00:00Z:2026-01-02T00:00:00Z:2.00000000:94.00000000:94.50000000:95.00000000",
+      "grade:macd_plus_rsi_volume:2026-01-02T00:50:00Z",
+      "setup_confirm:2026-01-02T00:50:00Z",
+      "invalidate:invalidated_new_extreme:2026-01-02T00:55:00Z",
+      "swing_confirm:5m:low:2026-01-02T00:50:00Z:2026-01-02T01:10:00Z",
+      "zone:none:2026-01-02T00:55:00Z",
+      "swing_confirm:5m:low:2026-01-02T01:15:00Z:2026-01-02T01:35:00Z",
+      "zone:previous_utc_day_low:1d:2026-01-01T00:00:00Z:2026-01-02T00:00:00Z:2026-01-02T00:00:00Z:2.00000000:94.00000000:94.50000000:95.00000000",
+      "divergence_bottom:-0.37800502868317665:-0.6720501890083739:price=false:dif=true:2026-01-02T01:35:00Z"
+    ],
+    "not_run_reasons": [],
+    "database_dump": []
+  }
+}
