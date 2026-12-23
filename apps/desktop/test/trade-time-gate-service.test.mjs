@@ -22,7 +22,7 @@ import {
 } from '../dist/trade/index.js';
 import { SqliteDriver, migrateUp } from '../dist/storage/index.js';
 import { TradeSession, startTimeGateTicker } from '../dist/main/trade-session.js';
-import { DEFAULT_REPLAY_INSTRUMENT, DEFAULT_REPLAY_SCOPE, withReplayDatabase } from './replay-helpers.mjs';
+import { buildDeterministicTradingAccount, DEFAULT_REPLAY_INSTRUMENT, DEFAULT_REPLAY_SCOPE, withReplayDatabase } from './replay-helpers.mjs';
 
 function loadSample(id) {
   return JSON.parse(readFileSync(new URL(`../../../output/issue-38/samples/${id}.json`, import.meta.url), 'utf8'));
@@ -348,6 +348,77 @@ test('A13 会话 refreshTimeGate：窗口推进后清扫手动入场单；snapsh
     assert.equal(after.time_gate.unlock_at_beijing, '2026-12-17 05:15 +08:00');
     assert.equal(findOrder(after).state, 'canceled');
     assert.equal(session.refreshTimeGate().canceled.length, 0, 'deny 不重复清扫');
+  } finally {
+    session.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('#38 S38-04 保护保留：refreshTimeGate 只撤目标手动入场单，保护行与降险单不变', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'tk-gate-protection-'));
+  const filePath = join(directory, 'trade-keel.sqlite3');
+  const scope = makeScope('sandbox', 'acct_gate_protection');
+  const stamp = '2026-12-16T20:00:00Z';
+  const driver = new SqliteDriver({ filePath });
+  driver.open();
+  migrateUp(driver);
+  const repository = new TradeRepository(driver, scope);
+  repository.upsertTradingAccount(scope, buildDeterministicTradingAccount(scope));
+  repository.upsertPosition(scope, { mode: scope.mode, account_id: scope.account_id,
+    position_id: 'pos-gate-protection', instId: 'ETH-USDT', base_ccy: 'ETH', quote_ccy: 'USDT',
+    ownership: 'strategy', direction: 'long', state: 'open', quantity: '0.01000000',
+    average_entry_price: '3000.00000000', realized_pnl: '0.00000000', margin: '10.00000000',
+    leverage: '1.00000000', opened_at: stamp, updated_at: stamp });
+  repository.upsertProtection(scope, { mode: scope.mode, account_id: scope.account_id,
+    protection_id: 'prot-gate-protection', position_id: 'pos-gate-protection', kind: 'stop_loss',
+    state: 'active', quantity: '0.01000000', trigger_price: '2800.00',
+    confirmation_source: 'sandbox_sim', exchange_order_id: null, reason_code: null,
+    created_at: stamp, updated_at: stamp });
+  repository.ensureOrderIntent(scope, 'manual-gate-reduce-protection',
+    JSON.stringify({ source: 'manual_sandbox', reduce_only: true }), stamp);
+  repository.insertOrder(scope, { mode: scope.mode, account_id: scope.account_id,
+    client_order_id: 'manual-gate-reduce-protection-order', intent_id: 'manual-gate-reduce-protection',
+    exchange_order_id: null, instId: 'BTC-USDT', side: 'sell', order_type: 'limit', state: 'open',
+    price: '110000.00', quantity: '0.00100000', filled_quantity: '0.00000000', average_price: null,
+    fee_total: '0.00000000', currency: 'USDT', reason_code: null, created_at: stamp, updated_at: stamp });
+  driver.close();
+
+  let now = '2026-12-16T20:00:00Z';
+  const session = new TradeSession({
+    mode: 'sandbox', accountId: scope.account_id, databaseFilePath: filePath,
+    now: () => now, timeGateTickMs: 0,
+  });
+  const read = (sql, params) => {
+    const connection = new SqliteDriver({ filePath });
+    connection.open();
+    try { return connection.get(sql, params); } finally { connection.close(); }
+  };
+  const PROTECTION_SQL = `SELECT * FROM protections WHERE mode = ? AND account_id = ? AND protection_id = 'prot-gate-protection'`;
+  const REDUCE_SQL = `SELECT * FROM orders WHERE mode = ? AND account_id = ? AND intent_id = 'manual-gate-reduce-protection'`;
+  const protectionBefore = read(PROTECTION_SQL, [scope.mode, scope.account_id]);
+  const reduceBefore = read(REDUCE_SQL, [scope.mode, scope.account_id]);
+  try {
+    assert.ok(protectionBefore, '保护行必须存在');
+    assert.equal(protectionBefore.state, 'active');
+    assert.equal(reduceBefore.state, 'open');
+    const submitted = session.submitIntent({
+      mode: 'sandbox', account_id: scope.account_id, inst_id: 'BTC-USDT', side: 'buy',
+      order_type: 'limit', limit_price: '90000.00', quantity: '0.001',
+    });
+    assert.equal(submitted.state, 'open');
+    const before = session.snapshot();
+    const targetOrder = before.orders.find(order => order.client_intent_id === submitted.client_intent_id);
+    assert.equal(targetOrder.state, 'open');
+
+    now = '2026-12-16T21:00:00Z';
+    const refreshed = session.refreshTimeGate();
+    assert.equal(refreshed.result.reason, 'daily_window');
+    assert.deepEqual(refreshed.canceled, [targetOrder.client_order_id], '只撤目标手动入场单');
+
+    assert.deepEqual(read(PROTECTION_SQL, [scope.mode, scope.account_id]), protectionBefore,
+      '清扫不得改保护行');
+    assert.deepEqual(read(REDUCE_SQL, [scope.mode, scope.account_id]), reduceBefore,
+      '清扫不得撤或改降险单');
   } finally {
     session.close();
     rmSync(directory, { recursive: true, force: true });

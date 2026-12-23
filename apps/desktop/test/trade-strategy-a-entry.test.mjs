@@ -734,3 +734,11 @@ test('#38 A7 手动未成交入场单在 A 门禁阻断时被撤销；降险订�
   assert.equal(repository.getOrder(SCOPE, 'manual-gate-order').state, 'canceled');
   assert.equal(repository.getOrder(SCOPE, 'manual-gate-reduce').state, 'open', 'reduce-only 不撤');
 });
+
+test('#38 A14 StrategyAEntry 构造传非函数 time_gate 抛 trade_invalid_argument', context => {
+  const { db } = fixture(context);
+  assert.throws(() => new StrategyAEntry(db, SCOPE, { ...OPTIONS, time_gate: undefined }),
+    { code: 'trade_invalid_argument' });
+  assert.throws(() => new StrategyAEntry(db, SCOPE, { ...OPTIONS, time_gate: 'open' }),
+    { code: 'trade_invalid_argument' });
+});

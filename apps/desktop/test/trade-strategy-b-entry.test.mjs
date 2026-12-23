@@ -21,6 +21,8 @@ import {
   CapitalBudgetBook,
   Decimal,
   ManualDesk,
+  OrderIntentManager,
+  OrderIntentStore,
   SandboxExecutor,
   StrategyBEntry,
   STRATEGY_B_RULE_VERSION,
@@ -52,6 +54,8 @@ const SAMPLE_02 = loadSample('S58-02');
 const SAMPLE_03 = loadSample('S58-03');
 const SAMPLE_04 = loadSample('S58-04');
 const SAMPLE_05 = loadSample('S58-05');
+/** #38 样本：S38-04 的 B 侧期望值（display_only / 撤单 / 释放占用）。 */
+const S38_04 = JSON.parse(readFileSync(new URL('../../../output/issue-38/samples/S38-04.json', import.meta.url), 'utf8'));
 
 const OPEN_GATE = Object.freeze({
   enabled: true, blocked: false, reason: 'open', domain_code: null, unlock_at_beijing: null,
@@ -201,6 +205,67 @@ function seedSharedSwingOccupancy(db, { commitment_id, amount, actor }) {
   return snapshot;
 }
 
+/** 种一条真实策略 B 未成交入场单（含 swing 占用与入场回执），用于验证门禁撤单释放占用。 */
+function seedPendingStrategyBEntry(db, repository, intentId) {
+  const manager = new OrderIntentManager(new OrderIntentStore(db, SCOPE), {
+    submit: { submit: request => {
+      const executed = new SandboxExecutor(repository).execute({
+        scope: SCOPE, intent_id: request.client_intent_id, client_order_id: request.client_order_id,
+        instrument: instrumentFor({ base: 'BTC' }), intentSource: 'strategy_b',
+        request: { client_order_id: request.client_order_id, instId: 'BTC-USDT', side: 'buy',
+          order_type: 'limit', limit_price: '10', quantity: '1', reference_price: '100', matched_at: request.now },
+      });
+      return { status: 'accepted', order_state: executed.order.state,
+        filled_quantity: executed.order.filled_quantity, exchange_order_id: executed.order.exchange_order_id };
+    } },
+  });
+  const reservation = { bucket: 'swing', amount: '10' };
+  const prepared = manager.prepareSubmission({
+    scope: SCOPE, client_intent_id: intentId, request_id: 'req-b-gate-pending',
+    source: 'strategy_b', strategy_version: STRATEGY_B_RULE_VERSION,
+    plan: { instId: 'BTC-USDT', side: 'buy', order_type: 'limit', limit_price: '10', quantity: '1',
+      reduce_only: false, reserved_risk: '1', trigger_close_at: CLOSE },
+    now: at(0),
+  }, () => {
+    const book = new CapitalBudgetBook(SCOPE, { initial_capital: '1000', reserve_ratio: '0.3' });
+    const snapshot = book.commitOccupancy(SCOPE, { bucket: 'swing', amount: '10',
+      commitment_id: intentId, source: 'order', reference_id: intentId,
+      actor: 'strategy_b', request_id: 'req-b-gate-pending', occurred_at: at(0) });
+    repository.upsertRiskState(SCOPE, toRiskStateRow(SCOPE, snapshot, {
+      day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: 'none', updated_at: at(0) }));
+    return null;
+  });
+  assert.equal(prepared.kind, 'prepared');
+  prepared.dispatch();
+  repository.appendAuditEvent(SCOPE, {
+    event_id: `evt_b_entry:BTC:${Date.parse(CLOSE)}`, occurred_at: at(0), actor: 'strategy_b',
+    action: 'order_intent.submit', entity_type: 'order_intent', entity_id: intentId,
+    request_id: 'req-b-gate-pending', before_state: null,
+    after_state: JSON.stringify({ kind: 'intent', client_intent_id: intentId, reservation }),
+    reason_code: null, payload: null,
+  });
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM orders WHERE intent_id = ? AND state = 'open'`, [intentId]).count, 1);
+  assert.equal(new TradeRepository(db, SCOPE).getRiskState(SCOPE).swing_reserved, '10.00000000');
+}
+
+/** 种一条手动 reduce-only 单与一条 reduce_only 未知的手动 pending 单（两者都不是入场单）。 */
+function seedNonEntryOrders(repository) {
+  repository.ensureOrderIntent(SCOPE, 'manual-gate-reduce-b',
+    JSON.stringify({ source: 'manual_sandbox', reduce_only: true }), at(0));
+  repository.insertOrder(SCOPE, { mode: SCOPE.mode, account_id: SCOPE.account_id,
+    client_order_id: 'manual-gate-reduce-b-order', intent_id: 'manual-gate-reduce-b', exchange_order_id: null,
+    instId: 'BTC-USDT', side: 'sell', order_type: 'limit', state: 'open', price: '110',
+    quantity: '1.00000000', filled_quantity: '0.00000000', average_price: null, fee_total: '0.00000000',
+    currency: 'USDT', reason_code: null, created_at: at(0), updated_at: at(0) });
+  repository.ensureOrderIntent(SCOPE, 'manual-gate-unknown-b',
+    JSON.stringify({ source: 'manual_sandbox' }), at(0));
+  repository.insertOrder(SCOPE, { mode: SCOPE.mode, account_id: SCOPE.account_id,
+    client_order_id: 'manual-gate-unknown-b-order', intent_id: 'manual-gate-unknown-b', exchange_order_id: null,
+    instId: 'BTC-USDT', side: 'buy', order_type: 'limit', state: 'open', price: '10',
+    quantity: '1.00000000', filled_quantity: '0.00000000', average_price: null, fee_total: '0.00000000',
+    currency: 'USDT', reason_code: null, created_at: at(0), updated_at: at(0) });
+}
+
 function assertSingleRiskLedger(db) {
   assert.equal(db.get(`SELECT COUNT(*) AS count FROM risk_state WHERE mode = ? AND account_id = ?`,
     [SCOPE.mode, SCOPE.account_id]).count, 1);
@@ -297,15 +362,20 @@ test('#58 A8 共用预算：A 侧 swing 占用后 B 看到同一减少余量，�
   assert.equal(riskState.swing_reserved, '313.90000000');
 });
 
-test('#38/S58-04 时间禁入：owner=B 时统一门禁返回 display_only，零意图零订单', context => {
+test('#38/S58-04 时间禁入：owner=B 时统一门禁返回 display_only，撤策略 B 未成交入场单并释放 swing 占用', context => {
   const { db } = fixture(context);
   setOwner(db, 'strategy_b', 'req-owner-time');
+  const repository = new TradeRepository(db, SCOPE);
+  const seededIntent = 'intent_sandbox_acct_issue_58_b_01HQZX9K7F3M2N8P4Q6R1S0T5X';
+  seedPendingStrategyBEntry(db, repository, seededIntent);
+  seedNonEntryOrders(repository);
+  const before = counts(db);
   const calls = [];
-  // #38 起时间禁入由统一门禁在 owner 闸之后先判定；显示态原因为 daily_window，领域码沿用既有码。
   const blockedGate = () => ({
-    enabled: true, blocked: true, reason: 'daily_window', domain_code: 'time_window_blocked',
-    unlock_at_beijing: '2026-12-17 05:15 +08:00',
-    clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: SAMPLE_04.action.now, offset_ms: '0' },
+    enabled: true, blocked: true, reason: S38_04.expected.reason, domain_code: S38_04.expected.domain_code,
+    unlock_at_beijing: S38_04.expected.unlock_at_beijing,
+    clock: { status: S38_04.expected.clock_status, source: 'synthetic_fixture',
+      observed_at: SAMPLE_04.action.now, offset_ms: '0' },
   });
   const entry = new StrategyBEntry(db, SCOPE, {
     ...RISK_OPTIONS, arm_gate: armedGate(), time_gate: blockedGate,
@@ -316,15 +386,32 @@ test('#38/S58-04 时间禁入：owner=B 时统一门禁返回 display_only，零
     quote: { price: '100', observed_at: SAMPLE_04.action.now }, request: 'req-b-time',
   }));
   assert.equal(result.kind, 'display_only');
-  assert.equal(result.reason, 'daily_window');
-  assert.equal(calls.length, 0);
-  // 两条审计：setOwner 的配置变更 1 条 + 门禁阻断回执 1 条。
-  assert.deepEqual(counts(db), { order_intents: 0, orders: 0, fills: 0, ledger_entries: 0, audit_events: 2, risk_state: 0 });
+  assert.equal(result.reason, S38_04.expected.reason);
+  assert.equal(calls.length, 0, '门禁阻断不得调用撮合');
+  // 真实策略 B 未成交入场单被撤，swing 占用 10 → 0。
+  assert.equal(db.get(`SELECT state FROM orders WHERE intent_id = ?`, [seededIntent]).state, 'canceled');
+  const riskState = repository.getRiskState(SCOPE);
+  assert.equal(riskState.swing_reserved, '0.00000000');
+  assert.equal(riskState.day_reserved, '0.00000000');
+  // 降险单与 reduce_only 未知的手动 pending 单不被清扫触碰（内容也不变）。
+  const reduceOrder = db.get(`SELECT state, price, quantity FROM orders WHERE intent_id = 'manual-gate-reduce-b'`);
+  assert.equal(reduceOrder.state, 'open');
+  assert.equal(reduceOrder.price, '110');
+  assert.equal(reduceOrder.quantity, '1.00000000');
+  assert.equal(db.get(`SELECT state FROM orders WHERE intent_id = 'manual-gate-unknown-b'`).state, 'open');
+  // 零新意图 / 零新订单 / 零成交 / 零账本；审计只增阻断回执与释放回执。
+  const after = counts(db);
+  assert.equal(after.order_intents, before.order_intents);
+  assert.equal(after.orders, before.orders);
+  assert.equal(after.fills, 0);
+  assert.equal(after.ledger_entries, 0);
+  assert.equal(after.risk_state, before.risk_state);
+  assert.ok(after.audit_events > before.audit_events, '阻断与释放回执是审计，不是新业务行');
   const receipt = db.get(`SELECT reason_code, after_state FROM audit_events
     WHERE mode = ? AND account_id = ? AND reason_code = ?`,
-    [SCOPE.mode, SCOPE.account_id, SAMPLE_04.expected.reason_code]);
-  assert.equal(receipt.reason_code, SAMPLE_04.expected.reason_code);
-  assert.equal(JSON.parse(receipt.after_state).reason, 'daily_window');
+    [SCOPE.mode, SCOPE.account_id, S38_04.expected.domain_code]);
+  assert.ok(receipt);
+  assert.equal(JSON.parse(receipt.after_state).reason, S38_04.expected.reason);
 });
 
 test('#58 S58-05b 未武装：owner=B 但未 arm 时拒绝 risk_trading_disarmed，零提交', context => {
@@ -468,4 +555,12 @@ test('#58 A14 并发：同币两笔 B 信号串行，第二笔 occupied_by_inten
   }));
   assert.equal(second.kind, 'display_only');
   assert.equal(second.reason, 'occupied_by_intent');
+});
+
+test('#38 A14 StrategyBEntry 构造传非函数 time_gate 抛 trade_invalid_argument', context => {
+  const { db } = fixture(context);
+  assert.throws(() => new StrategyBEntry(db, SCOPE, { ...RISK_OPTIONS, arm_gate: armedGate(), time_gate: undefined }),
+    { code: 'trade_invalid_argument' });
+  assert.throws(() => new StrategyBEntry(db, SCOPE, { ...RISK_OPTIONS, arm_gate: armedGate(), time_gate: 'open' }),
+    { code: 'trade_invalid_argument' });
 });
