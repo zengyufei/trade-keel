@@ -8,6 +8,12 @@
 - **demo / live** 未接真实时钟证据源：缺 `clockEvidence` 时 `read()` 返回 `null`，门禁一律 `blocked=true`、`reason='clock_unavailable'`、`domain_code='unknown_state_reconcile_required'`、`unlock=null`。这两模式本就没有写通道（返回 `trade_mode_not_executable`），本票不改其语义，也无端到端验证。
 - 真实 NTP / 交易所时间同步健康证据不在本票范围；接入时须由宿主提供可验证的来源、同步时刻与偏差，且不得放宽白名单。
 
+## 契约计数差异（A11）
+
+- 契约 G-05 的 `TradeTimeGateView` 接口实际列出 8 个只读属性：`enabled` / `blocked` / `reason` / `unlock_at_beijing` / `clock_status` / `clock_source` / `observed_at` / `domain_code`。实现与测试均按这 8 项落地；`trade-ipc.test.mjs` 的 `Object.keys(snapshot.time_gate)` 断言即 8 项。
+- 契约 A11 的「九字段」表述与 G-05 接口清单不一致。本票不新增第九个字段、不新增任何码，也不改接口或快照白名单。
+- 该差异留待 ArchBot 冻结复核时裁定：若 A11 意图为增加字段，须走契约修订并同步接口、白名单与测试；本票按 G-05 接口 8 项交付。
+
 ## owner 门说明（与 #58 的先后关系）
 
 - 策略 A / 策略 B 的入口顺序固定为：**owner 闸 → 时间门禁 → 同币占用 → 准入/预算**。

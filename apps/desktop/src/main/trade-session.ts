@@ -426,7 +426,8 @@ export function startTimeGateTicker(options: TimeGateTickerOptions): TimeGateTic
   };
 }
 
-function toOrderView(order: {  readonly client_order_id: string;
+function toOrderView(order: {
+  readonly client_order_id: string;
   readonly intent_id: string;
   readonly instId: string;
   readonly side: string;

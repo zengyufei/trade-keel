@@ -6,7 +6,7 @@
 
 - 可信时钟证据端口与固定阈值校验；不可信一律 fail closed，且不推算解锁时刻。
 - 手动新增风险、策略 A、策略 B 三个入口共用同一 `TimeGateService.evaluate`。
-- `trade:snapshot` 增只读 `time_gate` 八字段（逐字段白名单拷贝）。
+- `trade:snapshot` 增只读 `time_gate` 字段，按 G-05 接口 8 项（A11 计数表述差异见 KNOWN-ISSUES）。
 - 按 `(mode, account_id)` 的显式启用/关闭持久化（v7 `time_gate_config`）与 `config.change` 审计。
 - 宿主 30s 清扫节拍，仅撤本作用域手动未成交入场单；快照读取无副作用。
 

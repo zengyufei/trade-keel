@@ -53,7 +53,7 @@ exit 0
 | A8 fail closed | `trade-time-gate-service.test.mjs` S38-05 直读、清扫仍执行、只撤手动入场单 |
 | A9 v7 Up/Down/隔离 | `trade-migration.test.mjs`：#38 v7 STRICT/PK/FK/CHECK、Down 有行回滚、双账户隔离 |
 | A10 开关 | `trade-time-gate-service.test.mjs`：幂等/不同结果拒绝/失败注入原子回滚、关闭后放行、恢复后拒绝、S38-06 直读 |
-| A11 快照八字段 + 无副作用 | `trade-ipc.test.mjs`（逐字段白名单）+ A13 会话用例（快照前后不清扫） |
+| A11 快照按 G-05 接口 8 项（A11 计数表述差异见 KNOWN-ISSUES）+ 无副作用 | `trade-ipc.test.mjs`（逐字段白名单）+ A13 会话用例（快照前后不清扫） |
 | A12 三入口同源 | A/B/手动用例均断言同一 `TimeGateResult` 的 `reason` / `domain_code` / `unlock` |
 | A13 宿主节拍 | 假调度器推进 30s 触发清扫、stop 后不再触发、tick=0 不启动；会话 `refreshTimeGate` 窗口推进清扫且 deny 不重复清扫 |
 | A14 接线强制 | `trade-time-gate-service.test.mjs`：缺省/非函数抛 `trade_invalid_argument`；既有入口用例注入开放态门禁后期望值不变 |

@@ -116,7 +116,8 @@ export interface TradePositionView {
 }
 
 /** 预算 / 资金占用视图（白名单）。 */
-export interface TradeBudgetView {  readonly initial_capital: string;
+export interface TradeBudgetView {
+  readonly initial_capital: string;
   readonly capital_base: string;
   readonly net_deposit: string;
   readonly day_occupied: string;
