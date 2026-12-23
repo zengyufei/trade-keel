@@ -1,22 +1,24 @@
-# Issue #55 / REQ-T4-01 策略 B v0.1 规则与待冻结参数基线（契约 v1）证据包
+# Issue #55 / REQ-T4-01 策略 B v0.1 规则与 owner 已确认冻结参数快照（契约 v1）证据包
 
-**待 owner 决策：参数未冻结，本票不得宣称参数已批准或验收通过**
+**owner 已确认：曾玉飞于 2026-12-22 确认本快照 `B-v0.1-research-2040ff951dbca4d8`（规则 `B-v0.1`）并授权合并后收口；`OWNER-DECISION` 校验为 `owner_confirmed` / `frozen: true`**
 
 - `rule_version`：`B-v0.1`
 - `semantics_version`：`B-v0.1-contract-v1`
 - `snapshot_id`：`B-v0.1-research-2040ff951dbca4d8`
-- 参数状态：`pending_owner_decision`（`frozen: false`，`owner_decision_ref: null`）
-- OWNER-DECISION 初始状态：pending（见 `OWNER-DECISION.json`）
+- OWNER-DECISION 校验状态：`owner_confirmed`（`frozen: true`，`missing=[]`、`mismatch=[]`；owner 曾玉飞，2026-12-22）
+- owner 决定引用（decision_ref）：https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311
+- 绑定样例（binding_samples）：https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120
+- 产品回放默认参数状态：`pending_owner_decision`（`frozen: false`，`owner_decision_ref: null`，契约 v1 §1.1；回放样本不改写此默认）
 - 本包中的全部 K 线、报价与账户数据均为受控合成样本；不含真实账户、凭证、网络或交易所数据。
 
 ## 证据包导航
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `README.md` | 本说明：待 owner 决策标注、命令与结果、演示步骤、边界与不做清单 |
+| `README.md` | 本说明：owner 已确认冻结标注、命令与结果、演示步骤、边界与不做清单 |
 | `CONTRACT-v1.md` | 契约 v1 副本（与任务契约原文逐字一致） |
 | `PARAMETERS.md` | 逐项参数来源、默认值、固定范围、分类与 `snapshot_id` 复算口径 |
-| `OWNER-DECISION.json` | 待 owner 决策初始记录（全部 pending/空，未由研发或测试代填） |
+| `OWNER-DECISION.json` | owner 确认记录：由 owner 在 issue #55 的书面决定逐项转录，含 decision_ref 与绑定样例；不含研发自填 `frozen` 字段 |
 | `SAMPLES.md` | 必测项到 42 个可复算样本的映射、输入摘要与断言说明 |
 | `samples/` | `generate-samples.mjs`、42 个 `sample-S*.json`、`indicators-snapshot.json`、`params-and-owner-gate.json` |
 | `TEST-RESULTS.md` | 脱敏后的命令、退出码、通过/失败/跳过统计、边界扫描与 OWNER-DECISION 校验结果 |
@@ -31,7 +33,9 @@
 - 仓库根目录：`node output/issue-55/samples/generate-samples.mjs` → 退出码 `0`，生成 `42` 个回放样本 + `2` 个辅助快照。
 - `apps/desktop/`：`npm run evidence:marker` → 退出码 `0`；合成标记在快照、IPC 错误、日志、DOM 中均 0 命中。
 - 断网探测 → 退出码 `3`，`NETWORK_DENIED:ENOTFOUND`。
-- `OWNER-DECISION.json` 校验 → `pending_owner_decision`、`frozen=false`；15 种非法/伪造/自填已冻结记录均 fail closed。
+- `OWNER-DECISION.json` 校验（证据包状态） → `owner_confirmed`、`frozen=true`、`missing=[]`、`mismatch=[]`（decision_ref 指 issue #55 comment 7976687311，绑定样例 7930101120）。
+- 产品回放默认 `STRATEGY_B_PARAMETER_STATUS` → 仍为 `pending_owner_decision`、`frozen=false`、`owner_decision_ref=null`（契约 v1 §1.1，产品输出与 42 个样本不改写此默认）。
+- 15 种非法/伪造/自填 `frozen` 记录 → 仍全部 fail closed 为 `pending_owner_decision`。
 
 ## 配置迁移
 
@@ -68,11 +72,11 @@ node -e "const s=require('./output/issue-55/samples/sample-S01-long-base.json');
 | 可复算样本 | 42 个回放样本 + 指标/参数门 2 个辅助快照，全部断言通过 |
 | 关键断言 | 指标手工一致与 `observable_only`；摆动 3+3 与确认时序；1h/1d/前一日关键区与方向过滤；无 MACD 不入场；量 0.9×中位数严格边界；Fib 影线/第 12、13 根；三类失效与重扫；止损 1%、默认 0.5%E 与既有 sizing 拒单；五类入场门禁与 `duplicate_intent`；报价成交非 close；保护未确认 fail closed；38.2% 半仓/66.7% 全平/dust 整仓；同 Bar 止损优先；同时到 66.7 不重复减半；部分成交补量与缩量幂等；移动只收紧不放宽且无持仓时限；无未来函数与重复回放 JSON 深相等；参数快照与 owner 门 fail closed |
 
-说明：上表统计中的"通过"仅指自动化断言与边界扫描的验证结果，不代表 owner 对参数或规则作出批准决定。
+说明：上表统计中的"通过"仅指自动化断言与边界扫描的验证结果；自动化通过不等于收益、寻优或验收结论，owner 批准记录见 `OWNER-DECISION.json` 且仅绑定该快照/规则/样例。
 
 ## 已知问题
 
-- Q3 参数与规则基线仍为待 owner 决策的研究快照，未冻结；测试、样本与文档均不得替代 owner 决定或证明收益/胜率。
+- 参数与规则基线已由 owner 曾玉飞于 2026-12-22 确认并冻结于快照 `B-v0.1-research-2040ff951dbca4d8`（规则 `B-v0.1`）；证据包 `OWNER-DECISION` 校验为 `owner_confirmed`/`frozen=true`，产品回放默认仍显示 `pending_owner_decision`。本票仍不做寻优，不宣称收益/胜率，测试与样本不构成交易建议。
 - `apps/desktop/scripts/scan-credential-boundary.mjs` 独立运行时存在既有调用签名不一致问题（不属于本票写入边界，未修改）；凭证边界既有测试 `test/credential-boundary.test.mjs` 在 `npm test` 中通过。
 - 所有样本为受控合成回放，仅验证规则链、风控与确定性，不构成交易建议或收益宣称。
 
@@ -82,8 +86,8 @@ node -e "const s=require('./output/issue-55/samples/sample-S01-long-base.json');
 - 不接入 OKX 实盘/虚拟盘、真实行情网络、真实账户或凭证；只使用受控合成行情与既有离线 SQLite 端口。
 - 不新增 IPC、参数/返回 schema、数据库迁移、UI 入口或领域错误码；不改既有共享契约/术语/架构文档与 `strategy-a-*`。
 - 不实现后续需求：REQ-T4-02（无未来函数与信号时间后移的系统级扩展）、REQ-T4-03（信号交互展示与解释 UI）、REQ-T4-04（A/B 共用预算与唯一开仓所有者）留待各自票；本票仅覆盖 REQ-T4-01。
-- 不替 owner 填写 `OWNER-DECISION.json`，不将测试通过或样本复算描述为 owner 批准。
-- 不执行 push、不强推、不 squash/rebase、不修改已有 PR 或触发合并。
+- 不编造或自行发明 owner 决定；`OWNER-DECISION.json` 逐项转录 owner 在 issue #55 的公开确认评论（comment 7976687311），绑定样例为 comment 7930101120。
+- 本轮仅推送新 head 待复核；不 merge、不关闭 issue、不改 PR ready/draft 状态、不强推、不 squash/rebase、不删除远端分支，合并/清理/关闭由 PMBot 执行。
 
 ## 脱敏声明
 

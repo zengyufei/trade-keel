@@ -1,10 +1,12 @@
 {
-  "status": "pending_owner_decision",
-  "decision_owner": null,
-  "decided_at": null,
-  "approved_snapshot_id": null,
-  "approved_rule_version": null,
-  "approval_of_values": null,
-  "binding_samples": [],
-  "decision_ref": null
+  "status": "owner_confirmed",
+  "decision_owner": "曾玉飞",
+  "decided_at": "2026-12-22",
+  "approved_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+  "approved_rule_version": "B-v0.1",
+  "approval_of_values": true,
+  "binding_samples": [
+    "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120"
+  ],
+  "decision_ref": "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311"
 }

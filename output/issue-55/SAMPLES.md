@@ -1,11 +1,12 @@
 # 策略 B v0.1 可复算合成样本（REQ-T4-01 / 契约 §6.2）
 
-**待 owner 决策：参数未冻结，本票不得宣称参数已批准或验收通过**
+**owner 已确认：曾玉飞于 2026-12-22 确认并冻结快照 `B-v0.1-research-2040ff951dbca4d8`（规则 `B-v0.1`）；`OWNER-DECISION` 校验为 `owner_confirmed` / `frozen: true`，而回放输出默认 `parameter_status` 仍为 `pending_owner_decision`**
 
 - `rule_version`：`B-v0.1`
 - `semantics_version`：`B-v0.1-contract-v1`
 - `snapshot_id`：`B-v0.1-research-2040ff951dbca4d8`
-- 参数状态：`pending_owner_decision`（`frozen: false`，`owner_decision_ref: null`）
+- OWNER-DECISION 校验状态：`owner_confirmed`（`frozen: true`；decision_ref `https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311`）
+- 产品回放默认参数状态：`pending_owner_decision`（`frozen: false`，`owner_decision_ref: null`，契约 v1 §1.1；42 个样本输出不改写此默认）
 - 样本输入全部来自 `apps/desktop/test/strategy-b-fixtures.mjs` 的受控合成 K 线/报价；每个回放样本使用全新临时 SQLite 库，不含真实账户、交易所、凭证、网络或绝对路径。
 
 ## 复算方式
@@ -46,7 +47,7 @@ sandbox-exec -p '(version 1) (deny network*) (allow default)' \
 | 同时到 66.7 直接全平不重复减半 | `S36` | 同事件 94.96+95.70 | 仅一笔 `final_target_66_7` 全平 0.158、不存在 `first_target_38_2` |
 | 部分成交/重复报价不重复下单且缩量幂等 | `S37`、`S38` | 半仓首笔只成 0.040，随后两次同价 94.96；入场只成 0.050 | `S37` 退出计划 0.079→补 0.039→余仓 0.079，orders=fills=4，总成交 0.158、dust 对清；`S38` 实际 Q0=0.05 后两份退出各 0.025 |
 | 无未来函数：截断前缀/追加未来一致；同输入新库重复 JSON 深相等 | `S41`、`S42` | 截断 299 根+首报价；追加 30 根 75/125 波动；两次全新库 | `S41` 前缀/追加与完整 `signal`、`entry.order` 深相等；`S42` 两次输出深相等且 JSON 字符串相等 |
-| 参数门：`snapshot_id` 固定、默认 pending、fail closed、不覆盖 | `params-and-owner-gate.json` | `STRATEGY_B_RESEARCH_PARAMS_V01` 与 17 种非法/伪造 owner 记录 | `snapshot_id` 复算一致；15 种 pending 失败模式（含 `frozen:true` 自填、错快照/错规则、空引用）全部 `pending_owner_decision`；仅完整有效记录为 `owner_confirmed`；证据包 `OWNER-DECISION.json` 评估为 pending |
+| 参数门：`snapshot_id` 固定、默认 pending、fail closed、不覆盖 | `params-and-owner-gate.json` | `STRATEGY_B_RESEARCH_PARAMS_V01` 与 17 种非法/伪造 owner 记录 | `snapshot_id` 复算一致；15 种 pending 失败模式（含 `frozen:true` 自填、错快照/错规则、空引用）全部 `pending_owner_decision`；仅完整有效记录为 `owner_confirmed`；证据包 `OWNER-DECISION.json` 校验为 `owner_confirmed`/`frozen=true`，而样本内 `output.parameter_status` 仍为 `pending_owner_decision`（契约 v1 §1.1） |
 
 ## 样本索引
 

@@ -1683,8 +1683,10 @@ assert.equal(STRATEGY_B_SNAPSHOT_ID, computeStrategyBSnapshotId());
     recordedOwnerDecision,
     STRATEGY_B_SNAPSHOT_ID,
   );
-  assert.equal(recordedEvaluation.state, 'pending_owner_decision');
-  assert.equal(recordedEvaluation.frozen, false);
+  assert.equal(recordedEvaluation.state, 'owner_confirmed');
+  assert.equal(recordedEvaluation.frozen, true);
+  assert.deepEqual(recordedEvaluation.missing, []);
+  assert.deepEqual(recordedEvaluation.mismatch, []);
 
   fs.writeFileSync(
     path.join(OUT_DIR, 'params-and-owner-gate.json'),

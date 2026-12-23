@@ -171,7 +171,7 @@ test('策略 B 参数门：evaluateOwnerDecision fail closed 与完整 owner 记
   assert.ok(wrongSnapshot.mismatch.includes('approved_snapshot_id'));
 });
 
-test('验收包 OWNER-DECISION 初始 pending 且 README 顶部标注待 owner 决策', () => {
+test('验收包 OWNER-DECISION 为 owner 确认记录且 README 顶部标注 owner_confirmed', () => {
   const ownerDecisionPath = new URL('output/issue-55/OWNER-DECISION.json', REPO_ROOT);
   const readmePath = new URL('output/issue-55/README.md', REPO_ROOT);
   if (!fs.existsSync(ownerDecisionPath)) {
@@ -179,23 +179,42 @@ test('验收包 OWNER-DECISION 初始 pending 且 README 顶部标注待 owner �
   }
   const record = JSON.parse(fs.readFileSync(ownerDecisionPath, 'utf8'));
   assert.deepEqual(record, {
-    status: 'pending_owner_decision',
-    decision_owner: null,
-    decided_at: null,
-    approved_snapshot_id: null,
-    approved_rule_version: null,
-    approval_of_values: null,
-    binding_samples: [],
-    decision_ref: null,
+    status: 'owner_confirmed',
+    decision_owner: '曾玉飞',
+    decided_at: '2026-12-22',
+    approved_snapshot_id: 'B-v0.1-research-2040ff951dbca4d8',
+    approved_rule_version: 'B-v0.1',
+    approval_of_values: true,
+    binding_samples: [
+      'https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120',
+    ],
+    decision_ref:
+      'https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311',
   });
+  // frozen 只能由 evaluateOwnerDecision 推导，记录内不得自带该键。
+  assert.equal(Object.hasOwn(record, 'frozen'), false);
   const evaluation = evaluateOwnerDecision(record, STRATEGY_B_SNAPSHOT_ID);
-  assert.equal(evaluation.state, 'pending_owner_decision');
-  assert.equal(evaluation.frozen, false);
+  assert.deepEqual(evaluation, {
+    state: 'owner_confirmed',
+    frozen: true,
+    missing: [],
+    mismatch: [],
+  });
 
   const readme = fs.readFileSync(readmePath, 'utf8');
   const head = readme.split('\n').slice(0, 12).join('\n');
-  assert.match(head, /待 owner 决策：参数未冻结，本票不得宣称参数已批准或验收通过/);
-  const warning = '待 owner 决策：参数未冻结，本票不得宣称参数已批准或验收通过';
-  const remaining = readme.replaceAll(warning, '');
-  assert.doesNotMatch(remaining, /参数已冻结|验收通过|已批准默认|已验证最优/);
+  assert.match(head, /owner_confirmed/);
+  assert.match(head, /frozen.*true/);
+  assert.match(head, /曾玉飞/);
+  assert.match(head, /2026-12-22/);
+  assert.match(head, /B-v0\.1-research-2040ff951dbca4d8/);
+  assert.match(
+    head,
+    /https:\/\/github\.com\/zengyufei\/trade-keel\/issues\/55#issuecomment-7976687311/,
+  );
+  assert.doesNotMatch(
+    readme,
+    /待 owner 决策：参数未冻结，本票不得宣称参数已批准或验收通过/,
+  );
+  assert.doesNotMatch(readme, /参数已冻结|验收通过|已批准默认|已验证最优/);
 });

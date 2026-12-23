@@ -51,30 +51,22 @@
     "max_holding_bars": null
   },
   "owner_decision_file": {
-    "status": "pending_owner_decision",
-    "decision_owner": null,
-    "decided_at": null,
-    "approved_snapshot_id": null,
-    "approved_rule_version": null,
-    "approval_of_values": null,
-    "binding_samples": [],
-    "decision_ref": null
+    "status": "owner_confirmed",
+    "decision_owner": "曾玉飞",
+    "decided_at": "2026-12-22",
+    "approved_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "approved_rule_version": "B-v0.1",
+    "approval_of_values": true,
+    "binding_samples": [
+      "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120"
+    ],
+    "decision_ref": "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311"
   },
   "owner_decision_file_evaluation": {
-    "state": "pending_owner_decision",
-    "frozen": false,
-    "missing": [
-      "decision_owner",
-      "decided_at",
-      "approved_snapshot_id",
-      "approved_rule_version",
-      "approval_of_values",
-      "binding_samples",
-      "decision_ref"
-    ],
-    "mismatch": [
-      "status"
-    ]
+    "state": "owner_confirmed",
+    "frozen": true,
+    "missing": [],
+    "mismatch": []
   },
   "pending_failure_modes": {
     "undefined_record": {
