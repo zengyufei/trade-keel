@@ -34,16 +34,22 @@ export function writeRiskChanges(
     day_anchor: parseRiskAnchor(before?.day_anchor), week_anchor: parseRiskAnchor(before?.week_anchor) };
   const afterState = { halt_flags: requireNormalizedHaltFlags(after.halt_flags),
     day_anchor: parseRiskAnchor(after.day_anchor), week_anchor: parseRiskAnchor(after.week_anchor) };
-  new TradeRepository(db, scope).upsertRiskState(scope, after);
+  const repository = new TradeRepository(db, scope);
+  repository.upsertRiskState(scope, after);
   for (const [index, change] of changes.entries()) {
-    db.run(
-      `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
-         request_id, before_state, after_state, reason_code, payload)
-       VALUES (?, ?, ?, ?, ?, 'config.change', 'risk_state', ?, ?, ?, ?, ?, ?)`,
-      [scope.mode, scope.account_id, `risk_state:${index}:${context.request_id}`, context.occurred_at, context.actor,
-        `${scope.mode}:${scope.account_id}`, context.request_id, JSON.stringify(beforeState),
-        JSON.stringify(afterState), change.reason_code, JSON.stringify(change.evidence)],
-    );
+    repository.appendAuditEvent(scope, {
+      event_id: `risk_state:${index}:${context.request_id}`,
+      occurred_at: context.occurred_at,
+      actor: context.actor,
+      action: 'config.change',
+      entity_type: 'risk_state',
+      entity_id: `${scope.mode}:${scope.account_id}`,
+      request_id: context.request_id,
+      before_state: JSON.stringify(beforeState),
+      after_state: JSON.stringify(afterState),
+      reason_code: change.reason_code,
+      payload: JSON.stringify(change.evidence),
+    });
   }
 }
 

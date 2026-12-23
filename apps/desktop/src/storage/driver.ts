@@ -16,7 +16,9 @@
 
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 
+import { redact, redactFields } from '../host/redact';
 import { StorageError } from './errors';
+import { assertNoRegisteredSecretValue } from './sensitive';
 
 export type SynchronousLevel = 'OFF' | 'NORMAL' | 'FULL' | 'EXTRA';
 
@@ -136,6 +138,18 @@ export class SqliteDriver {
     } catch (error) {
       throw this.wrapRuntimeError(error);
     }
+  }
+
+  assertSafeAuditIdentifier(value: string): void {
+    if (typeof value !== 'string' || redact(value) !== value) {
+      throw new StorageError('storage_sensitive_value_rejected', '审计标识包含无效或敏感内容');
+    }
+  }
+
+  sanitizeAuditJson(value: object): string {
+    const encoded = JSON.stringify(redactFields({ value }).value);
+    assertNoRegisteredSecretValue('audit_events', encoded);
+    return encoded;
   }
 
   get<T = unknown>(sql: string, params: SqliteParams = []): T | undefined {
