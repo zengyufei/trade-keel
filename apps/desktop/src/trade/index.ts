@@ -482,6 +482,25 @@ export {
 } from './strategy-a-entry';
 
 export {
+  AUTO_OPEN_OWNERS,
+  AutoOpenOwnerStore,
+  DEFAULT_AUTO_OPEN_OWNER,
+  OwnerSwitchBlockedError,
+  type AutoOpenOwner,
+  type AutoOpenOwnerSetOptions,
+  type AutoOpenOwnerSwitchBlockers,
+} from './auto-open-owner';
+
+export {
+  StrategyBEntry,
+  type SandboxBEntryPlan,
+  type StrategyBEntryEvidence,
+  type StrategyBEntryInput,
+  type StrategyBEntryOptions,
+  type StrategyBEntryResult,
+} from './strategy-b-entry';
+
+export {
   ADMISSION_CONFIG_VERSION,
   ADMISSION_INTENT_CLASSES,
   ADMISSION_INTENT_KINDS,

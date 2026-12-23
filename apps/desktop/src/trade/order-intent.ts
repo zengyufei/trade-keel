@@ -650,13 +650,18 @@ export interface OrderIntentSubmitInput {
   readonly client_intent_id: string;
   /** 关联请求标识（REQ-G-05）。 */
   readonly request_id: string;
-  readonly source: 'sandbox_sim' | 'strategy_a';
+  readonly source: 'sandbox_sim' | 'strategy_a' | 'strategy_b';
   readonly strategy_version: string | null;
   readonly plan: IntentOrderPlan;
   /** 当前时刻（RFC3339 UTC）。 */
   readonly now: string;
   /** 客户端订单标识；缺省时由意图标识派生。 */
   readonly client_order_id?: string;
+}
+
+/** 自动策略来源：策略 A 与策略 B 在授权、缺准入即拒上同权。 */
+function isAutoStrategySource(source: string): boolean {
+  return source === 'strategy_a' || source === 'strategy_b';
 }
 
 /** 提交一个意图的结果。 */
@@ -1008,7 +1013,7 @@ export class OrderIntentManager {
     this.store.assertScope(scope);
     assertClientIntentId(scope, input.client_intent_id);
     assertTimestamp(input.now, 'now');
-    if (input.source !== 'sandbox_sim' && input.source !== 'strategy_a') {
+    if (input.source !== 'sandbox_sim' && !isAutoStrategySource(input.source)) {
       throw new TradeError('trade_invalid_argument', '意图来源无效');
     }
     if (this.submitPort === null) {
@@ -1041,7 +1046,7 @@ export class OrderIntentManager {
     const deadlineAt =
       input.plan.trigger_close_at === null ? null : intentDeadline(input.plan.trigger_close_at);
 
-    const authorization = input.source === 'strategy_a'
+    const authorization = isAutoStrategySource(input.source)
       ? this.store.authorization.checkRiskIncrease(input.plan.instId, input.plan.side, input.plan.reduce_only)
       : null;
     if (authorization) {
@@ -1106,7 +1111,7 @@ export class OrderIntentManager {
       } };
     }
 
-    const riskAdmission = authorization ? null : input.source === 'strategy_a' && !input.plan.reduce_only && admission === undefined
+    const riskAdmission = authorization ? null : isAutoStrategySource(input.source) && !input.plan.reduce_only && admission === undefined
       ? { reason_code: 'risk_trading_disarmed', detail: '自动新增风险缺少账户风险准入' } satisfies IntentAdmissionRejection
       : admission?.();
     const rejection = authorization ?? riskAdmission;

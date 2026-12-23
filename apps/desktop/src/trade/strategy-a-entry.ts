@@ -7,6 +7,7 @@ import {
   type RiskStateRiskFields,
 } from './capital-budget';
 import { Decimal } from './decimal';
+import { AutoOpenOwnerStore } from './auto-open-owner';
 import { evaluateAccountRisk, assessAccountHalt, calculateAccountRiskBase, normalizeHaltFlags, riskTime, riskReference } from './account-risk';
 import { resolveRiskAnchors, riskDecimal, verifyAccountRiskObservation, type StrategyRiskEvidencePort } from './account-risk-input';
 import { wasRiskChangeApplied, writeRiskChanges } from './account-risk-state';
@@ -130,6 +131,7 @@ export class StrategyAEntry {
   private readonly repository: TradeRepository;
   private readonly executor: SandboxExecutor;
   private readonly intents: OrderIntentManager;
+  private readonly owner: AutoOpenOwnerStore;
 
   constructor(
     private readonly db: TradeTransactionalPort,
@@ -144,6 +146,7 @@ export class StrategyAEntry {
     this.store = new OrderIntentStore(db, this.scope);
     this.executor = new SandboxExecutor(this.repository);
     this.intents = new OrderIntentManager(this.store);
+    this.owner = new AutoOpenOwnerStore(db, this.scope);
   }
 
   enter(input: StrategyAEntryInput): StrategyAEntryResult {
@@ -158,6 +161,13 @@ export class StrategyAEntry {
     const attempt = this.db.writeTransaction(() => {
       const previous = this.readReceipt(eventId);
       if (previous !== undefined) return { receipt: previous };
+
+      // 唯一自动开仓所有者：非 strategy_a 时只展示，不建意图、不写风险、不动账本。
+      if (this.owner.resolve() !== 'strategy_a') {
+        const receipt: EntryReceipt = { kind: 'display_only', reason: 'auto_open_owner_not_strategy_a' };
+        this.recordReceipt(eventId, input, receipt, null);
+        return { receipt };
+      }
 
       if (!input.candidates.some(candidate => candidate.state === 'triggered')) {
         throw new TradeError('trade_invalid_argument', '入场批次须包含至少一个已触发的候选', {});

@@ -453,6 +453,32 @@ SELECT mode, account_id, protection_id, position_id, kind, state, quantity, trig
       `CREATE INDEX idx_protections_position ON protections (mode, account_id, position_id)`,
     ],
   },
+  {
+    version: 6,
+    name: '006_auto_open_owner',
+    up: [
+      // #58 契约 G-02 / G-05：每个 (mode, account_id) 至多一个自动开仓所有者。
+      // Up 只建表、不写默认行；缺行时解析值为 strategy_a（兼容缺省）。
+      `CREATE TABLE auto_open_owner (
+  mode       TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  owner      TEXT NOT NULL CHECK (owner IN ('none', 'strategy_a', 'strategy_b')),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id),
+  FOREIGN KEY (mode, account_id) REFERENCES trading_accounts (mode, account_id)
+) STRICT`,
+    ],
+    down: [
+      // 表内只要有任意行就整版本事务回滚并报错，绝不静默丢用户选择。
+      `CREATE TABLE _auto_open_owner_down_guard (
+  has_rows INTEGER NOT NULL CHECK (has_rows = 0)
+) STRICT`,
+      `INSERT INTO _auto_open_owner_down_guard
+SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM auto_open_owner`,
+      `DROP TABLE _auto_open_owner_down_guard`,
+      `DROP TABLE auto_open_owner`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS.reduce(
