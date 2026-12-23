@@ -35,6 +35,7 @@ import type {
   SandboxSide,
 } from './sandbox-match';
 import type { PositionAttribution } from './position-view';
+import type { TimeGateResult } from './time-gate-service';
 
 /** 可撤销的委托状态。 */
 export const CANCELABLE_ORDER_STATES: readonly string[] = ['new', 'open', 'partially_filled'];
@@ -56,6 +57,13 @@ export interface ManualDeskOptions {
   readonly instruments: readonly SandboxInstrument[];
   /** 时间来源；缺省取当前 UTC。显式注入可让演练完全可复算。 */
   readonly now?: () => string;
+  /**
+   * 时间禁入门禁（#38 G-03）：必填，编译层强制接线。
+   *
+   * 只有新增风险（`reduce_only !== true` 且非平仓）提交才会调用它；
+   * 降险 / 平仓 / 撤单永不经过阻断分支。
+   */
+  readonly time_gate: (now: string) => TimeGateResult;
 }
 
 export interface ManualIntentRequest {
@@ -133,15 +141,20 @@ export class ManualDesk {
   private readonly scope: TradeScope;
   private readonly instruments: readonly SandboxInstrument[];
   private readonly now: () => string;
+  private readonly timeGate: (now: string) => TimeGateResult;
   private readonly authorization: InstrumentAuthorization;
   private intentSequence = 0;
 
   constructor(options: ManualDeskOptions) {
+    if (typeof options.time_gate !== 'function') {
+      throw new TradeError('trade_invalid_argument', '时间禁入门禁端口缺失或不可调用', {});
+    }
     this.repository = options.repository;
     this.executor = options.executor;
     this.scope = options.scope;
     this.instruments = options.instruments;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.timeGate = options.time_gate;
     this.authorization = new InstrumentAuthorization(options.repository, options.scope);
   }
 
@@ -158,6 +171,19 @@ export class ManualDesk {
   submit(request: ManualIntentRequest): ManualActionResult {
     this.assertExecutable();
     const instrument = this.instrumentOf(request.instId);
+    const now = this.now();
+
+    // #38 G-03：只有「新增风险」经过时间禁入门禁；降险 / 平仓永不进入阻断分支。
+    // 阻断先于同币 / 持仓归属校验：禁入时段一律以 time_window_blocked 拒绝，不泄露其它前置判断。
+    if (request.reduce_only !== true && request.close_position !== true) {
+      const gate = this.timeGate(now);
+      if (gate.blocked) {
+        throw new TradeError('trade_state_conflict', '当前禁止新增风险', {
+          reason_code: gate.domain_code ?? 'unknown_state_reconcile_required',
+        });
+      }
+    }
+
     const clientIntentId = request.client_intent_id ?? this.nextIntentId();
     this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 
@@ -179,7 +205,7 @@ export class ManualDesk {
         reduce_only: request.reduce_only,
         close_position: request.close_position,
         fill_plan: request.fill_plan,
-        matched_at: this.now(),
+        matched_at: now,
       },
       authorizeRiskIncrease: () => this.authorization.checkRiskIncrease(request.instId, request.side,
         request.reduce_only === true || request.close_position === true),

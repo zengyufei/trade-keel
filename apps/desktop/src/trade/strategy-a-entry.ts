@@ -39,6 +39,8 @@ import { buildBuyLimitPrice, buildSellLimitPrice } from './rounding';
 import { SandboxExecutor, type SandboxExecutionInput } from './sandbox-executor';
 import type { SandboxInstrument } from './sandbox-match';
 import type { EntrySizingSuccess } from './sizing';
+import { listPendingEntryOrders, type PendingEntryOrderRow } from './pending-entry-orders';
+import type { TimeGateResult } from './time-gate-service';
 import {
   decideSameCoinSlot,
   deriveBaseCcy,
@@ -86,6 +88,8 @@ export interface StrategyAEntryOptions {
   readonly risk_evidence?: StrategyRiskEvidencePort;
   /** 可装饰本地执行器以模拟回报丢失。生产缺省使用 SandboxExecutor。 */
   readonly submit_local?: (input: SandboxExecutionInput, execute: () => IntentSubmitAck) => IntentSubmitAck;
+  /** 时间禁入门禁（#38 G-03）：必填，编译层强制接线。 */
+  readonly time_gate: (now: string) => TimeGateResult;
 }
 
 type EntryReceipt =
@@ -132,6 +136,7 @@ export class StrategyAEntry {
   private readonly executor: SandboxExecutor;
   private readonly intents: OrderIntentManager;
   private readonly owner: AutoOpenOwnerStore;
+  private readonly timeGate: (now: string) => TimeGateResult;
 
   constructor(
     private readonly db: TradeTransactionalPort,
@@ -141,12 +146,16 @@ export class StrategyAEntry {
     if (scope.mode !== 'sandbox') {
       throw new TradeError('trade_mode_not_executable', '策略 A 入场接线仅支持本地沙盘', {});
     }
+    if (typeof options.time_gate !== 'function') {
+      throw new TradeError('trade_invalid_argument', '时间禁入门禁端口缺失或不可调用', {});
+    }
     this.scope = makeScope(scope.mode, scope.account_id);
     this.repository = new TradeRepository(db, this.scope);
     this.store = new OrderIntentStore(db, this.scope);
     this.executor = new SandboxExecutor(this.repository);
     this.intents = new OrderIntentManager(this.store);
     this.owner = new AutoOpenOwnerStore(db, this.scope);
+    this.timeGate = options.time_gate;
   }
 
   enter(input: StrategyAEntryInput): StrategyAEntryResult {
@@ -166,6 +175,15 @@ export class StrategyAEntry {
       if (this.owner.resolve() !== 'strategy_a') {
         const receipt: EntryReceipt = { kind: 'display_only', reason: 'auto_open_owner_not_strategy_a' };
         this.recordReceipt(eventId, input, receipt, null);
+        return { receipt };
+      }
+
+      // #38 G-03：时间禁入门禁插在 owner 闸之后、同币占用之前；阻断只展示并撤未成交入场单。
+      const gate = this.timeGate(input.now);
+      if (gate.blocked) {
+        this.cancelPendingEntries(input.now);
+        const receipt: EntryReceipt = { kind: 'display_only', reason: gate.reason };
+        this.recordReceipt(eventId, input, receipt, gate.domain_code);
         return { receipt };
       }
 
@@ -478,16 +496,8 @@ export class StrategyAEntry {
     return entryRisk.allowed ? { kind: 'accepted' as const, book, state: nextState } : reject(entryRisk.reason_code, entryRisk.detail);
   }
 
-  private pendingOrders() {
-    return this.db.all<OrderRow & { reduce_only: 0 | 1 | null; source: string | null }>(
-      `SELECT orders.*, CASE WHEN json_valid(order_intents.payload) THEN
-          CASE json_type(order_intents.payload, '$.reduce_only') WHEN 'true' THEN 1 WHEN 'false' THEN 0 END END AS reduce_only,
-          CASE WHEN json_valid(order_intents.payload) THEN json_extract(order_intents.payload, '$.source') END AS source
-       FROM orders LEFT JOIN order_intents ON orders.mode = order_intents.mode
-         AND orders.account_id = order_intents.account_id AND orders.intent_id = order_intents.client_intent_id
-       WHERE orders.mode = ? AND orders.account_id = ? AND orders.state IN ('new','open','partially_filled')`,
-      [this.scope.mode, this.scope.account_id],
-    );
+  private pendingOrders(): PendingEntryOrderRow[] {
+    return listPendingEntryOrders(this.db, this.scope);
   }
 
   private cancelPendingEntries(now: string): void {

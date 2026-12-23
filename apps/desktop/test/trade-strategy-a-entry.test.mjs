@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { AutoOpenOwnerStore, buildBuyLimitPrice, CapitalBudgetBook, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, toRiskStateRow, TradeRepository } from '../dist/trade/index.js';
+import { AutoOpenOwnerStore, buildBuyLimitPrice, CapitalBudgetBook, Decimal, InstrumentAuthorization, makeScope, OrderIntentManager, OrderIntentStore, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, toRiskStateRow, TradeRepository } from '../dist/trade/index.js';
 import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
@@ -13,7 +13,12 @@ const CLOSE = '2026-12-08T00:00:00.125Z';
 const at = (offsetMs) => new Date(Date.parse(CLOSE) + offsetMs).toISOString();
 const SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T5V';
 const OTHER_SUFFIX = '01HQZX9K7F3M2N8P4Q6R1S0T6V';
+const OPEN_GATE = Object.freeze({
+  enabled: true, blocked: false, reason: 'open', domain_code: null, unlock_at_beijing: null,
+  clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: CLOSE, offset_ms: '0' },
+});
 const OPTIONS = {
+  time_gate: () => OPEN_GATE,
   initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: '[]' },
   risk_evidence: {
     max_age_ms: 1000,
@@ -624,4 +629,108 @@ test('#58 owner 非 A 时 A 入场只展示：零意图、零订单、零账本�
   assert.equal(receipt.action, 'risk.reject');
   assert.equal(receipt.reason_code, null);
   assert.equal(receipt.after_state, JSON.stringify({ kind: 'display_only', reason: 'auto_open_owner_not_strategy_a' }));
+});
+
+// ================================================== #38 时间禁入
+
+const S38_04 = JSON.parse(readFileSync(new URL('../../../output/issue-38/samples/S38-04.json', import.meta.url), 'utf8'));
+const WINDOW_NOW = S38_04.action.now;
+const BLOCKED_GATE = Object.freeze({
+  enabled: true, blocked: true, reason: S38_04.expected.reason, domain_code: S38_04.expected.domain_code,
+  unlock_at_beijing: S38_04.expected.unlock_at_beijing,
+  clock: { status: S38_04.expected.clock_status, source: 'synthetic_fixture', observed_at: WINDOW_NOW, offset_ms: '0' },
+});
+
+/** 种一条真实策略 A 未成交入场单（含占用与回执），用于验证门禁撤单释放占用。 */
+function seedPendingStrategyEntry(db) {
+  const repository = new TradeRepository(db, SCOPE);
+  const manager = new OrderIntentManager(new OrderIntentStore(db, SCOPE), {
+    submit: { submit: request => {
+      const executed = new SandboxExecutor(repository).execute({
+        scope: SCOPE, intent_id: request.client_intent_id, client_order_id: request.client_order_id,
+        instrument: candidate({ base: 'BTC' }).entry.instrument, intentSource: 'strategy_a',
+        request: { client_order_id: request.client_order_id, instId: 'BTC-USDT', side: 'buy',
+          order_type: 'limit', limit_price: '10', quantity: '1', reference_price: '100', matched_at: request.now },
+      });
+      return { status: 'accepted', order_state: executed.order.state,
+        filled_quantity: executed.order.filled_quantity, exchange_order_id: executed.order.exchange_order_id };
+    } },
+  });
+  const reservation = { bucket: 'day', amount: '10' };
+  const prepared = manager.prepareSubmission({
+    scope: SCOPE, client_intent_id: 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W', request_id: 'req-gate-pending',
+    source: 'strategy_a', strategy_version: 'A-v0.1',
+    plan: { instId: 'BTC-USDT', side: 'buy', order_type: 'limit', limit_price: '10', quantity: '1',
+      reduce_only: false, reserved_risk: '1', trigger_close_at: CLOSE },
+    now: at(0),
+  }, () => {
+    const book = new CapitalBudgetBook(SCOPE, { initial_capital: '1000', reserve_ratio: '0.3' });
+    const snapshot = book.commitOccupancy(SCOPE, { bucket: 'day', amount: '10',
+      commitment_id: 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W', source: 'order', reference_id: 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W',
+      actor: 'strategy_a', request_id: 'req-gate-pending', occurred_at: at(0) });
+    repository.upsertRiskState(SCOPE, toRiskStateRow(SCOPE, snapshot, {
+      day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: 'none', updated_at: at(0) }));
+    return null;
+  });
+  assert.equal(prepared.kind, 'prepared');
+  prepared.dispatch();
+  repository.appendAuditEvent(SCOPE, {
+    event_id: `evt_a_entry:BTC:${Date.parse(CLOSE)}`, occurred_at: at(0), actor: 'strategy_a',
+    action: 'order_intent.submit', entity_type: 'order_intent', entity_id: 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W',
+    request_id: 'req-gate-pending', before_state: null,
+    after_state: JSON.stringify({ kind: 'intent', client_intent_id: 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W', reservation }),
+    reason_code: null, payload: null,
+  });
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM orders WHERE intent_id = 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W' AND state = 'open'`).count, 1);
+  assert.equal(new TradeRepository(db, SCOPE).getRiskState(SCOPE).day_reserved, '10.00000000');
+}
+
+test('#38 A5/S38-04 时间禁入：A 只展示 daily_window，零意图，未成交策略入场单撤销并释放占用', context => {
+  const { db } = fixture(context);
+  seedPendingStrategyEntry(db);
+  const calls = [];
+  const service = new StrategyAEntry(db, SCOPE, {
+    ...OPTIONS, time_gate: () => BLOCKED_GATE,
+    submit_local: (input, execute) => { calls.push(input); return execute(); },
+  });
+  const result = service.enter(batch({ now: WINDOW_NOW, close: S38_04.action.trigger_close_at, request: 'req-a-window' }));
+  assert.equal(result.kind, 'display_only');
+  assert.equal(result.reason, S38_04.expected.reason);
+  assert.equal(calls.length, 0, '门禁阻断不得调用撮合');
+  // 未成交策略入场单被撤、占用释放；没有新建意图。
+  assert.equal(db.get(`SELECT state FROM orders WHERE intent_id = 'intent_sandbox_acct_entry_01HQZX9K7F3M2N8P4Q6R1S0T5W'`).state, 'canceled');
+  assert.equal(new TradeRepository(db, SCOPE).getRiskState(SCOPE).day_reserved, '0.00000000');
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM order_intents WHERE mode = ? AND account_id = ?`,
+    [SCOPE.mode, SCOPE.account_id]).count, 1);
+  const receipt = db.get(`SELECT reason_code, after_state FROM audit_events
+    WHERE mode = ? AND account_id = ? AND reason_code = 'time_window_blocked'`,
+    [SCOPE.mode, SCOPE.account_id]);
+  assert.ok(receipt);
+  assert.equal(receipt.reason_code, S38_04.expected.domain_code);
+  assert.equal(JSON.parse(receipt.after_state).reason, S38_04.expected.reason);
+});
+
+test('#38 A7 手动未成交入场单在 A 门禁阻断时被撤销；降险订单不碰', context => {
+  const { db } = fixture(context);
+  const repository = new TradeRepository(db, SCOPE);
+  const executor = new SandboxExecutor(repository);
+  const instrument = candidate({ base: 'BTC' }).entry.instrument;
+  const pending = executor.execute({ scope: SCOPE, intent_id: 'manual-gate-entry',
+    client_order_id: 'manual-gate-order', instrument, intentSource: 'manual_sandbox',
+    request: { client_order_id: 'manual-gate-order', instId: 'BTC-USDT', side: 'buy',
+      order_type: 'limit', limit_price: '10', quantity: '1', reference_price: '100', matched_at: at(0) } });
+  assert.equal(pending.order.state, 'open');
+  repository.ensureOrderIntent(SCOPE, 'manual-gate-reduce',
+    JSON.stringify({ source: 'manual_sandbox', client_order_id: 'manual-gate-reduce', reduce_only: true }), at(0));
+  repository.insertOrder(SCOPE, { mode: SCOPE.mode, account_id: SCOPE.account_id,
+    client_order_id: 'manual-gate-reduce', intent_id: 'manual-gate-reduce', exchange_order_id: null,
+    instId: 'BTC-USDT', side: 'sell', order_type: 'limit', state: 'open', price: '110',
+    quantity: '1.00000000', filled_quantity: '0.00000000', average_price: null, fee_total: '0.00000000',
+    currency: 'USDT', reason_code: null, created_at: at(0), updated_at: at(0) });
+
+  const service = new StrategyAEntry(db, SCOPE, { ...OPTIONS, time_gate: () => BLOCKED_GATE });
+  const result = service.enter(batch({ now: WINDOW_NOW, close: '2026-12-16T20:44:50.000Z', request: 'req-a-clean' }));
+  assert.equal(result.kind, 'display_only');
+  assert.equal(repository.getOrder(SCOPE, 'manual-gate-order').state, 'canceled');
+  assert.equal(repository.getOrder(SCOPE, 'manual-gate-reduce').state, 'open', 'reduce-only 不撤');
 });

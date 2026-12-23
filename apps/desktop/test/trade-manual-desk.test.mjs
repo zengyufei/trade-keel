@@ -20,13 +20,19 @@ import { DEFAULT_REPLAY_INSTRUMENT, DEFAULT_REPLAY_SCOPE, withReplayDatabase } f
 
 const instrument = DEFAULT_REPLAY_INSTRUMENT;
 
-function buildDesk(repository, scope = DEFAULT_REPLAY_SCOPE) {
+const OPEN_GATE = Object.freeze({
+  enabled: true, blocked: false, reason: 'open', domain_code: null, unlock_at_beijing: null,
+  clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: '2026-12-08T00:00:00Z', offset_ms: '0' },
+});
+
+function buildDesk(repository, scope = DEFAULT_REPLAY_SCOPE, gate = () => OPEN_GATE) {
   return new ManualDesk({
     repository,
     executor: new SandboxExecutor(repository),
     scope,
     instruments: [instrument],
     now: () => '2026-12-08T00:00:00Z',
+    time_gate: gate,
   });
 }
 
@@ -210,5 +216,64 @@ test('撤单只能对未成交完的委托生效', () => {
       () => desk.cancel('intent_sandbox_acct_issue_42_9999'),
       error => error.code === 'trade_entity_not_found',
     );
+  });
+});
+
+// ================================================== #38 时间禁入
+
+const BLOCKED_GATE = Object.freeze({
+  enabled: true, blocked: true, reason: 'daily_window', domain_code: 'time_window_blocked',
+  unlock_at_beijing: '2026-12-17 05:15 +08:00',
+  clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: '2026-12-16T21:00:00Z', offset_ms: '0' },
+});
+
+test('#38 A4 门禁阻断新增风险：抛 trade_state_conflict + reason_code，零订单零账本', () => {
+  withReplayDatabase(({ repository }) => {
+    const desk = buildDesk(repository, DEFAULT_REPLAY_SCOPE, () => BLOCKED_GATE);
+    assert.throws(() => desk.submit({
+      client_order_id: 'cli_manual_gate_blocked', instId: instrument.instId, side: 'buy',
+      order_type: 'market', quantity: '0.010', reference_price: '100000.00',
+    }), error => {
+      assert.equal(error.code, 'trade_state_conflict');
+      assert.equal(error.detail.reason_code, 'time_window_blocked');
+      return true;
+    });
+    const snapshot = desk.snapshot();
+    assert.deepEqual(snapshot.orders, []);
+    assert.deepEqual(snapshot.positions, []);
+    assert.deepEqual(snapshot.ledger_entries, []);
+  });
+});
+
+test('#38 A4 降险 / 平仓 / 撤单不受门禁阻断', () => {
+  withReplayDatabase(({ repository }) => {
+    const openDesk = buildDesk(repository, DEFAULT_REPLAY_SCOPE);
+    const blockedDesk = buildDesk(repository, DEFAULT_REPLAY_SCOPE, () => BLOCKED_GATE);
+    const opened = openDesk.submit({
+      client_order_id: 'cli_manual_gate_open', instId: instrument.instId, side: 'buy',
+      order_type: 'market', quantity: '0.010', reference_price: '100000.00',
+    });
+    assert.equal(opened.state, 'filled');
+    assert.ok(opened.position);
+
+    // reduce_only 提交不被阻断。
+    const reduced = blockedDesk.submit({
+      client_order_id: 'cli_manual_gate_reduce', instId: instrument.instId, side: 'sell',
+      order_type: 'market', quantity: '0.005', reference_price: '100000.00', reduce_only: true,
+    });
+    assert.equal(reduced.state, 'filled');
+
+    // 平仓不被阻断。
+    const closed = blockedDesk.closePosition({ position_id: opened.position.position_id });
+    assert.equal(closed.state, 'filled');
+    assert.equal(closed.position.state, 'closed');
+
+    // 撤单不被阻断：先用开放态挂一笔未成交入场单。
+    const pending = openDesk.submit({
+      client_order_id: 'cli_manual_gate_pending_cancel', instId: instrument.instId, side: 'buy',
+      order_type: 'limit', limit_price: '90000.00', quantity: '0.010', reference_price: '100000.00',
+    });
+    assert.equal(pending.state, 'open');
+    assert.equal(blockedDesk.cancel(pending.client_intent_id).state, 'canceled');
   });
 });

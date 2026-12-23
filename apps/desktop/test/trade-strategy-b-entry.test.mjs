@@ -53,7 +53,12 @@ const SAMPLE_03 = loadSample('S58-03');
 const SAMPLE_04 = loadSample('S58-04');
 const SAMPLE_05 = loadSample('S58-05');
 
+const OPEN_GATE = Object.freeze({
+  enabled: true, blocked: false, reason: 'open', domain_code: null, unlock_at_beijing: null,
+  clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: CLOSE, offset_ms: '0' },
+});
 const RISK_OPTIONS = {
+  time_gate: () => OPEN_GATE,
   initial_risk_state: { day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: '[]' },
   risk_evidence: {
     max_age_ms: 1000,
@@ -292,21 +297,34 @@ test('#58 A8 共用预算：A 侧 swing 占用后 B 看到同一减少余量，�
   assert.equal(riskState.swing_reserved, '313.90000000');
 });
 
-test('#58 S58-04 时间禁入：owner=B 时仍走同一准入判定，拒绝 time_window_blocked 且不提交', context => {
+test('#38/S58-04 时间禁入：owner=B 时统一门禁返回 display_only，零意图零订单', context => {
   const { db } = fixture(context);
   setOwner(db, 'strategy_b', 'req-owner-time');
   const calls = [];
-  const result = createEntry(db, calls).enter(input({
+  // #38 起时间禁入由统一门禁在 owner 闸之后先判定；显示态原因为 daily_window，领域码沿用既有码。
+  const blockedGate = () => ({
+    enabled: true, blocked: true, reason: 'daily_window', domain_code: 'time_window_blocked',
+    unlock_at_beijing: '2026-12-17 05:15 +08:00',
+    clock: { status: 'trusted', source: 'synthetic_fixture', observed_at: SAMPLE_04.action.now, offset_ms: '0' },
+  });
+  const entry = new StrategyBEntry(db, SCOPE, {
+    ...RISK_OPTIONS, arm_gate: armedGate(), time_gate: blockedGate,
+    submit_local: (execution, execute) => { calls.push(execution); return execute(); },
+  });
+  const result = entry.enter(input({
     now: SAMPLE_04.action.now, close: SAMPLE_04.action.trigger_close_at,
     quote: { price: '100', observed_at: SAMPLE_04.action.now }, request: 'req-b-time',
   }));
-  assert.equal(result.kind, 'intent');
-  assert.equal(result.intent.state, 'risk_rejected');
-  assert.equal(result.intent.reason_code, SAMPLE_04.expected.reason_code);
+  assert.equal(result.kind, 'display_only');
+  assert.equal(result.reason, 'daily_window');
   assert.equal(calls.length, 0);
-  // 信号仍可展示（回执与意图都在，只是不提交）。
-  assert.equal(db.get(`SELECT COUNT(*) AS count FROM orders WHERE mode = ? AND account_id = ?`,
-    [SCOPE.mode, SCOPE.account_id]).count, 0);
+  // 两条审计：setOwner 的配置变更 1 条 + 门禁阻断回执 1 条。
+  assert.deepEqual(counts(db), { order_intents: 0, orders: 0, fills: 0, ledger_entries: 0, audit_events: 2, risk_state: 0 });
+  const receipt = db.get(`SELECT reason_code, after_state FROM audit_events
+    WHERE mode = ? AND account_id = ? AND reason_code = ?`,
+    [SCOPE.mode, SCOPE.account_id, SAMPLE_04.expected.reason_code]);
+  assert.equal(receipt.reason_code, SAMPLE_04.expected.reason_code);
+  assert.equal(JSON.parse(receipt.after_state).reason, 'daily_window');
 });
 
 test('#58 S58-05b 未武装：owner=B 但未 arm 时拒绝 risk_trading_disarmed，零提交', context => {
@@ -339,7 +357,7 @@ test('#58 A9 owner=B 不影响既有减仓/平仓：ManualDesk 全平与比例�
   const repository = new TradeRepository(db, SCOPE);
   const desk = new ManualDesk({
     repository, executor: new SandboxExecutor(repository), scope: SCOPE,
-    instruments: [instrumentFor()], now: () => at(0),
+    instruments: [instrumentFor()], now: () => at(0), time_gate: () => OPEN_GATE,
   });
   const opened = desk.submit({
     client_order_id: '58b-manual-open', instId: 'BTC-USDT', side: 'buy', order_type: 'market',

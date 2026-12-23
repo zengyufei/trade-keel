@@ -43,8 +43,9 @@ import {
   TRADE_MODE_ENV,
   TradeSession,
   demoCancelTimeoutFactsFor,
+  startTimeGateTicker,
 } from './trade-session';
-import type { TradeSessionPort } from './trade-session';
+import type { TradeSessionPort, TimeGateTicker } from './trade-session';
 
 const logger = createRedactingLogger({
   sink: line => {
@@ -200,6 +201,12 @@ function main(): void {
   let mainWindow: BrowserWindow | null = null;
   let quit: ExplicitQuitController | null = null;
   let tradeSession: TradeSession | null = null;
+  let timeGateTicker: TimeGateTicker | null = null;
+
+  const stopTimeGateTicker = (): void => {
+    timeGateTicker?.stop();
+    timeGateTicker = null;
+  };
 
   const tradePort: TradeSessionPort = {
     snapshot: () => requireTradeSession().snapshot(),
@@ -327,6 +334,7 @@ function main(): void {
         mainWindow = null;
       },
       onCommitted: () => {
+        stopTimeGateTicker();
         tradeSession?.close();
         tradeSession = null;
       },
@@ -384,19 +392,22 @@ function main(): void {
       showWindow();
     });
 
-    app.on('before-quit', event => onAppBeforeQuit(
-      event,
-      quitController,
-      () => tradeSession,
-      () => { tradeSession = null; },
-    ));
+    app.on('before-quit', event => {
+      stopTimeGateTicker();
+      onAppBeforeQuit(
+        event,
+        quitController,
+        () => tradeSession,
+        () => { tradeSession = null; },
+      );
+    });
 
     const snapshot = await host.start();
     if (quitController.isQuitRequested()) return;
     // 交易会话在本机状态库迁移完成后再建：库表就绪才有意义（契约 §12）。
     const tradeScope = resolveTradeSessionScope(process.env);
     try {
-      tradeSession = new TradeSession({
+      const session = new TradeSession({
         mode: tradeScope.mode,
         accountId: tradeScope.accountId,
         databaseFilePath: resolveDatabaseFilePath({
@@ -405,10 +416,17 @@ function main(): void {
         }),
         demoCancelTimeoutFacts: demoCancelTimeoutFactsFor(tradeScope.mode, tradeScope.accountId),
       });
+      tradeSession = session;
       logger.log('info', '交易会话已就绪', {
         mode: tradeScope.mode,
         account_id: tradeScope.accountId,
         executable: tradeScope.mode === 'sandbox',
+      });
+      // #38 G-06：构造会话后启动时间禁入清扫节拍；unref + 单飞护栏，退出时停止。
+      timeGateTicker = startTimeGateTicker({
+        tick_ms: session.timeGateTickMs,
+        refresh: () => session.refreshTimeGate(),
+        log: (level, message, fields) => logger.log(level, message, fields),
       });
       // #197 接线：虚拟盘只读同步在**主进程 trade 服务层**内跑一次
       // （fake-only 合成快照；不新增渲染侧 IPC 通道，不新增下单 / 撤单入口）。

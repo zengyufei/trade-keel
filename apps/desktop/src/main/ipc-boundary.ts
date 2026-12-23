@@ -331,6 +331,16 @@ export function toTradeIpcSnapshot(snapshot: TradeSnapshot): TradeSnapshot {
     ledger_entry_count: snapshot.ledger_entry_count,
     consistency_ok: snapshot.consistency_ok,
     consistency_issues: [...snapshot.consistency_issues],
+    time_gate: {
+      enabled: snapshot.time_gate.enabled,
+      blocked: snapshot.time_gate.blocked,
+      reason: snapshot.time_gate.reason,
+      unlock_at_beijing: snapshot.time_gate.unlock_at_beijing,
+      clock_status: snapshot.time_gate.clock_status,
+      clock_source: snapshot.time_gate.clock_source,
+      observed_at: snapshot.time_gate.observed_at,
+      domain_code: snapshot.time_gate.domain_code,
+    },
   };
 }
 

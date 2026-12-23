@@ -21,7 +21,7 @@ import {
   migrateDown,
   migrateUp,
 } from '../dist/storage/index.js';
-import { AutoOpenOwnerStore, makeScope } from '../dist/trade/index.js';
+import { AutoOpenOwnerStore, makeScope, TimeGateSettings } from '../dist/trade/index.js';
 
 const T2_TABLES = [
   'trading_accounts',
@@ -34,6 +34,7 @@ const T2_TABLES = [
   'risk_state',
   'instrument_authorizations',
   'auto_open_owner',
+  'time_gate_config',
 ];
 
 const PREEXISTING_TABLES = [
@@ -70,11 +71,11 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(new Set(versions).size, versions.length);
   assert.equal(versions[0], 1);
   assert.equal(versions[1], 2);
-  assert.equal(LATEST_SCHEMA_VERSION, 6);
+  assert.equal(LATEST_SCHEMA_VERSION, 7);
 
   const latest = MIGRATIONS.find((migration) => migration.version === LATEST_SCHEMA_VERSION);
   assert.ok(latest);
-  assert.equal(latest.name, '006_auto_open_owner');
+  assert.equal(latest.name, '007_time_gate_config');
 
   for (const statement of latest.up) {
     for (const table of PREEXISTING_TABLES) {
@@ -103,16 +104,16 @@ test('#62：版本 5 把保护确认来源扩到三值（exchange / sandbox_sim 
   driver.close();
 });
 
-test('Up：一次迁移到版本 6，10 张 T2 表全部 STRICT，主键与唯一键符合契约', () => {
+test('Up：一次迁移到版本 7，11 张 T2 表全部 STRICT，主键与唯一键符合契约', () => {
   const driver = open(tempDbPath());
   const result = migrateUp(driver);
-  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5, 6]);
-  assert.equal(result.to, 6);
+  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(result.to, 7);
 
   // 幂等：再跑一次不改变版本。
   const again = migrateUp(driver);
   assert.equal(again.alreadyUpToDate, true);
-  assert.equal(again.to, 6);
+  assert.equal(again.to, 7);
 
   const tables = driver
     .all(`SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -122,14 +123,14 @@ test('Up：一次迁移到版本 6，10 张 T2 表全部 STRICT，主键与唯�
   for (const table of [...T2_TABLES, ...PREEXISTING_TABLES]) {
     assert.ok(byName.has(table), `缺少表 ${table}`);
   }
-  // 契约 §8 的「13 张表」口径 = 12 张业务表（10 张 T2 + #20 的 order_intents/audit_events）
+  // 契约 §8 的「14 张表」口径 = 13 张业务表（11 张 T2 + #20 的 order_intents/audit_events）
   // + schema_migrations；#20 的 app_config / short_cache 是本地基础设施表，不计入该口径。
   const contractBusinessTables = [...T2_TABLES, 'order_intents', 'audit_events'];
-  assert.equal(contractBusinessTables.length, 12);
+  assert.equal(contractBusinessTables.length, 13);
   const contractTables = tables.filter(
     (row) => contractBusinessTables.includes(row.name) || row.name === 'schema_migrations',
   );
-  assert.equal(contractTables.length, 13, '契约 §8 口径：12 张业务表 + schema_migrations = 13');
+  assert.equal(contractTables.length, 14, '契约 §8 口径：13 张业务表 + schema_migrations = 14');
   assert.ok(byName.has('app_config'));
   assert.ok(byName.has('short_cache'));
   for (const table of T2_TABLES) {
@@ -234,11 +235,11 @@ test('Down：逆序回滚到版本 3，删所有者与授权表；其他表保�
   const driver = open(tempDbPath());
   migrateUp(driver);
   const result = migrateDown(driver, 3);
-  assert.deepEqual(result.revertedVersions, [6, 5, 4]);
+  assert.deepEqual(result.revertedVersions, [7, 6, 5, 4]);
   assert.equal(result.to, 3);
 
   const names = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
-  for (const table of ['instrument_authorizations', 'auto_open_owner']) {
+  for (const table of ['instrument_authorizations', 'auto_open_owner', 'time_gate_config']) {
     assert.equal(names.includes(table), false, `${table} 应已回滚`);
   }
   for (const table of PREEXISTING_TABLES) {
@@ -391,8 +392,8 @@ test('#58 v6 Down：有任意行时整版本回滚报错且库不变；空表可
   assert.equal(migrateDown(driver, 5).to, 5);
   assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'auto_open_owner'`), undefined);
   const reup = migrateUp(driver);
-  assert.deepEqual(reup.appliedVersions, [6]);
-  assert.equal(reup.to, 6);
+  assert.deepEqual(reup.appliedVersions, [6, 7]);
+  assert.equal(reup.to, 7);
   driver.close();
 });
 
@@ -416,5 +417,95 @@ test('#58 隔离：两个账户的 owner 读写不串，跨作用域访问抛 tr
   assert.equal(betaStore.read(), null);
   assert.equal(betaStore.resolve(), 'strategy_a');
   assert.throws(() => alphaStore.assertScope(beta), error => error.code === 'trade_scope_violation');
+  driver.close();
+});
+
+// ================================================== #38 v7 time_gate_config
+
+test('#38 v7：time_gate_config 为 STRICT，主键 (mode, account_id)、外键与 enabled CHECK 正确', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const sql = String(
+    driver.get(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'time_gate_config'`)?.sql ?? '',
+  );
+  assert.match(sql, /\) STRICT$/);
+  assert.match(sql, /PRIMARY KEY \(mode, account_id\)/);
+  assert.match(sql, /REFERENCES trading_accounts \(mode, account_id\)/);
+  assert.match(sql, /CHECK \(enabled IN \(0, 1\)\)/);
+  // Up 只建表，不写默认行；缺行 = 默认启用（由 TimeGateSettings 解析）。
+  assert.equal(driver.get(`SELECT COUNT(*) AS count FROM time_gate_config`)?.count, 0);
+  const now = '2026-12-23T00:00:00Z';
+  driver.run(
+    `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['sandbox', 'acct_v7_check', '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+  );
+  assert.throws(() => driver.run(
+    `INSERT INTO time_gate_config (mode, account_id, enabled, updated_at) VALUES (?, ?, ?, ?)`,
+    ['sandbox', 'acct_v7_check', 2, now],
+  ), error => {
+    assert.match(String(error.detail?.reason ?? error.message), /CHECK|constraint/i);
+    return true;
+  });
+  // 外键：账户不存在时拒绝。
+  assert.throws(() => driver.run(
+    `INSERT INTO time_gate_config (mode, account_id, enabled, updated_at) VALUES (?, ?, ?, ?)`,
+    ['sandbox', 'acct_v7_absent', 0, now],
+  ), error => {
+    assert.match(String(error.detail?.reason ?? error.message), /FOREIGN KEY|constraint/i);
+    return true;
+  });
+  driver.close();
+});
+
+test('#38 v7 Down：有任意行时整版本回滚报错且库不变；空表可回滚并重升', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const now = '2026-12-23T00:00:00Z';
+  driver.run(
+    `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['sandbox', 'acct_gate', '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+  );
+  new TimeGateSettings(driver, makeScope('sandbox', 'acct_gate'))
+    .setEnabled(makeScope('sandbox', 'acct_gate'), false,
+      { actor: 'user', request_id: 'req-v7-gate', occurred_at: now });
+
+  assert.throws(() => migrateDown(driver, 6), error => {
+    assert.equal(error.code, 'storage_migration_failed');
+    return true;
+  });
+  // 事务回滚后行仍在、版本仍是 7。
+  assert.equal(driver.get(`SELECT enabled FROM time_gate_config WHERE account_id = 'acct_gate'`)?.enabled, 0);
+  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 7`)?.version, 7);
+
+  driver.run(`DELETE FROM time_gate_config`);
+  assert.equal(migrateDown(driver, 6).to, 6);
+  assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'time_gate_config'`), undefined);
+  const reup = migrateUp(driver);
+  assert.deepEqual(reup.appliedVersions, [7]);
+  assert.equal(reup.to, 7);
+  driver.close();
+});
+
+test('#38 v7 隔离：两个账户的开关读写不串，跨作用域访问抛 trade_scope_violation', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const now = '2026-12-23T00:00:00Z';
+  const alpha = makeScope('sandbox', 'acct_gate_alpha');
+  const beta = makeScope('sandbox', 'acct_gate_beta');
+  for (const scope of [alpha, beta]) {
+    driver.run(
+      `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [scope.mode, scope.account_id, '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+    );
+  }
+  const alphaSettings = new TimeGateSettings(driver, alpha);
+  const betaSettings = new TimeGateSettings(driver, beta);
+  assert.equal(alphaSettings.readEnabled(), null);
+  assert.equal(alphaSettings.isEnabled(), true);
+  alphaSettings.setEnabled(alpha, false, { actor: 'user', request_id: 'req-alpha-gate', occurred_at: now });
+  assert.equal(alphaSettings.readEnabled(), false);
+  assert.equal(betaSettings.readEnabled(), null);
+  assert.equal(betaSettings.isEnabled(), true);
+  assert.throws(() => alphaSettings.readEnabled(beta), error => error.code === 'trade_scope_violation');
   driver.close();
 });

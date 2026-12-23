@@ -1,0 +1,20 @@
+{
+  "sample_id": "S38-06",
+  "title": "显式关闭后窗口内允许新增风险，恢复启用后重新拒绝，两次 config.change 审计",
+  "action": { "now": "2026-12-16T21:00:00.000Z" },
+  "cases": [
+    {
+      "name": "disabled",
+      "enabled": false,
+      "expected": { "blocked": false, "reason": "disabled", "domain_code": null,
+        "unlock_at_beijing": null, "clock_status": "trusted" }
+    },
+    {
+      "name": "re-enabled",
+      "enabled": true,
+      "expected": { "blocked": true, "reason": "daily_window", "domain_code": "time_window_blocked",
+        "unlock_at_beijing": "2026-12-17 05:15 +08:00", "clock_status": "trusted" }
+    }
+  ],
+  "invariants": ["两次 config.change 审计各一条", "失败注入时状态与审计都不变"]
+}

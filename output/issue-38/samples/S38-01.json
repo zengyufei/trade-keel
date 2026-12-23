@@ -1,0 +1,16 @@
+{
+  "sample_id": "S38-01",
+  "title": "冬令时每日窗口内新增风险被阻断，解锁为该窗结束北京时间",
+  "action": { "now": "2026-01-12T20:45:00.000Z" },
+  "expected": {
+    "blocked": true,
+    "reason": "daily_window",
+    "domain_code": "time_window_blocked",
+    "unlock_at_beijing": "2026-01-13 05:15 +08:00",
+    "clock_status": "trusted"
+  },
+  "invariants": [
+    "手动 / A / B 均拒绝新增风险且零订单零账本",
+    "手动平仓仍成功"
+  ]
+}

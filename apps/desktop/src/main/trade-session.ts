@@ -12,6 +12,7 @@
  */
 
 import { SqliteDriver } from '../storage';
+import { describeError, redact } from '../host/redact';
 import { buildLocalDemoDataset, LOCAL_DEMO_CANCEL_TIMEOUT, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
 import { DemoSyncService, type DemoExitAssessment, type DemoSyncRunOutcome } from './demo-sync-service';
 import type { LocalDemoCancelTimeout } from './demo-sync-fixture';
@@ -31,6 +32,8 @@ import { TradeRepository } from '../trade/repository';
 import { SandboxExecutor } from '../trade/sandbox-executor';
 import { makeScope } from '../trade/modes';
 import type { TradingMode } from '../trade/modes';
+import { TimeGateService, type TimeGateResult } from '../trade/time-gate-service';
+import { createSyntheticClockEvidence, type TrustedClockEvidence } from '../trade/trusted-clock';
 import type {
   TradeBudgetView,
   TradeIntentCancelRequest,
@@ -64,6 +67,10 @@ export interface TradeSessionOptions {
   readonly demoExitQuery?: DemoReadOnlyQueryPort;
   /** 本地显式合成的已发撤单超时事实，与行情快照分离。 */
   readonly demoCancelTimeoutFacts?: readonly LocalDemoCancelTimeout[];
+  /** 宿主注入的可信时钟证据；沙盘缺省合成 synthetic_fixture，demo/live 缺省不可用（fail closed）。 */
+  readonly clockEvidence?: () => TrustedClockEvidence | null;
+  /** 时间禁入清扫节拍（毫秒）：缺省 30_000，0 关闭节拍。 */
+  readonly timeGateTickMs?: number;
 }
 
 /** 主进程默认接线使用的本地合成已发撤单超时事实（与行情快照分离）。 */
@@ -90,9 +97,12 @@ export interface TradeSessionPort {
 export class TradeSession implements TradeSessionPort {
   readonly mode: TradingMode;
   readonly accountId: string;
+  /** 时间禁入清扫节拍；0 表示关闭节拍（宿主不再启动定时器）。 */
+  readonly timeGateTickMs: number;
   private readonly driver: SqliteDriver;
   private readonly repository: TradeRepository;
   private readonly desk: ManualDesk;
+  private readonly timeGate: TimeGateService;
   private readonly now: () => string;
   private readonly demoExitQuery?: DemoReadOnlyQueryPort;
   private readonly demoCancelTimeoutFacts: readonly LocalDemoCancelTimeout[];
@@ -101,6 +111,8 @@ export class TradeSession implements TradeSessionPort {
     this.mode = options.mode;
     this.accountId = options.accountId;
     this.now = options.now ?? (() => new Date().toISOString());
+    const tick = options.timeGateTickMs ?? 30_000;
+    this.timeGateTickMs = Number.isFinite(tick) && tick >= 0 ? Math.floor(tick) : 30_000;
     this.demoExitQuery = options.demoExitQuery;
     this.demoCancelTimeoutFacts = options.demoCancelTimeoutFacts ??
       demoCancelTimeoutFactsFor(options.mode, options.accountId);
@@ -108,12 +120,18 @@ export class TradeSession implements TradeSessionPort {
     this.driver.open();
     const scope = makeScope(options.mode, options.accountId);
     this.repository = new TradeRepository(this.driver, scope);
+    // 沙盘缺省合成 synthetic_fixture 证据；demo/live 缺证据即不可用（fail closed）。
+    const clockEvidence = options.clockEvidence ?? (options.mode === 'sandbox'
+      ? () => createSyntheticClockEvidence(this.now())
+      : () => null);
+    this.timeGate = new TimeGateService({ database: this.driver, scope, clock: clockEvidence });
     this.desk = new ManualDesk({
       repository: this.repository,
       executor: new SandboxExecutor(this.repository),
       scope,
       instruments: OFFLINE_SAMPLE_INSTRUMENTS.map(entry => entry.instrument),
       now: options.now,
+      time_gate: now => this.timeGate.evaluate(now),
     });
   }
 
@@ -150,6 +168,8 @@ export class TradeSession implements TradeSessionPort {
     const haltFlags = normalizedHaltFlags.kind === 'valid' ? normalizedHaltFlags.halt_flags : 'drawdown_stop';
     const consistencyIssues = consistency.issues.map(issue => `${issue.kind}: ${issue.detail}`);
     if (normalizedHaltFlags.kind === 'invalid') consistencyIssues.push('halt_flags: risk state requires reconciliation');
+    // #38：快照只 evaluate，不清扫、不写库；observed_at 取时钟证据，不用 new Date() 冒充。
+    const gate = this.timeGate.evaluate(this.now());
 
     return {
       mode: identity.mode,
@@ -199,6 +219,16 @@ export class TradeSession implements TradeSessionPort {
       ledger_entry_count: consistency.ledger_entry_count,
       consistency_ok: consistency.ok && normalizedHaltFlags.kind === 'valid',
       consistency_issues: consistencyIssues,
+      time_gate: {
+        enabled: gate.enabled,
+        blocked: gate.blocked,
+        reason: gate.reason,
+        unlock_at_beijing: gate.unlock_at_beijing,
+        clock_status: gate.clock.status,
+        clock_source: gate.clock.source,
+        observed_at: gate.clock.observed_at,
+        domain_code: gate.domain_code,
+      },
     };
   }
 
@@ -274,6 +304,15 @@ export class TradeSession implements TradeSessionPort {
     return service.syncOnce(query);
   }
 
+  /**
+   * 时间禁入清扫（#38 G-06）：取一次可信时钟 → 判定 → 仅在阻断时清扫手动入场单。
+   *
+   * 只改订单状态，不碰持仓 / 保护 / 退出计划；策略来源由各自入口处理。
+   */
+  refreshTimeGate(): { readonly result: TimeGateResult; readonly canceled: string[] } {
+    return this.timeGate.refresh(this.now());
+  }
+
   /** 撤销未成交完的委托（只有沙盘可执行）。 */
   cancelIntent(request: TradeIntentCancelRequest): TradeStateResult {
     const result = this.desk.cancel(request.client_intent_id);
@@ -337,8 +376,57 @@ export class TradeSession implements TradeSessionPort {
   }
 }
 
-function toOrderView(order: {
-  readonly client_order_id: string;
+export interface TimeGateTicker {
+  /** 实际节拍（毫秒）；0 表示未启动定时器。 */
+  readonly interval_ms: number;
+  /** 停止定时器（退出 / 关闭会话时调用）。 */
+  stop(): void;
+}
+
+export interface TimeGateTickerOptions {
+  readonly tick_ms: number;
+  readonly refresh: () => { readonly result: TimeGateResult; readonly canceled: readonly string[] };
+  readonly log: (
+    level: 'info' | 'warn' | 'error',
+    message: string,
+    fields?: Readonly<Record<string, unknown>>,
+  ) => void;
+}
+
+/**
+ * 启动时间禁入清扫节拍（#38 G-06）。
+ *
+ * - `tick_ms <= 0`：不启动定时器，返回 no-op；
+ * - 定时器 `unref()`，不阻止进程退出；
+ * - 同一时刻最多一个清扫在跑（布尔护栏）；
+ * - 异常经脱敏日志记录，不输出凭证 / 路径。
+ */
+export function startTimeGateTicker(options: TimeGateTickerOptions): TimeGateTicker {
+  if (!Number.isFinite(options.tick_ms) || options.tick_ms <= 0) {
+    return { interval_ms: 0, stop() {} };
+  }
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    try {
+      options.refresh();
+    } catch (error) {
+      options.log('error', '时间禁入清扫失败', { detail: redact(describeError(error)) });
+    } finally {
+      running = false;
+    }
+  }, options.tick_ms);
+  (timer as { unref?: () => void }).unref?.();
+  return {
+    interval_ms: options.tick_ms,
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+
+function toOrderView(order: {  readonly client_order_id: string;
   readonly intent_id: string;
   readonly instId: string;
   readonly side: string;

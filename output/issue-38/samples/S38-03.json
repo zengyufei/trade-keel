@@ -1,0 +1,13 @@
+{
+  "sample_id": "S38-03",
+  "title": "北京时间周末锁定优先判定，解锁为周一 00:00",
+  "action": { "now": "2026-01-17T04:00:00.000Z" },
+  "expected": {
+    "blocked": true,
+    "reason": "weekend_lock",
+    "domain_code": "time_window_blocked",
+    "unlock_at_beijing": "2026-01-19 00:00 +08:00",
+    "clock_status": "trusted"
+  },
+  "invariants": ["周末内不重复判定每日窗口"]
+}

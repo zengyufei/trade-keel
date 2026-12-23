@@ -479,6 +479,33 @@ SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM auto_open_owner`,
       `DROP TABLE auto_open_owner`,
     ],
   },
+  {
+    version: 7,
+    name: '007_time_gate_config',
+    up: [
+      // #38 契约 G-04：时间禁入启用 / 关闭按 (mode, account_id) 隔离。
+      // Up 只建表、不写默认行；缺行 = 默认启用，只持久化显式变更。
+      `CREATE TABLE time_gate_config (
+  mode       TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  enabled    INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id),
+  FOREIGN KEY (mode, account_id) REFERENCES trading_accounts (mode, account_id)
+) STRICT`,
+    ],
+    down: [
+      // 表内只要有任意行（用户显式改过启用状态）就整版本事务回滚并报错，
+      // 绝不静默丢用户选择；空表可回滚并重升。
+      `CREATE TABLE _time_gate_config_down_guard (
+  has_rows INTEGER NOT NULL CHECK (has_rows = 0)
+) STRICT`,
+      `INSERT INTO _time_gate_config_down_guard
+SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM time_gate_config`,
+      `DROP TABLE _time_gate_config_down_guard`,
+      `DROP TABLE time_gate_config`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS.reduce(
