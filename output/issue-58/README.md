@@ -6,7 +6,8 @@
 - 实现契约：`CONTRACT-v1.md`（与 `/tmp/archbot-trade-keel-58-contract-v1.md` 逐字一致，`cmp` 通过；sha256 `5d0213d4579e86f1595b27269087515125ebcc0b5cde5142516a497b2d54bca3`）
 - 分支：`feat/issue-58`（从 `origin/main` 基线 `8c8e162bf0dbce596bf93faa23b9356db9775115` 新建，未 rebase/squash 既有历史）
 - 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
-- 证据回填提交：本文件所在提交（仅补记 head/tree，不改代码；`git log -1 --format='%H %T'` 可查）
+- 冻结前补齐提交：`6ecd8283424ab47a3164b3dca64c27d7bab69caa`（tree `1d5a8835b60579e689eb7656ffa684ef7f7ddf4a`，只加 A8/A9/A14 测试与证据，未改生产代码）
+- 证据回填提交：本文件所在提交（仅补记 head/tree 与 docs 表数量口径，不改代码；`git log -1 --format='%H %T'` 可查）
 - 数据边界：全部用例与样本为受控合成 fixture；不含真实账户凭证、API Key、交易所数据或绝对路径；B 仅走本地沙盘撮合。
 
 ## 1. 变更文件（契约 §3.1 白名单逐文件）
@@ -33,7 +34,7 @@
 | `apps/desktop/test/trade-migration.test.mjs` | v6 断言、表数量 12→13、Down 版本列表、跨作用域隔离（+3 项） |
 | `apps/desktop/test/trade-same-coin-priority.test.mjs` | B 归属识别与占用 detail（+2 项） |
 | `apps/desktop/test/trade-strategy-a-entry.test.mjs` | 缺省 A 不变 + owner 非 A 时 display_only（+2 项） |
-| `docs/architecture/t2-execution-contract.md` | §8 表清单增 `auto_open_owner`，表数量口径更正为 13（12 业务 + `schema_migrations`），§9 相关行同步 |
+| `docs/architecture/t2-execution-contract.md` | §8 表清单增 `auto_open_owner`，表数量口径更正为 13（12 业务 + `schema_migrations`），「其余 9 张」→「其余 10 张」并列入 `auto_open_owner`，§9 相关行同步 |
 
 `git diff --stat`（不含新增文件）：9 files changed, 226 insertions(+), 21 deletions(-)。未改 `strategy-b-v01.ts` / `strategy-b-params.ts` / `strategy-a-v01.ts` / `strategy-a-v02.ts` / `ipc-manifest.ts` / preload / renderer；未新增 IPC 通道、领域码或表列。
 
@@ -61,4 +62,5 @@
 
 - 基线：`8c8e162bf0dbce596bf93faa23b9356db9775115`
 - 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
+- 冻结前补齐提交：`6ecd8283424ab47a3164b3dca64c27d7bab69caa`（tree `1d5a8835b60579e689eb7656ffa684ef7f7ddf4a`）
 - 分支：`feat/issue-58`（工作树 `trade-keel-58-auto-owner`）

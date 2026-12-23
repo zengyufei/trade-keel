@@ -237,7 +237,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - #20 交付数据库打开、WAL、事务边界与**唯一**迁移 runner（`schema_migrations` 一张表），以及它自己的最小持久化表。
 - #20 按自身 AC 预建最小 `order_intents` 与 `audit_events` 两张表（测试数据，不触发下单）；T2 迁移只**加列**，不改这两张表既有列名与语义。
-- 其余 9 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`、`instrument_authorizations`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
+- 其余 10 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`、`instrument_authorizations`、`auto_open_owner`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
 - 不得另建迁移目录、不得另建第二张 `schema_migrations`；任何一方都不得重复 `CREATE TABLE` 已由对方创建的表。
 - 表数量：13 张（12 张业务表 + `schema_migrations`，含 `instrument_authorizations` 与 `auto_open_owner`）。`app_config` / `short_cache` 是本地基础设施表，不计入此契约口径。
 - `instrument_authorizations` 由增量 Up 迁移创建，主键 `(mode, account_id, base_ccy, product)`，`base_ccy` 存大写规范值，`product` 限制为 `spot` / `perp`。该迁移为已存在的每条 `trading_accounts` 记录插入 BTC/ETH × `spot`/`perp` 四种固定授权；不得依赖账户无授权记录时的全开默认值。新账户创建须在同一事务中插入相同四条固定授权。任何其他币种/产品组合只有显式插入授权行后才允许新增风险。
