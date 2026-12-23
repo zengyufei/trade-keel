@@ -1,0 +1,229 @@
+{
+  "rule_version": "B-v0.1",
+  "semantics_version": "B-v0.1-contract-v1",
+  "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+  "snapshot_recomputed": "B-v0.1-research-2040ff951dbca4d8",
+  "parameter_status": {
+    "state": "pending_owner_decision",
+    "frozen": false,
+    "owner_decision_ref": null
+  },
+  "params": {
+    "key_zone_timeframes": [
+      "1h",
+      "1d"
+    ],
+    "key_zone_sources": [
+      "confirmed_swing_high",
+      "confirmed_swing_low",
+      "previous_utc_day_high",
+      "previous_utc_day_low"
+    ],
+    "swing_left_bars": 3,
+    "swing_right_bars": 3,
+    "swing_strict": true,
+    "key_zone_atr_bar": "1h",
+    "key_zone_atr_period": 14,
+    "key_zone_width_atr_multiple": "0.25",
+    "entry_bar": "5m",
+    "macd_fast": 12,
+    "macd_slow": 26,
+    "macd_signal": 9,
+    "rsi_period": 14,
+    "volume_lookback_bars": 20,
+    "volume_median_ratio": "0.9",
+    "fib_trigger_ratio": "0.236",
+    "fib_first_target_ratio": "0.382",
+    "fib_final_target_ratio": "0.667",
+    "invalidation_new_extreme": true,
+    "invalidation_zone_leave_atr_multiple": "1",
+    "wait_max_5m_bars": 12,
+    "stop_atr_bar": "5m",
+    "stop_atr_period": 14,
+    "stop_atr_multiple": "0.2",
+    "max_stop_distance_ratio": "0.01",
+    "default_risk_per_trade_rate": "0.005",
+    "first_target_reduce_fraction": "0.5",
+    "trailing_swing_bars_left": 3,
+    "trailing_swing_bars_right": 3,
+    "trailing_atr_multiple": "0.2",
+    "breakeven_after_first_target": true,
+    "max_holding_bars": null
+  },
+  "owner_decision_file": {
+    "status": "owner_confirmed",
+    "decision_owner": "曾玉飞",
+    "decided_at": "2026-12-22",
+    "approved_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "approved_rule_version": "B-v0.1",
+    "approval_of_values": true,
+    "binding_samples": [
+      "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120"
+    ],
+    "decision_ref": "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311"
+  },
+  "owner_decision_file_evaluation": {
+    "state": "owner_confirmed",
+    "frozen": true,
+    "missing": [],
+    "mismatch": []
+  },
+  "pending_failure_modes": {
+    "undefined_record": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "status",
+        "decision_owner",
+        "decided_at",
+        "approved_snapshot_id",
+        "approved_rule_version",
+        "approval_of_values",
+        "binding_samples",
+        "decision_ref"
+      ],
+      "mismatch": []
+    },
+    "null_record": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "status",
+        "decision_owner",
+        "decided_at",
+        "approved_snapshot_id",
+        "approved_rule_version",
+        "approval_of_values",
+        "binding_samples",
+        "decision_ref"
+      ],
+      "mismatch": []
+    },
+    "empty_record": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "status",
+        "decision_owner",
+        "decided_at",
+        "approved_snapshot_id",
+        "approved_rule_version",
+        "approval_of_values",
+        "binding_samples",
+        "decision_ref"
+      ],
+      "mismatch": []
+    },
+    "status_pending": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "status"
+      ]
+    },
+    "decision_owner_null": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "decision_owner"
+      ],
+      "mismatch": []
+    },
+    "decided_at_empty": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "decided_at"
+      ],
+      "mismatch": []
+    },
+    "snapshot_mismatch": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "approved_snapshot_id"
+      ]
+    },
+    "rule_version_mismatch": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "approved_rule_version"
+      ]
+    },
+    "approval_false": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "approval_of_values"
+      ]
+    },
+    "approval_null": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "approval_of_values"
+      ],
+      "mismatch": []
+    },
+    "binding_samples_empty": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "binding_samples"
+      ],
+      "mismatch": []
+    },
+    "binding_samples_blank": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "binding_samples"
+      ],
+      "mismatch": []
+    },
+    "decision_ref_null": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [
+        "decision_ref"
+      ],
+      "mismatch": []
+    },
+    "self_declared_frozen": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "frozen"
+      ]
+    },
+    "pending_with_self_frozen": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "status",
+        "frozen"
+      ]
+    },
+    "wrong_expected_snapshot": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "missing": [],
+      "mismatch": [
+        "approved_snapshot_id"
+      ]
+    }
+  },
+  "valid_reference_record_evaluation": {
+    "state": "owner_confirmed",
+    "frozen": true,
+    "missing": [],
+    "mismatch": []
+  }
+}
