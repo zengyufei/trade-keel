@@ -11,6 +11,11 @@
  *    （端口见 `TradeSqlPort`），因此可以被任意测试替身驱动。
  */
 
+import {
+  assertAuditEventIdentifiers,
+  assertAuditEventRequired,
+  sanitizeAuditEventJson,
+} from './audit-event-rules';
 import { TradeError } from './errors';
 import { FIXED_COMBINATIONS } from './instrument-authorization';
 import { assertScope, makeScope, scopeEquals, type TradeScope } from './modes';
@@ -208,19 +213,6 @@ function normalizeLimit(limit: number | undefined): number {
   return Math.min(limit, MAX_LIST_LIMIT);
 }
 
-function parseAuditJson(value: string | null): object | null {
-  if (value === null) return null;
-  if (typeof value === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(value);
-      if (parsed !== null && typeof parsed === 'object') return parsed;
-    } catch {
-      // 统一报错，不回显原文。
-    }
-  }
-  throw new TradeError('trade_invalid_argument', '审计状态必须是 JSON 对象或显式 null', {});
-}
-
 export class TradeRepository {
   private readonly db: TradeSqlPort;
   private readonly boundScope: TradeScope;
@@ -252,28 +244,20 @@ export class TradeRepository {
   appendAuditEvent(scope: TradeScope, input: Omit<AuditEventRow, keyof TradeScope>,
     options: { readonly idempotent?: boolean } = {}): void {
     this.assertScope(scope);
-    for (const field of ['event_id', 'occurred_at', 'actor', 'action', 'entity_type', 'entity_id', 'request_id'] as const) {
-      const value = input[field];
-      if (typeof value !== 'string' || value.trim() === '') {
-        throw new TradeError('trade_invalid_argument', `审计事件字段 ${field} 缺失或为空`, { field });
-      }
-    }
-    if (!Number.isFinite(Date.parse(input.occurred_at))) {
-      throw new TradeError('trade_invalid_argument', '审计事件时间无效', { field: 'occurred_at' });
-    }
-    for (const field of ['before_state', 'after_state'] as const) {
-      if (!Object.hasOwn(input, field) || input[field] === undefined) {
-        throw new TradeError('trade_invalid_argument', `审计事件字段 ${field} 必须显式提供`, { field });
-      }
-    }
-    const sanitize = (value: string | null): string | null => {
-      const parsed = parseAuditJson(value);
-      return parsed === null ? null : this.db.sanitizeAuditJson(parsed);
-    };
-    for (const value of [this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action,
-      input.entity_type, input.entity_id, input.request_id, input.reason_code]) {
-      if (value !== null) this.db.assertSafeAuditIdentifier(value);
-    }
+    // 校验规则来自单一事实源 `audit-event-rules.ts`（#39 · G4）：
+    // 存储层弱入口与本强入口对同一输入必须给出同一结论。
+    assertAuditEventRequired(input, (message: string, field: string): never => {
+      throw new TradeError('trade_invalid_argument', message, { field });
+    });
+    assertAuditEventIdentifiers(
+      [this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action,
+        input.entity_type, input.entity_id, input.request_id, input.reason_code],
+      (value: string) => this.db.assertSafeAuditIdentifier(value),
+    );
+    const sanitize = (value: string | null): string | null =>
+      sanitizeAuditEventJson(value, (parsed: object) => this.db.sanitizeAuditJson(parsed), (): never => {
+        throw new TradeError('trade_invalid_argument', '审计状态必须是 JSON 对象或显式 null', {});
+      });
     const beforeState = sanitize(input.before_state);
     const afterState = sanitize(input.after_state);
     const payload = sanitize(input.payload);

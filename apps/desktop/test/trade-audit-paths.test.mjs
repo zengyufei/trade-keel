@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { InstrumentAuthorization, TradeRepository, makeScope } from '../dist/trade/index.js';
 import { SYNTHETIC_SECRET_CANARY, registerSecretValue } from '../dist/host/redact.js';
-import { SqliteDriver, scanDatabaseForSecrets } from '../dist/storage/index.js';
+import { LocalStore, SqliteDriver, scanDatabaseForSecrets } from '../dist/storage/index.js';
 import { DEFAULT_REPLAY_SCOPE, withReplayDatabase } from './replay-helpers.mjs';
 
 test('审计必须显式提供请求、主体、时间和前后状态', () => {
@@ -75,5 +75,47 @@ test('审计存储屏障脱敏合成载荷，拒绝敏感标识，SQLite 与 WAL
     assert.equal(repository.hasInstrumentAuthorization(DEFAULT_REPLAY_SCOPE, 'SOL', 'perp'), false);
     assert.deepEqual(repository.listAuditEvents(DEFAULT_REPLAY_SCOPE, { request_id: 'req-sensitive' }), []);
     assert.equal(scanDatabaseForSecrets(filePath).totalHits, 0);
+  });
+});
+
+test('两个读接口时间线口径统一：时间正序 + 同刻按追加序，跨模式与跨账户仍不可见', () => {
+  withReplayDatabase(({ driver, repository }) => {
+    const store = new LocalStore(driver);
+    const scope = DEFAULT_REPLAY_SCOPE;
+    const sameInstant = '2026-12-10T00:00:00Z';
+
+    // 同一时刻连续写入三条（一条走存储层入口，两条走领域层入口）。
+    store.appendAuditEvent({
+      mode: scope.mode, account_id: scope.account_id, event_id: 'evt-order-1',
+      occurred_at: sameInstant, actor: 'operator', action: 'config.change',
+      entity_type: 'settings', entity_id: 'risk', request_id: 'req-order-1',
+      before_state: null, after_state: null, reason_code: null, payload: null,
+    });
+    repository.appendAuditEvent(scope, {
+      event_id: 'evt-order-2', occurred_at: sameInstant, actor: 'operator', action: 'config.change',
+      entity_type: 'settings', entity_id: 'risk', request_id: 'req-order-2',
+      before_state: null, after_state: null, reason_code: null, payload: null,
+    });
+    store.appendAuditEvent({
+      mode: scope.mode, account_id: scope.account_id, event_id: 'evt-order-3',
+      occurred_at: sameInstant, actor: 'operator', action: 'config.change',
+      entity_type: 'settings', entity_id: 'risk', request_id: 'req-order-3',
+      before_state: null, after_state: null, reason_code: null, payload: null,
+    });
+    repository.appendAuditEvent(scope, {
+      event_id: 'evt-order-4', occurred_at: '2026-12-11T00:00:00Z', actor: 'operator', action: 'config.change',
+      entity_type: 'settings', entity_id: 'risk', request_id: 'req-order-4',
+      before_state: null, after_state: null, reason_code: null, payload: null,
+    });
+
+    const fromStore = store.listAuditEvents(scope.mode, scope.account_id).map(row => row.event_id);
+    const fromRepository = repository.listAuditEvents(scope).map(row => row.event_id);
+    assert.deepEqual(fromStore, ['evt-order-1', 'evt-order-2', 'evt-order-3', 'evt-order-4'],
+      '同刻三条事件必须按写入顺序返回');
+    assert.deepEqual(fromRepository, fromStore, '两个读接口必须返回完全相同的事件顺序');
+
+    // 隔离语义不变：跨模式 / 跨账户不可见。
+    assert.deepEqual(store.listAuditEvents('demo', scope.account_id), []);
+    assert.deepEqual(store.listAuditEvents(scope.mode, 'acct_other_scope'), []);
   });
 });

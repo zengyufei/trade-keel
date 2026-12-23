@@ -469,7 +469,7 @@ test('短缓存：TTL 非法时拒绝写入', () => {
 
 // ------------------------------------------------------------------ 敏感值
 
-test('敏感值：凭证类键名与已登记敏感值都拒绝入库，DB 字节里查无此值', () => {
+test('敏感值：凭证类键名与已登记敏感值不入库（审计 JSON 脱敏后落库），DB 字节里查无此值', () => {
   const directory = makeTempDir();
   const file = dbPathIn(directory);
   registerSecretValue(SYNTHETIC_SECRET_MARKER);
@@ -511,24 +511,25 @@ test('敏感值：凭证类键名与已登记敏感值都拒绝入库，DB 字�
       }),
     error => error.code === 'storage_sensitive_value_rejected',
   );
-  assert.throws(
-    () =>
-      database.data.appendAuditEvent({
-        mode: 'sandbox',
-        account_id: 'acct_test',
-        event_id: 'evt_test_0003',
-        occurred_at: '2026-12-10T00:00:00.000Z',
-        actor: 'user',
-        action: 'config.change',
-        entity_type: 'config',
-        entity_id: 'cfg',
-        request_id: 'req_test_0003',
-        before_state: null,
-        after_state: null,
-        payload: JSON.stringify({ note: SYNTHETIC_SECRET_MARKER }),
-      }),
-    error => error.code === 'storage_sensitive_value_rejected',
-  );
+
+  // 3b) 审计事件的 JSON 字段与领域层强入口同口径（#39 · G4）：先脱敏再落库，
+  // 合成敏感标记落库为占位值，凭证原值不进主库也不进 WAL。
+  const auditEvent = database.data.appendAuditEvent({
+    mode: 'sandbox',
+    account_id: 'acct_test',
+    event_id: 'evt_test_0003',
+    occurred_at: '2026-12-10T00:00:00.000Z',
+    actor: 'user',
+    action: 'config.change',
+    entity_type: 'config',
+    entity_id: 'cfg',
+    request_id: 'req_test_0003',
+    before_state: null,
+    after_state: null,
+    payload: JSON.stringify({ note: SYNTHETIC_SECRET_MARKER }),
+  });
+  assert.equal(JSON.parse(auditEvent.payload).note, '[REDACTED]');
+  assert.ok(!String(auditEvent.payload).includes(SYNTHETIC_SECRET_MARKER), '落库载荷不得含敏感值原值');
 
   // 4) 库文件与 WAL 边车里都查不到这个值。
   const scan = scanDatabaseForSecrets(file);

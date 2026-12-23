@@ -11,6 +11,11 @@
  */
 
 import { redact, redactFields } from '../host/redact';
+import {
+  assertAuditEventIdentifiers,
+  assertAuditEventRequired,
+  sanitizeAuditEventJson,
+} from '../trade/audit-event-rules';
 import type { SqliteDriver } from './driver';
 import { StorageError } from './errors';
 import {
@@ -290,36 +295,33 @@ export class LocalStore {
    * 契约 §9.1「五要素必须齐全」：actor / mode / occurred_at / before_state+after_state /
    * request_id 缺任一项都写入失败，不静默丢记录。`before_state` / `after_state` 允许显式为
    * `null`（表示无状态可记），但**不允许**字段缺失。
+   *
+   * 校验规则来自单一事实源 `src/trade/audit-event-rules.ts`（#39 · G4）：必填要素、
+   * 时间可解析、标识安全、JSON 脱敏四项与领域层强入口
+   * `TradeRepository.appendAuditEvent` 同规则同结论；错误类型仍归本层
+   * （`storage_invalid_argument` / `storage_sensitive_value_rejected`）。
    */
   appendAuditEvent(input: AuditEventInput): AuditEventRecord {
     assertTradingMode(input.mode);
     assertAccountId(input.account_id);
-    assertNonEmpty('event_id', input.event_id);
-    assertNonEmpty('actor', input.actor);
-    assertNonEmpty('action', input.action);
-    assertNonEmpty('entity_type', input.entity_type);
-    assertNonEmpty('entity_id', input.entity_id);
-    assertNonEmpty('request_id', input.request_id);
-    assertNonEmpty('occurred_at', input.occurred_at);
-    if (!Object.hasOwn(input, 'before_state') || !Object.hasOwn(input, 'after_state') ||
-        input.before_state === undefined || input.after_state === undefined) {
-      throw new StorageError('storage_invalid_argument', '审计事件必须显式提供前后状态字段', {});
-    }
-    const occurredAt = input.occurred_at;
-    const beforeState = input.before_state;
-    const afterState = input.after_state;
+    assertAuditEventRequired(input, (message: string, field: string): never => {
+      throw new StorageError('storage_invalid_argument', message, { field });
+    });
+    assertAuditEventIdentifiers(
+      [input.account_id, input.event_id, input.occurred_at, input.actor, input.action,
+        input.entity_type, input.entity_id, input.request_id, input.reason_code ?? null],
+      (value: string) => this.driver.assertSafeAuditIdentifier(value),
+    );
     const reasonCode = input.reason_code ?? null;
     const payload = input.payload ?? null;
-    for (const [scope, value] of [
-      ['audit_events.before_state', beforeState],
-      ['audit_events.after_state', afterState],
-      ['audit_events.payload', payload],
-    ] as const) {
-      if (value !== null) {
-        assertJsonPayload(scope, value);
-        assertNoRegisteredSecretValue(scope, value);
-      }
-    }
+    // JSON 字段先脱敏再落库：合成敏感标记落库为占位值，凭证原值不进 SQL、不进 WAL。
+    const sanitize = (scope: string, value: string | null): string | null =>
+      sanitizeAuditEventJson(value, (parsed: object) => this.driver.sanitizeAuditJson(parsed), (): never => {
+        throw new StorageError('storage_invalid_argument', `字段 ${scope} 必须是 JSON 对象文本`, { scope });
+      });
+    const beforeState = sanitize('audit_events.before_state', input.before_state);
+    const afterState = sanitize('audit_events.after_state', input.after_state);
+    const payloadText = sanitize('audit_events.payload', payload);
     this.driver.run(
       `INSERT INTO audit_events
          (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
@@ -329,7 +331,7 @@ export class LocalStore {
         input.mode,
         input.account_id,
         input.event_id,
-        occurredAt,
+        input.occurred_at,
         input.actor,
         input.action,
         input.entity_type,
@@ -338,14 +340,14 @@ export class LocalStore {
         beforeState,
         afterState,
         reasonCode,
-        payload,
+        payloadText,
       ],
     );
     return {
       mode: input.mode as TradingMode,
       account_id: input.account_id,
       event_id: input.event_id,
-      occurred_at: occurredAt,
+      occurred_at: input.occurred_at,
       actor: input.actor,
       action: input.action,
       entity_type: input.entity_type,
@@ -354,7 +356,7 @@ export class LocalStore {
       before_state: beforeState,
       after_state: afterState,
       reason_code: reasonCode,
-      payload,
+      payload: payloadText,
     };
   }
 
@@ -382,7 +384,7 @@ export class LocalStore {
               request_id, before_state, after_state, reason_code, payload
        FROM audit_events
        WHERE ${clauses.join(' AND ')}
-       ORDER BY occurred_at DESC, event_id ASC
+       ORDER BY julianday(occurred_at) ASC, rowid ASC
        LIMIT ?`,
       params,
     );
