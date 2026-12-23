@@ -269,6 +269,68 @@ export function mirrorQuotes(quotes) {
   });
 }
 
+/* ============================ Issue #56 专用合成夹具 ============================ */
+/**
+ * #56：摆动点严格 3+3 探针（8 根已收盘 5m）。中心 `index=3`，右侧 3 根为
+ * `index=4/5/6`，确认 `index=6`：
+ * - `strict-low`：中心低点严格低于左右各 3 根（唯一确认低点）；
+ * - `flat-low`：右侧第 1 根低点等于中心低点（平低，严格比较不算）；
+ * - `strict-high`：中心高点严格高于左右各 3 根（唯一确认高点）；
+ * - `flat-high`：右侧第 1 根高点等于中心高点（平高，严格比较不算）。
+ * 仅用于 `detectConfirmedSwings` 的原语级断言，不改既有夹具语义。
+ */
+export function buildIssue56SwingProbeSeries(mode = 'strict-low') {
+  const variants = {
+    'strict-low': {
+      mids: [92.5, 91.5, 91.0, 90.6, 91.5, 92.5, 93.5, 94.5],
+      highs: [92.9, 91.9, 91.4, 91.0, 91.9, 92.9, 93.9, 94.9],
+      lows: [92.0, 91.0, 90.5, 90.0, 91.0, 92.0, 93.0, 94.0],
+    },
+    'flat-low': {
+      mids: [92.5, 91.5, 91.0, 90.6, 91.0, 92.5, 93.5, 94.5],
+      highs: [92.9, 91.9, 91.4, 91.0, 91.9, 92.9, 93.9, 94.9],
+      lows: [92.0, 91.0, 90.5, 90.0, 90.0, 92.0, 93.0, 94.0],
+    },
+    'strict-high': {
+      mids: [92.8, 93.4, 94.0, 94.6, 94.0, 93.4, 92.8, 92.4],
+      highs: [93.2, 93.8, 94.4, 95.0, 94.4, 93.8, 93.2, 92.8],
+      lows: [92.4, 93.0, 93.6, 94.2, 93.6, 93.0, 92.4, 92.0],
+    },
+    'flat-high': {
+      mids: [92.8, 93.4, 94.0, 94.6, 94.4, 93.4, 92.8, 92.4],
+      highs: [93.2, 93.8, 94.4, 95.0, 95.0, 93.8, 93.2, 92.8],
+      lows: [92.4, 93.0, 93.6, 94.2, 93.6, 93.0, 92.4, 92.0],
+    },
+  };
+  const variant = variants[mode];
+  if (variant === undefined) {
+    throw new Error(`未知 #56 摆动探针模式: ${mode}`);
+  }
+  return variant.mids.map((mid, index) =>
+    buildCandleB(B_START_MS + index * B_FIVE_MS, B_FIVE_MS, {
+      open: fmt4(mid),
+      high: fmt4(variant.highs[index]),
+      low: fmt4(variant.lows[index]),
+      close: fmt4(mid),
+    }),
+  );
+}
+
+/** #56：追加到基础 5m 序列之后的极端未来收盘（默认 30 根，75/125 交替）。 */
+export function buildIssue56FutureTailCloses(count = 30) {
+  return Array.from({ length: count }, (_, index) => (index % 2 === 0 ? 75 : 125));
+}
+
+/**
+ * #56：基础 5m 序列 + 极端未来 K 线（`open_time` 连续），用于「追加未来 K 线
+ * 不改变历史决定」。基础段与 `buildBFiveMinuteCandles()` 默认输出逐根一致。
+ */
+export function buildIssue56ExtendedFiveMinuteCandles(options = {}) {
+  const futureCloses = options.futureCloses ?? buildIssue56FutureTailCloses(options.count ?? 30);
+  const baseCloses = options.baseCloses ?? buildBaseFiveMinuteCloses();
+  return buildBFiveMinuteCandles({ closes: [...baseCloses, ...futureCloses] });
+}
+
 /** 做空镜像基础夹具（默认永续，避免 spot 做空被 sizing 拒绝）。 */
 export function buildStrategyBShortFixture(overrides = {}) {
   const longFixture = buildStrategyBFixture(overrides);

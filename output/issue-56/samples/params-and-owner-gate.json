@@ -1,0 +1,99 @@
+{
+  "sample_id": "S56-params-and-owner-gate",
+  "scenario": "沿用 #55 owner 已确认快照；错快照/自填 frozen fail closed。",
+  "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+  "recomputed_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+  "rule_version": "B-v0.1",
+  "semantics_version": "B-v0.1-contract-v1",
+  "product_parameter_status": {
+    "state": "pending_owner_decision",
+    "frozen": false,
+    "owner_decision_ref": null
+  },
+  "params": {
+    "key_zone_timeframes": [
+      "1h",
+      "1d"
+    ],
+    "key_zone_sources": [
+      "confirmed_swing_high",
+      "confirmed_swing_low",
+      "previous_utc_day_high",
+      "previous_utc_day_low"
+    ],
+    "swing_left_bars": 3,
+    "swing_right_bars": 3,
+    "swing_strict": true,
+    "key_zone_atr_bar": "1h",
+    "key_zone_atr_period": 14,
+    "key_zone_width_atr_multiple": "0.25",
+    "entry_bar": "5m",
+    "macd_fast": 12,
+    "macd_slow": 26,
+    "macd_signal": 9,
+    "rsi_period": 14,
+    "volume_lookback_bars": 20,
+    "volume_median_ratio": "0.9",
+    "fib_trigger_ratio": "0.236",
+    "fib_first_target_ratio": "0.382",
+    "fib_final_target_ratio": "0.667",
+    "invalidation_new_extreme": true,
+    "invalidation_zone_leave_atr_multiple": "1",
+    "wait_max_5m_bars": 12,
+    "stop_atr_bar": "5m",
+    "stop_atr_period": 14,
+    "stop_atr_multiple": "0.2",
+    "max_stop_distance_ratio": "0.01",
+    "default_risk_per_trade_rate": "0.005",
+    "first_target_reduce_fraction": "0.5",
+    "trailing_swing_bars_left": 3,
+    "trailing_swing_bars_right": 3,
+    "trailing_atr_multiple": "0.2",
+    "breakeven_after_first_target": true,
+    "max_holding_bars": null
+  },
+  "owner_decision_55": {
+    "status": "owner_confirmed",
+    "decision_owner": "曾玉飞",
+    "decided_at": "2026-12-22",
+    "approved_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "approved_rule_version": "B-v0.1",
+    "approval_of_values": true,
+    "binding_samples": [
+      "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120"
+    ],
+    "decision_ref": "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311"
+  },
+  "owner_decision_56": {
+    "status": "owner_confirmed",
+    "decision_owner": "曾玉飞",
+    "decided_at": "2026-12-22",
+    "approved_snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "approved_rule_version": "B-v0.1",
+    "approval_of_values": true,
+    "binding_samples": [
+      "https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7930101120"
+    ],
+    "decision_ref": "https://github.com/zengyufei/trade-keel/issues/56#issuecomment-7978631345 (issue #56 admission reaffirming https://github.com/zengyufei/trade-keel/issues/55#issuecomment-7976687311)"
+  },
+  "evaluation_55": {
+    "state": "owner_confirmed",
+    "frozen": true,
+    "missing": [],
+    "mismatch": []
+  },
+  "evaluation_56": {
+    "state": "owner_confirmed",
+    "frozen": true,
+    "missing": [],
+    "mismatch": []
+  },
+  "wrong_snapshot_evaluation": {
+    "state": "pending_owner_decision",
+    "frozen": false,
+    "missing": [],
+    "mismatch": [
+      "approved_snapshot_id"
+    ]
+  }
+}

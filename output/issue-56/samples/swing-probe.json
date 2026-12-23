@@ -1,0 +1,58 @@
+{
+  "sample_id": "S56-09-swing-probe",
+  "scenario": "摆动点严格 3+3：中心 index=3，确认 index=6；平高/平低不算。",
+  "input_summary": "8 根已收盘 5m 摆动探针（strict-low / flat-low / strict-high / flat-high）。",
+  "assertions": [
+    {
+      "name": "strict low confirmed",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "name": "flat low not confirmed",
+      "expected": 0,
+      "actual": 0,
+      "passed": true
+    },
+    {
+      "name": "strict high confirmed",
+      "expected": 1,
+      "actual": 1,
+      "passed": true
+    },
+    {
+      "name": "flat high not confirmed",
+      "expected": 0,
+      "actual": 0,
+      "passed": true
+    }
+  ],
+  "swings": {
+    "strict_low": [
+      {
+        "kind": "low",
+        "center_index": 3,
+        "confirm_index": 6,
+        "confirm_time": "2026-01-01T00:35:00Z",
+        "price": "90.00000000"
+      }
+    ],
+    "flat_low": [],
+    "strict_high": [
+      {
+        "kind": "high",
+        "center_index": 3,
+        "confirm_index": 6,
+        "confirm_time": "2026-01-01T00:35:00Z",
+        "price": "95.00000000"
+      }
+    ],
+    "flat_high": []
+  },
+  "confirm_rule": {
+    "center_index": 3,
+    "confirm_index": 6,
+    "confirm_time": "2026-01-01T00:35:00Z"
+  }
+}
