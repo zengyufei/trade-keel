@@ -5,6 +5,7 @@ import { DesktopHost } from '../dist/host/desktop-host.js';
 import { registerHostIpc } from '../dist/main/host-ipc.js';
 import { IPC_CHANNELS, IPC_ERROR_MESSAGES } from '../dist/main/ipc-manifest.js';
 import { RENDERER_CALLABLE_CHANNELS } from '../dist/main/ipc-manifest.js';
+import { findSignalEvidenceSample } from '../dist/trade/signal-evidence-catalog.js';
 import { createEventLog, createTrackingServices } from './helpers.mjs';
 import { createChildFrame, createEvent, createFakeIpcMain, createFrame, createIpcLog } from './ipc-helpers.mjs';
 
@@ -47,6 +48,7 @@ function setup(options = {}) {
       enabled = value;
       return enabled;
     },
+    signalEvidenceSession: options.signalEvidenceSession,
     log: (level, message, fields) => {
       ipcLog.log(level, message, fields);
     },
@@ -273,8 +275,7 @@ test('合成标记不得出现在快照、IPC 错误与日志里', async () => {
   );
 });
 
-test('快照载荷只含契约 §6 字段（跨 IPC 视角）', async () => {
-  const { ipcMain, mainFrame, host } = setup();
+test('快照载荷只含契约 §6 字段（跨 IPC 视角）', async () => {  const { ipcMain, mainFrame, host } = setup();
   await host.start();
   const snapshot = await ipcMain.invoke(IPC_CHANNELS.snapshot, createEvent(mainFrame));
 
@@ -301,4 +302,89 @@ test('快照载荷只含契约 §6 字段（跨 IPC 视角）', async () => {
   const serialized = JSON.stringify(snapshot);
   assert.ok(!serialized.includes('/Users/'));
   assert.ok(!serialized.includes('process.env'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* signal:evidence（#57 / 契约 v1 §4）                                        */
+/* -------------------------------------------------------------------------- */
+
+function createSignalSessionSpy(record) {
+  let calls = 0;
+  return {
+    calls: () => calls,
+    port: {
+      evidence() {
+        calls += 1;
+        return record;
+      },
+    },
+  };
+}
+
+test('signal:evidence：会话未注入回 ipc_internal，不泄露细节', async () => {
+  const { ipcMain, mainFrame } = setup();
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.signalEvidence, createEvent(mainFrame)),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.ok(!error.stack.includes('at '), '主进程堆栈不得跨 IPC 边界');
+      return true;
+    },
+  );
+});
+
+test('signal:evidence：带任何参数即 ipc_bad_args 且不读取会话', async () => {
+  const record = findSignalEvidenceSample('S57-S16');
+  const spy = createSignalSessionSpy(record);
+  const { ipcMain, mainFrame } = setup({ signalEvidenceSession: spy.port });
+
+  for (const args of [['extra'], [{}], [null], [true, false]]) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.signalEvidence, createEvent(mainFrame), ...args),
+      error => {
+        assert.equal(error.code, 'ipc_bad_args');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_bad_args);
+        assert.ok(!error.message.includes('extra'), '错误不得回显被拒参数');
+        return true;
+      },
+    );
+  }
+  assert.equal(spy.calls(), 0, '参数被拒时不得读取信号记录');
+});
+
+test('signal:evidence：错误 sender 回 ipc_forbidden 且不读取会话', async () => {
+  const record = findSignalEvidenceSample('S57-S16');
+  const spy = createSignalSessionSpy(record);
+  const { ipcMain, mainFrame } = setup({ signalEvidenceSession: spy.port });
+
+  const forbidden = [
+    createEvent(createChildFrame(RENDERER_ENTRY_URL, mainFrame)),
+    createEvent(createFrame(RENDERER_ENTRY_URL)),
+    createEvent(null),
+    createEvent(createFrame('http://localhost:5173/index.html')),
+  ];
+  for (const badEvent of forbidden) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.signalEvidence, badEvent),
+      error => {
+        assert.equal(error.code, 'ipc_forbidden');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_forbidden);
+        assert.ok(!error.message.includes('/'), '错误不得回显路径或 URL');
+        return true;
+      },
+    );
+  }
+  assert.equal(spy.calls(), 0, 'sender 被拒时不得读取信号记录');
+});
+
+test('signal:evidence：会话就绪时原样返回固定样本记录（只读、无参数）', async () => {
+  const record = findSignalEvidenceSample('S57-S16');
+  const spy = createSignalSessionSpy(record);
+  const { ipcMain, mainFrame } = setup({ signalEvidenceSession: spy.port });
+
+  const payload = await ipcMain.invoke(IPC_CHANNELS.signalEvidence, createEvent(mainFrame));
+  assert.deepEqual(payload, record, '返回载荷必须原样透传固定样本，不裁剪、不改写');
+  assert.equal(payload.record_id, 'S57-S16');
+  assert.equal(spy.calls(), 1);
 });

@@ -14,6 +14,7 @@
 
 import type { HostSnapshot } from '../host/types';
 import { IPC_CHANNELS, toRendererIpcError } from '../main/ipc-manifest';
+import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
 import type {
   TradeIntentCancelRequest,
   TradeIntentRequest,
@@ -46,6 +47,8 @@ export interface TradeKeelHostApi {
   cancelTradeIntent(request: TradeIntentCancelRequest): Promise<TradeStateResult>;
   /** 减仓 / 平仓。 */
   closeTradePosition(request: TradePositionCloseRequest): Promise<TradeStateResult>;
+  /** 策略 B 信号证据记录（只读；固定样本由主进程选择）。 */
+  getSignalEvidence(): Promise<SignalEvidenceRecord>;
 }
 
 export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
@@ -72,6 +75,7 @@ export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
       invoke<TradeStateResult>(bridge, IPC_CHANNELS.tradeIntentCancel, request),
     closeTradePosition: (request: TradePositionCloseRequest) =>
       invoke<TradeStateResult>(bridge, IPC_CHANNELS.tradePositionClose, request),
+    getSignalEvidence: () => invoke<SignalEvidenceRecord>(bridge, IPC_CHANNELS.signalEvidence),
   };
 }
 

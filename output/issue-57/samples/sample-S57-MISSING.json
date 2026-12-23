@@ -1,0 +1,407 @@
+{
+  "record_id": "S57-MISSING",
+  "output": {
+    "parameter_status": {
+      "state": "pending_owner_decision",
+      "frozen": false,
+      "owner_decision_ref": null
+    },
+    "params": {
+      "key_zone_timeframes": [
+        "1h",
+        "1d"
+      ],
+      "key_zone_sources": [
+        "confirmed_swing_high",
+        "confirmed_swing_low",
+        "previous_utc_day_high",
+        "previous_utc_day_low"
+      ],
+      "swing_left_bars": 3,
+      "swing_right_bars": 3,
+      "swing_strict": true,
+      "key_zone_atr_bar": "1h",
+      "key_zone_atr_period": 14,
+      "key_zone_width_atr_multiple": "0.25",
+      "entry_bar": "5m",
+      "macd_fast": 12,
+      "macd_slow": 26,
+      "macd_signal": 9,
+      "rsi_period": 14,
+      "volume_lookback_bars": 20,
+      "volume_median_ratio": "0.9",
+      "fib_trigger_ratio": "0.236",
+      "fib_first_target_ratio": "0.382",
+      "fib_final_target_ratio": "0.667",
+      "invalidation_new_extreme": true,
+      "invalidation_zone_leave_atr_multiple": "1",
+      "wait_max_5m_bars": 12,
+      "stop_atr_bar": "5m",
+      "stop_atr_period": 14,
+      "stop_atr_multiple": "0.2",
+      "max_stop_distance_ratio": "0.01",
+      "default_risk_per_trade_rate": "0.005",
+      "first_target_reduce_fraction": "0.5",
+      "trailing_swing_bars_left": 3,
+      "trailing_swing_bars_right": 3,
+      "trailing_atr_multiple": "0.2",
+      "breakeven_after_first_target": true,
+      "max_holding_bars": null
+    },
+    "sample_id": "issue55-long-base",
+    "rule_version": "B-v0.1",
+    "semantics_version": "B-v0.1-contract-v1",
+    "snapshot_id": "B-v0.1-research-2040ff951dbca4d8",
+    "conclusion": "PASS",
+    "state": "entry_reconciled",
+    "signal": {
+      "setup_confirm_time": "2026-01-02T00:50:00Z",
+      "trigger_open_time": "2026-01-02T01:45:00Z",
+      "trigger_close_time": "2026-01-02T01:50:00Z",
+      "trigger_index": 309,
+      "wait_bar_index": 12,
+      "submit_time": "2026-01-02T01:50:01.000Z",
+      "fill_time": "2026-01-02T01:50:01.000Z",
+      "direction": "long",
+      "zone": {
+        "source": "previous_utc_day_low",
+        "timeframe": "1d",
+        "source_time": "2026-01-01T00:00:00Z",
+        "confirm_time": "2026-01-02T00:00:00Z",
+        "available_at": "2026-01-02T00:00:00Z",
+        "center_price": "94.50000000",
+        "atr_1h": "2.00000000",
+        "lower": "94.00000000",
+        "upper": "95.00000000"
+      },
+      "previous_extreme": {
+        "kind": "low",
+        "center_open_time": "2026-01-01T22:30:00Z",
+        "center_close_time": "2026-01-01T22:35:00Z",
+        "confirm_time": "2026-01-01T22:50:00Z",
+        "price": "95.00000000",
+        "dif": -0.8968766387278322,
+        "rsi": 14.3241228706936,
+        "volume": "1000.00000000"
+      },
+      "new_extreme": {
+        "kind": "low",
+        "center_open_time": "2026-01-02T00:30:00Z",
+        "center_close_time": "2026-01-02T00:35:00Z",
+        "confirm_time": "2026-01-02T00:50:00Z",
+        "price": "94.00000000",
+        "dif": -0.8094472960189876,
+        "rsi": 14.64801904845882,
+        "volume": "800.00000000"
+      },
+      "macd_divergence": {
+        "direction": "bottom",
+        "previous_extreme": {
+          "kind": "low",
+          "center_open_time": "2026-01-01T22:30:00Z",
+          "center_close_time": "2026-01-01T22:35:00Z",
+          "confirm_time": "2026-01-01T22:50:00Z",
+          "price": "95.00000000",
+          "dif": -0.8968766387278322,
+          "rsi": 14.3241228706936,
+          "volume": "1000.00000000"
+        },
+        "new_extreme": {
+          "kind": "low",
+          "center_open_time": "2026-01-02T00:30:00Z",
+          "center_close_time": "2026-01-02T00:35:00Z",
+          "confirm_time": "2026-01-02T00:50:00Z",
+          "price": "94.00000000",
+          "dif": -0.8094472960189876,
+          "rsi": 14.64801904845882,
+          "volume": "800.00000000"
+        },
+        "previous_price": "95.00000000",
+        "new_price": "94.00000000",
+        "previous_dif": null,
+        "new_dif": null,
+        "price_condition": true,
+        "dif_condition": true,
+        "satisfied": true
+      },
+      "rsi_divergence": {
+        "direction": "bottom",
+        "previous_rsi": 14.3241228706936,
+        "new_rsi": 14.64801904845882,
+        "satisfied": true
+      },
+      "volume_weakening": {
+        "lookback_bars": 20,
+        "previous_volume": "1000.00000000",
+        "new_volume": "800.00000000",
+        "median_20": null,
+        "threshold_ratio": "0.9",
+        "threshold": "900.00000000",
+        "satisfied": true
+      },
+      "signal_grade": "macd_plus_rsi_volume",
+      "fib_anchor_a": "96.45000000",
+      "fib_anchor_b": "94.00000000",
+      "fib_range": "2.45000000",
+      "fib_23_6": "94.57820000",
+      "fib_38_2": "94.93590000",
+      "fib_66_7": "95.63415000",
+      "trigger_threshold": "94.57820000",
+      "target_38_2": "94.94000000",
+      "target_66_7": "95.64000000",
+      "extreme_price": "94.00000000",
+      "swing_price": "94.00000000",
+      "close": "94.6000",
+      "atr_5m": "0.31808771",
+      "stop_buffer": "0.06361754",
+      "stop_raw": "93.93638246",
+      "stop_price": "93.93000000",
+      "limit_price": "94.69000000",
+      "stop_distance_ratio": "0.00802619"
+    },
+    "invalidation": null,
+    "decision_reasons": [
+      "no_macd_divergence",
+      "waiting_trigger",
+      "triggered"
+    ],
+    "rejection_reason": null,
+    "entry": {
+      "order": {
+        "client_order_id": "issue55-long-base-entry",
+        "instId": "BTC-USDT",
+        "side": "buy",
+        "order_type": "limit",
+        "order_state": "filled",
+        "requested_quantity": "0.15800000",
+        "filled_quantity": "0.15800000",
+        "remaining_quantity": "0.00000000",
+        "limit_price": "94.69000000",
+        "average_price": "94.61000000",
+        "total_fee": "0.00747419",
+        "fee_currency": "USDT",
+        "fills": [
+          {
+            "fill_id": "issue55-long-base-entry-f001",
+            "client_order_id": "issue55-long-base-entry",
+            "instId": "BTC-USDT",
+            "side": "buy",
+            "quantity": "0.15800000",
+            "price": "94.61000000",
+            "notional": "14.94838000",
+            "fee_rate": "0.00050000",
+            "fee_amount": "0.00747419",
+            "fee_currency": "USDT",
+            "liquidity": "taker",
+            "filled_at": "2026-01-02T01:50:01.000Z",
+            "slice_index": 0
+          }
+        ],
+        "reason_code": null,
+        "matched_at": "2026-01-02T01:50:01.000Z",
+        "reduce_only": false,
+        "close_position": false
+      },
+      "sizing": {
+        "ok": true,
+        "side": "long",
+        "product": "spot",
+        "quantity": "0.15800000",
+        "quantity_unit": "base",
+        "base_quantity": "0.15800000",
+        "contracts": null,
+        "stop_price": "93.93000000",
+        "stop_distance_ratio": "0.00802619",
+        "price_distance": "0.76000000",
+        "price_loss": "0.12008000",
+        "entry_fee": "0.00748051",
+        "exit_fee": "0.00742047",
+        "stop_slippage": "0.01484094",
+        "funding_buffer": "0.00000000",
+        "per_unit_loss": "0.94824000",
+        "planned_risk": "0.14982192",
+        "notional": "14.96102000",
+        "margin_required": null,
+        "leverage": 1,
+        "taker_fee_rate": "0.00050000",
+        "funding_rate_used": "0.00000000",
+        "funding_settlements": 0,
+        "max_holding_hours": null,
+        "budget_breakdown": {
+          "single_trade_risk_rate": "0.00500000",
+          "single_trade_risk_limit": "5.00000000",
+          "total_risk_limit": "15.00000000",
+          "total_risk_remaining": "15.00000000",
+          "total_risk_remaining_effective": "15.00000000",
+          "sub_budget_remaining": "15.00000000",
+          "user_max_notional": null,
+          "user_max_quantity": null,
+          "available_balance": "1000.00000000",
+          "max_quantity_by_single_trade_risk": "5.27292668",
+          "max_quantity_by_total_risk": "15.81878005",
+          "max_quantity_by_sub_budget": "0.15841165",
+          "max_quantity_by_user_max_notional": null,
+          "max_quantity_by_user_max_quantity": null,
+          "max_quantity_by_available_balance": "10.55026934",
+          "notional_per_unit": "94.69000000",
+          "margin_per_unit": null,
+          "budget_margin_per_unit": null,
+          "sub_budget_occupancy_per_unit": "94.69000000",
+          "available_balance_requirement_per_unit": "94.78431000",
+          "binding_constraint": "sub_budget"
+        }
+      },
+      "quantity": "0.15800000",
+      "average_price": "94.61000000",
+      "protection": {
+        "state": "active",
+        "covered_quantity": "0.15800000",
+        "uncovered_quantity": "0.00000000",
+        "reason_code": null
+      },
+      "gate": {
+        "action": "increase_risk",
+        "allowed": true,
+        "reason_code": null,
+        "uncovered_quantity": null,
+        "position_id": null,
+        "manual_review_required": false
+      }
+    },
+    "exits": [],
+    "same_bar_stop_first": false,
+    "trailing_moves": [],
+    "dust": {
+      "q0": "0.15800000",
+      "sold_quantity": "0.00000000",
+      "remaining_quantity": "0.15800000",
+      "dust_quantity": "0.00000000",
+      "unfilled_exit_quantity": "0.15800000",
+      "reconciled": true,
+      "entries": [
+        {
+          "reason": "unfilled_exit",
+          "quantity": "0.15800000",
+          "plan_id": null
+        }
+      ]
+    },
+    "rule_trace": [
+      "swing_confirm:5m:low:2026-01-01T22:30:00Z:2026-01-01T22:50:00Z",
+      "divergence_bottom:fail_closed:no_previous:2026-01-01T22:50:00Z",
+      "swing_confirm:5m:low:2026-01-02T00:30:00Z:2026-01-02T00:50:00Z",
+      "zone:previous_utc_day_low:1d:2026-01-01T00:00:00Z:2026-01-02T00:00:00Z:2026-01-02T00:00:00Z:2.00000000:94.00000000:94.50000000:95.00000000",
+      "grade:macd_plus_rsi_volume:2026-01-02T00:50:00Z",
+      "setup_confirm:2026-01-02T00:50:00Z",
+      "signal:2026-01-02T01:50:00Z",
+      "submit:2026-01-02T01:50:01.000Z",
+      "entry_order:filled:0.15800000"
+    ],
+    "not_run_reasons": [],
+    "database_dump": [
+      {
+        "table": "orders",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "client_order_id": "issue55-long-base-entry",
+          "intent_id": "issue55-long-base-intent",
+          "exchange_order_id": null,
+          "instId": "BTC-USDT",
+          "side": "buy",
+          "order_type": "limit",
+          "state": "filled",
+          "price": "94.69000000",
+          "quantity": "0.15800000",
+          "filled_quantity": "0.15800000",
+          "average_price": "94.61000000",
+          "fee_total": "0.00747419",
+          "currency": "USDT",
+          "reason_code": null,
+          "created_at": "2026-01-02T01:50:01.000Z",
+          "updated_at": "2026-01-02T01:50:01.000Z"
+        }
+      },
+      {
+        "table": "fills",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "fill_id": "issue55-long-base-entry-f001",
+          "client_order_id": "issue55-long-base-entry",
+          "instId": "BTC-USDT",
+          "side": "buy",
+          "quantity": "0.15800000",
+          "price": "94.61000000",
+          "notional": "14.94838000",
+          "fee_rate": "0.00050000",
+          "fee_amount": "0.00747419",
+          "fee_currency": "USDT",
+          "liquidity": "taker",
+          "filled_at": "2026-01-02T01:50:01.000Z"
+        }
+      },
+      {
+        "table": "positions",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "position_id": "pos-issue55-long-base-entry",
+          "instId": "BTC-USDT",
+          "base_ccy": "BTC",
+          "quote_ccy": "USDT",
+          "ownership": "strategy",
+          "direction": "long",
+          "state": "open",
+          "quantity": "0.15800000",
+          "average_entry_price": "94.61000000",
+          "realized_pnl": "0.00000000",
+          "margin": "14.94838000",
+          "leverage": "1.00000000",
+          "opened_at": "2026-01-02T01:50:01.000Z",
+          "updated_at": "2026-01-02T01:50:01.000Z"
+        }
+      },
+      {
+        "table": "protections",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "protection_id": "8805ce54f088c9293195f56b19741b74",
+          "position_id": "pos-issue55-long-base-entry",
+          "kind": "stop_loss",
+          "state": "active",
+          "quantity": "0.15800000",
+          "trigger_price": "93.93000000",
+          "confirmation_source": "sandbox_sim",
+          "exchange_order_id": null,
+          "reason_code": null,
+          "created_at": "2026-01-02T01:50:01.000Z",
+          "updated_at": "2026-01-02T01:50:01.000Z"
+        }
+      },
+      {
+        "table": "ledger_entries",
+        "row": {
+          "mode": "sandbox",
+          "account_id": "acct_issue_55",
+          "entry_id": "issue55-long-base-entry-f001-fee",
+          "entry_type": "fee",
+          "amount": "-0.00747419",
+          "currency": "USDT",
+          "instId": "BTC-USDT",
+          "reference_id": "issue55-long-base-entry-f001",
+          "occurred_at": "2026-01-02T01:50:01.000Z",
+          "created_at": "2026-01-02T01:50:01.000Z"
+        }
+      }
+    ]
+  },
+  "observation": null,
+  "context": {
+    "instId": "BTC-USDT",
+    "bar": "5m",
+    "instrument_provenance": "synthetic_fixture",
+    "kline_jump": "preview_only"
+  }
+}

@@ -30,6 +30,7 @@ import type { SenderPolicy } from './ipc-boundary';
 import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { isTradeIpcErrorCode } from './ipc-manifest';
 import type { IpcArgSchema } from './ipc-manifest';
+import type { SignalEvidenceSessionPort } from './signal-evidence-session';
 import type { TradeSessionPort } from './trade-session';
 
 export interface IpcMainLike {
@@ -53,6 +54,11 @@ export interface HostIpcOptions {
    * 会话未就绪时可以不给：此时交易通道一律回 `ipc_internal`，不泄露任何细节。
    */
   readonly tradeSession?: TradeSessionPort;
+  /**
+   * 信号证据只读会话（契约 v1 §4 的 `signal:evidence` 通道）。
+   * 未注入时该通道一律回 `ipc_internal`，不泄露任何细节。
+   */
+  readonly signalEvidenceSession?: SignalEvidenceSessionPort;
   /** 主进程内部日志出口；内容必须先过 redact.ts。 */
   readonly log?: (
     level: HostIpcLogLevel,
@@ -150,6 +156,14 @@ export function registerHostIpc(options: HostIpcOptions): void {
           requireTradeSession(options).closePosition(validated as TradePositionCloseRequest),
       ),
   );
+
+  ipcMain.handle(
+    IPC_CHANNELS.signalEvidence,
+    (event, ...args) =>
+      guard(options, IPC_CHANNELS.signalEvidence, 'none', event, args, () =>
+        requireSignalEvidenceSession(options).evidence(),
+      ),
+  );
 }
 
 /**
@@ -244,6 +258,14 @@ function requireTradeSession(options: HostIpcOptions): TradeSessionPort {
     throw new IpcBoundaryError(IPC_ERROR_CODES.internal);
   }
   return options.tradeSession;
+}
+
+/** 取信号证据会话；没有就绪时按内部错误处理。 */
+function requireSignalEvidenceSession(options: HostIpcOptions): SignalEvidenceSessionPort {
+  if (!options.signalEvidenceSession) {
+    throw new IpcBoundaryError(IPC_ERROR_CODES.internal);
+  }
+  return options.signalEvidenceSession;
 }
 
 function logRejection(

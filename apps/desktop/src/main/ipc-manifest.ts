@@ -14,6 +14,7 @@
  */
 
 import type { HostSnapshot } from '../host/types';
+import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
 import type {
   TradeIntentResult,
   TradeSnapshot,
@@ -35,6 +36,7 @@ export const IPC_CHANNELS = {
   tradeIntentSubmit: 'trade:intent-submit',
   tradeIntentCancel: 'trade:intent-cancel',
   tradePositionClose: 'trade:position-close',
+  signalEvidence: 'signal:evidence',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -60,7 +62,8 @@ export type IpcReturnType =
   | 'void'
   | 'TradeSnapshot'
   | 'TradeIntentResult'
-  | 'TradeStateResult';
+  | 'TradeStateResult'
+  | 'SignalEvidenceRecord';
 
 /** 返回类型 → 实际 TS 类型的映射，保证清单与实现类型不会脱节。 */
 export interface IpcReturnTypeMap {
@@ -70,6 +73,7 @@ export interface IpcReturnTypeMap {
   readonly TradeSnapshot: TradeSnapshot;
   readonly TradeIntentResult: TradeIntentResult;
   readonly TradeStateResult: TradeStateResult;
+  readonly SignalEvidenceRecord: SignalEvidenceRecord;
 }
 
 export interface IpcChannelSpec {
@@ -167,6 +171,14 @@ export const IPC_MANIFEST: readonly IpcChannelSpec[] = [
     args: 'trade_position_close',
     returns: 'TradeStateResult',
     preloadMethod: 'closeTradePosition',
+  },
+  {
+    channel: IPC_CHANNELS.signalEvidence,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'none',
+    returns: 'SignalEvidenceRecord',
+    preloadMethod: 'getSignalEvidence',
   },
 ];
 
