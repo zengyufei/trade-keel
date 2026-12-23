@@ -25,6 +25,29 @@
         <p class="shell__subtitle">Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008）</p>
       </header>
 
+      <section class="panel" id="signal-evidence-panel" aria-labelledby="signal-evidence-heading">
+        <div class="panel__head">
+          <h2 id="signal-evidence-heading">策略 B 信号证据（只读）</h2>
+        </div>
+        <div id="signal-evidence-record-id" class="signal-identity-host"></div>
+        <p class="hint">
+          一条确定性回放输出 = 一条信号记录；面板只排版证据、触发时效与原因分层，不提供任何交易动作。
+        </p>
+        <div id="signal-freeze-banner" class="signal-freeze-banner" data-state="research_baseline_not_frozen"></div>
+        <div
+          id="signal-verdict"
+          class="signal-verdict"
+          data-verdict="unknown"
+          data-tone="idle"
+          aria-live="polite"
+        ></div>
+        <div id="signal-trigger" class="signal-trigger"></div>
+        <div id="signal-evidence-stack" class="signal-evidence-stack"></div>
+        <div id="signal-reasons" class="signal-reasons"></div>
+        <div id="signal-version" class="signal-version"></div>
+        <p id="signal-evidence-status" class="signal-evidence-status" role="status"></p>
+      </section>
+
       <section class="panel" aria-labelledby="trade-positions-heading">
         <div class="panel__head">
           <h2 id="trade-positions-heading">持仓视图</h2>

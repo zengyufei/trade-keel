@@ -2,7 +2,7 @@
 
 | 项 | 值 |
 |---|---|
-| 契约版本 | v1（初版，可施工） |
+| 契约版本 | v1.1（v1 勘误：固定样本数 12→11，见 §13） |
 | 日期 | 2026-12-23 |
 | 原事项 | zengyufei/trade-keel #57（REQ-T4-03），PMBot 派单 |
 | 设计输入 | `~/.orca/bots/designbot/deliveries/trade-keel-57/02_spec/display-spec.md` v1.0（PMBot 已归档 issue #57 comment 7980156282）、`design-brief.md`、`OPEN_QUESTIONS.md`、`01_evidence/research-facts.md` |
@@ -154,7 +154,7 @@ export interface SignalEvidenceRecord {
 
 新增 `apps/desktop/src/trade/signal-evidence-catalog.ts`，导出 `SIGNAL_EVIDENCE_SAMPLES: readonly SignalEvidenceRecord[]` 与 `DEFAULT_SIGNAL_SAMPLE_ID = 'S57-S16'`、`findSignalEvidenceSample(id?)`。**catalog 是运行时唯一数据源**；`output/issue-57/samples/*.json` 由 `generate-samples.mjs` 从 `dist/trade/signal-evidence-catalog.js` 生成（#55 同款做法），测试断言 catalog 与 JSON 深相等，杜绝漂移。
 
-12 条样本（`record_id` = 环境变量取值）：
+11 条样本（`record_id` = 环境变量取值；§5 表为准）：
 
 | record_id | 来源 | 期望 verdict | 冻结变体 | 用途 / 关键断言 |
 |---|---|---|---|---|
@@ -252,7 +252,7 @@ S21-entry-risk-stop-too-wide          217cb536ac2919c01aac280e7c43caad18978b0178
 | 文件 | 动作 |
 |---|---|
 | `apps/desktop/src/trade/signal-evidence-contract.ts` | 新增（仅类型，§2 原文） |
-| `apps/desktop/src/trade/signal-evidence-catalog.ts` | 新增（12 样本，§5） |
+| `apps/desktop/src/trade/signal-evidence-catalog.ts` | 新增（11 样本，§5） |
 | `apps/desktop/src/main/signal-evidence-session.ts` | 新增（session + env 解析） |
 | `apps/desktop/src/main/ipc-manifest.ts` | 改（§4 一行 + 类型映射） |
 | `apps/desktop/src/main/host-ipc.ts` | 改（handler + 可选注入） |
@@ -279,7 +279,7 @@ S21-entry-risk-stop-too-wide          217cb536ac2919c01aac280e7c43caad18978b0178
 | `apps/desktop/src/renderer/index.html` | 改（§7 骨架） |
 | `apps/desktop/src/renderer/renderer.css` | 改（语义别名 + 面板样式） |
 | `apps/desktop/test/signal-presentation.test.mjs` | 新增（verdict 优先级、冻结派生、词典、缺项） |
-| `apps/desktop/test/renderer-signal-evidence.test.mjs` | 新增（12 样本真渲染断言 A1–A10） |
+| `apps/desktop/test/renderer-signal-evidence.test.mjs` | 新增（11 样本真渲染断言 A1–A10） |
 | `output/issue-57/UI-CHECKS.md`、`TEST-RESULTS.md`、`screenshots/*.png` | 新增 |
 
 分阶段提交（阶段 1 一个 commit、阶段 2 一个 commit，均说明改哪些文件/实现什么/如何验证）；阶段 1 完成后 BackendBot 先跑 `npm run typecheck && npm test` 自证，再交 FrontendBot 接手，**不得**由 BackendBot 收尾前端文件。
@@ -300,7 +300,7 @@ S21-entry-risk-stop-too-wide          217cb536ac2919c01aac280e7c43caad18978b0178
 | A6 | `S57-S17`：R2 标题「失效原因（过程原因 · 非拒单）」，类型「等待超时（12 根 5m 内未触发）」，`01:50 UTC`、`01:45 UTC`、`309`；无 R1 | 同上 |
 | A7 | `S57-S21`：R1 标题「拒单原因（领域码 · §9.2）」、`risk_stop_too_wide`、分组「风险」、中文「止损距离过宽」；R3 标题「过程 / 决策原因（汇总 · 非拒单 · 非当前状态判定）」；R1/R3 不同容器 | 同上 |
 | A8 | `S57-S16`（pending）/`S57-FROZEN-OWNER`/`S57-FREEZE-UNKNOWN` 三态横幅、页脚徽章与 `data-state` 一致；全页按钮集合仅含回查/重试/原生 summary，无下单类词 | 同上 + presentation 单测 |
-| A9 | 12 样本逐个渲染无异常；`S57-CONFLICT` 出现「数据不一致：信号记录与硬条件结论冲突，按未成立展示」且无「满足入场条件」；catalog/JSON/issue-55 output 深相等 | catalog 测试 + renderer |
+| A9 | 11 样本逐个渲染无异常；`S57-CONFLICT` 出现「数据不一致：信号记录与硬条件结论冲突，按未成立展示」且无「满足入场条件」；catalog/JSON/issue-55 output 深相等 | catalog 测试 + renderer |
 | A10 | 全页文本不含 `胜率|收益率|概率|期望|置信度|评分|已验证最优|已批准默认|推荐参数|买入建议`；DOM 无 button 文本匹配 `买|卖|下单|平仓|撤单|确认入场|提交委托` | 同上 |
 
 另（`signal-presentation.test.mjs`）：verdict 六种取值全覆盖，含 S20 优先级、S34 场景（构造 `rejection_reason='protection_unconfirmed' + entry_reconciled` → `rejected`）、观察误用 → `unknown`；冻结映射 4 分支；词典键集合 = 29/12/7/4/3/4；`isMissing` 边界。
@@ -315,7 +315,7 @@ S21-entry-risk-stop-too-wide          217cb536ac2919c01aac280e7c43caad18978b0178
 output/issue-57/
   CONTRACT-v1.md
   README.md          # 基线、来源 sha256、env 表、命令
-  SAMPLES.md         # 12 样本：record_id/来源/期望 verdict/核对点
+  SAMPLES.md         # 11 样本：record_id/来源/期望 verdict/核对点
   samples/           # 12 个 SignalEvidenceRecord JSON（生成物）
   samples/generate-samples.mjs
   UI-CHECKS.md       # A1–A10 人看记录 + 截图索引（FrontendBot）
@@ -353,4 +353,5 @@ output/issue-57/
 
 | 版本 | 日期 | 变更 | 理由 |
 |---|---|---|---|
-| v1 | 2026-12-23 | 初版：G-01…G-07 定死、数据/IPC 契约、12 样本、派生与文案、白名单、A1–A10 断言、证据落位、冻结与复核流程 | 消费设计规范 v1.0，交实现分流 |
+| v1 | 2026-12-23 | 初版：G-01…G-07 定死、数据/IPC 契约、样本、派生与文案、白名单、A1–A10 断言、证据落位、冻结与复核流程 | 消费设计规范 v1.0，交实现分流 |
+| v1.1 | 2026-12-23 | 勘误：正文「12 条样本」改为 11 条（与 §5 表一致；不增补第 12 条）；BackendBot 阶段 1 已按 11 条实现（head da5a1f2，11 个 sample-S57-*.json） | 阶段 1 汇报指出契约内部不一致；ArchBot 复核确认以 §5 表为准，不改数据范围 |
