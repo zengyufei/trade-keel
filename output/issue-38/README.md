@@ -16,7 +16,9 @@
 - 工作分支：`trade-keel-38-time-gate`（worktree `trade-keel-38-time-gate`）
 - 实现提交 head：`f420157756d320d3270189ff772956a76cb01b8e`
 - 实现提交 tree：`eba951051c894107dad7f9aa70cbf53f02e50ba2`
-- 本 README 的 head/tree 回填提交仅改本文件，不改变实现提交的代码内容；本地提交，不 push。
+- 最终本地交付提交（复核非语义修正）head：`19887097f039c0aac5ca7b3f35b6dc4e2c5d5c7a`
+- 最终本地交付提交（复核非语义修正）tree：`39a875e7c3721c9c72038258ff8082ef93f95e1c`
+- 本条 README 回填提交仅改本文件，不改变上述两个提交的代码内容；本地提交，不 push。
 
 ## 结论
 
