@@ -18,7 +18,9 @@ import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
 import {
   AutoOpenOwnerStore,
+  CapitalBudgetBook,
   Decimal,
+  ManualDesk,
   SandboxExecutor,
   StrategyBEntry,
   STRATEGY_B_RULE_VERSION,
@@ -27,6 +29,7 @@ import {
   buildBuyLimitPrice,
   planEntry,
   makeScope,
+  toRiskStateRow,
 } from '../dist/trade/index.js';
 import { buildDeterministicTradingAccount } from './replay-helpers.mjs';
 
@@ -180,6 +183,25 @@ function executeManual(repository, base = 'BTC', source = 'manual_sandbox', stra
   });
 }
 
+/** 用共享 CapitalBudgetBook 落一笔 swing 占用到唯一 `risk_state` 行（模拟另一策略的既有占用）。 */
+function seedSharedSwingOccupancy(db, { commitment_id, amount, actor }) {
+  const book = new CapitalBudgetBook(SCOPE, { initial_capital: '1000', reserve_ratio: '0.329' });
+  const snapshot = book.commitOccupancy(SCOPE, {
+    bucket: 'swing', amount, commitment_id, source: 'order', reference_id: commitment_id,
+    actor, request_id: `req-${commitment_id}`, occurred_at: at(0),
+  });
+  new TradeRepository(db, SCOPE).upsertRiskState(SCOPE, toRiskStateRow(SCOPE, snapshot, {
+    day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: 'none', updated_at: at(0),
+  }));
+  return snapshot;
+}
+
+function assertSingleRiskLedger(db) {
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM risk_state WHERE mode = ? AND account_id = ?`,
+    [SCOPE.mode, SCOPE.account_id]).count, 1);
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name LIKE '%budget%'`).count, 0);
+}
+
 test('#58 A6/S58-05a owner 缺省为 A，B 触发只展示：零意图零订单零账本', context => {
   const { db } = fixture(context);
   const calls = [];
@@ -249,6 +271,27 @@ test('#58 S58-03 预算不足：owner=B 时仍用同一账本，拒绝 risk_budg
     [SCOPE.mode, SCOPE.account_id]).count, 1);
 });
 
+test('#58 A8 共用预算：A 侧 swing 占用后 B 看到同一减少余量，只有一条 risk_state', context => {
+  const { db } = fixture(context);
+  setOwner(db, 'strategy_b', 'req-owner-shared-a-first');
+  // 用与 A 相同的 CapitalBudgetBook → toRiskStateRow 路径落一笔 A 侧 swing 占用。
+  const bookSnapshot = seedSharedSwingOccupancy(db, {
+    commitment_id: 'a-swing-commitment', amount: '313.9', actor: 'strategy_a',
+  });
+  assert.equal(bookSnapshot.occupancy.swing_remaining.toString(), '0.10000000');
+  const calls = [];
+  const result = createEntry(db, calls).enter(input({ request: 'req-b-after-a-swing' }));
+  assert.equal(result.intent.state, 'risk_rejected');
+  assert.equal(result.intent.reason_code, 'risk_budget_exhausted');
+  assert.equal(result.order, null);
+  assert.equal(calls.length, 0);
+  // 唯一账本行：A 的占用仍在，B 未新建第二账本。
+  assertSingleRiskLedger(db);
+  const riskState = new TradeRepository(db, SCOPE).getRiskState(SCOPE);
+  assert.equal(riskState.day_reserved, '0.00000000');
+  assert.equal(riskState.swing_reserved, '313.90000000');
+});
+
 test('#58 S58-04 时间禁入：owner=B 时仍走同一准入判定，拒绝 time_window_blocked 且不提交', context => {
   const { db } = fixture(context);
   setOwner(db, 'strategy_b', 'req-owner-time');
@@ -288,6 +331,53 @@ test('#58 A13 策略 B 与 A 同权授权：未授权产品拒绝 product_unauth
   assert.equal(result.intent.state, 'risk_rejected');
   assert.equal(result.intent.reason_code, 'product_unauthorized');
   assert.equal(calls.length, 0);
+});
+
+test('#58 A9 owner=B 不影响既有减仓/平仓：ManualDesk 全平与比例减仓均成功', context => {
+  const { db } = fixture(context);
+  setOwner(db, 'strategy_b', 'req-owner-manual-close');
+  const repository = new TradeRepository(db, SCOPE);
+  const desk = new ManualDesk({
+    repository, executor: new SandboxExecutor(repository), scope: SCOPE,
+    instruments: [instrumentFor()], now: () => at(0),
+  });
+  const opened = desk.submit({
+    client_order_id: '58b-manual-open', instId: 'BTC-USDT', side: 'buy', order_type: 'market',
+    quantity: '0.010', reference_price: '100',
+  });
+  assert.equal(opened.state, 'filled');
+  assert.ok(opened.position);
+
+  // 比例减仓（0.010 × 0.5 → 0.005）不受 owner 影响。
+  const reduced = desk.closePosition({ position_id: opened.position.position_id, fraction: '0.5' });
+  assert.equal(reduced.state, 'filled');
+  assert.equal(reduced.fills[0].quantity, '0.00500000');
+  assert.equal(repository.getPosition(SCOPE, opened.position.position_id).state, 'closing');
+
+  // 全平不受 owner 影响。
+  const closed = desk.closePosition({ position_id: opened.position.position_id });
+  assert.equal(closed.state, 'filled');
+  assert.equal(repository.getPosition(SCOPE, opened.position.position_id).state, 'closed');
+  assert.equal(desk.verifyConsistency().ok, true);
+  assert.equal(new AutoOpenOwnerStore(db, SCOPE).resolve(), 'strategy_b');
+});
+
+test('#58 A14 owner=A 时连续两笔 B 信号均零意图零订单零账本', context => {
+  const { db } = fixture(context);
+  const calls = [];
+  const first = createEntry(db, calls).enter(input({ request: 'req-b-owner-a-1' }));
+  assert.deepEqual(first, { kind: 'display_only', reason: 'auto_open_owner_not_strategy_b' });
+  const second = createEntry(db, calls).enter(input({
+    close: at(1000), now: at(30000), suffix: OTHER_SUFFIX, request: 'req-b-owner-a-2',
+  }));
+  assert.deepEqual(second, { kind: 'display_only', reason: 'auto_open_owner_not_strategy_b' });
+  assert.equal(calls.length, 0);
+  const after = counts(db);
+  assert.equal(after.order_intents, 0);
+  assert.equal(after.orders, 0);
+  assert.equal(after.fills, 0);
+  assert.equal(after.ledger_entries, 0);
+  assert.equal(after.risk_state, 0);
 });
 
 const OCCUPANCY_CASES = [

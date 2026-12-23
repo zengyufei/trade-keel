@@ -42,10 +42,12 @@
 | 命令 | 结果 |
 | :--- | :--- |
 | `npm run typecheck` | exit 0（无输出错误） |
-| `npm test` | exit 0；776/776 pass；`scan:ipc` / `scan:storage` / `scan:trade` 各 0 违规 |
+| `npm test` | exit 0；780/780 pass；`scan:ipc` / `scan:storage` / `scan:trade` 各 0 违规 |
 | `npm run evidence:marker` | exit 0；合成标记未出现在快照、IPC 错误、主进程日志与渲染进程 DOM |
 
-基线（同一 worktree，开工前 `8c8e162`）：`npm test` 749/749、typecheck/扫描/marker 全绿。本票后 **776 = 749 + 27**。详见 `TEST-RESULTS.md`。
+基线（同一 worktree，开工前 `8c8e162`）：`npm test` 749/749、typecheck/扫描/marker 全绿。本票后 **780 = 749 + 31**。详见 `TEST-RESULTS.md`。
+
+冻结前补齐的 A8/A9/A14 只新增测试与证据，**未改生产代码**：A8 双向共用预算（A→B 与 B→A）、A9 owner 非 A 时 ManualDesk 减仓/平仓仍成功、A14 owner=A 时连续两笔 B 信号均零意图。
 
 ## 3. 样本
 

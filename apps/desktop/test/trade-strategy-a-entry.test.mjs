@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { AutoOpenOwnerStore, buildBuyLimitPrice, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
+import { AutoOpenOwnerStore, buildBuyLimitPrice, CapitalBudgetBook, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, toRiskStateRow, TradeRepository } from '../dist/trade/index.js';
+import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
 const OTHER = makeScope('sandbox', 'acct_other');
@@ -49,11 +50,11 @@ function fixture(context) {
   return { db, open };
 }
 
-function sizingFor({ product, close, stop }) {
+function sizingFor({ product, close, stop, subBudget = '357' }) {
   const result = planEntry({
     product, side: 'long', plan_price: buildBuyLimitPrice(Decimal.parse(close), Decimal.parse('0.01')).toString(),
     stop_price: stop, tick_size: '0.01', lot_size: '0.001', min_qty: '0.001', taker_fee_rate: '0.0005',
-    equity: '671', total_risk_remaining: '10', sub_budget_remaining: '357', available_balance: '1000',
+    equity: '671', total_risk_remaining: '10', sub_budget_remaining: subBudget, available_balance: '1000',
     user_limits: { max_quantity: '3' }, leverage: 1,
     ...(product === 'perp' ? { contract_value: '1', max_holding_hours: 24,
       funding: { rate_latest_settled: '0.0001', rate_estimated: '0.0001', interval_hours: 8 } } : {}),
@@ -565,6 +566,46 @@ test('#58 缺省 owner 解析为 strategy_a，A 入场行为不变', context => 
   assert.equal(result.kind, 'intent');
   assert.equal(result.intent.state, 'filled');
   assert.equal(calls.length, 1);
+});
+
+function swingCandidate({ base = 'BTC', product = 'spot', now = at(29999) } = {}) {
+  const baseCandidate = candidate({ base, product, now });
+  return {
+    ...baseCandidate, setup: 'v0.2', setup_id: `anchor-${baseCandidate.entry.instrument.instId}`,
+    entry: {
+      ...baseCandidate.entry, bucket: 'swing',
+      sizing: sizingFor({ product, close: '100', stop: '99.50', subBudget: '314' }),
+    },
+  };
+}
+
+test('#58 A8 反向：B 侧 swing 占用后 A 看到同一减少余量并拒绝，只有一条 risk_state', context => {
+  const { db } = fixture(context);
+  // B 侧占用走同一 CapitalBudgetBook → toRiskStateRow 路径，落到唯一 risk_state 行。
+  const book = new CapitalBudgetBook(SCOPE, { initial_capital: '1000', reserve_ratio: '0.329' });
+  const snapshot = book.commitOccupancy(SCOPE, {
+    bucket: 'swing', amount: '313.9', commitment_id: 'b-swing-commitment', source: 'order',
+    reference_id: 'b-swing-commitment', actor: 'strategy_b', request_id: 'req-b-swing', occurred_at: at(0),
+  });
+  assert.equal(snapshot.occupancy.swing_remaining.toString(), '0.10000000');
+  new TradeRepository(db, SCOPE).upsertRiskState(SCOPE, toRiskStateRow(SCOPE, snapshot, {
+    day_anchor: '671', week_anchor: '671', high_water: '1000', halt_flags: 'none', updated_at: at(0),
+  }));
+  assert.equal(new AutoOpenOwnerStore(db, SCOPE).resolve(), 'strategy_a');
+  const calls = [];
+  const result = createEntry(db, calls).enter(batch({ candidates: [swingCandidate()] }));
+  assert.equal(result.kind, 'intent');
+  assert.equal(result.intent.state, 'risk_rejected');
+  assert.equal(result.intent.reason_code, 'risk_budget_exhausted');
+  assert.equal(result.order, null);
+  assert.equal(calls.length, 0);
+  // 唯一账本行，无第二账本表；B 的占用未被 A 清除或重写。
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM risk_state WHERE mode = ? AND account_id = ?`,
+    [SCOPE.mode, SCOPE.account_id]).count, 1);
+  assert.equal(db.get(`SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name LIKE '%budget%'`).count, 0);
+  const riskState = new TradeRepository(db, SCOPE).getRiskState(SCOPE);
+  assert.equal(riskState.day_reserved, '0.00000000');
+  assert.equal(riskState.swing_reserved, '313.90000000');
 });
 
 test('#58 owner 非 A 时 A 入场只展示：零意图、零订单、零账本变更、回执 reason_code 为 null', context => {
