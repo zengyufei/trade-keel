@@ -7,7 +7,8 @@
 - 分支：`feat/issue-58`（从 `origin/main` 基线 `8c8e162bf0dbce596bf93faa23b9356db9775115` 新建，未 rebase/squash 既有历史）
 - 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
 - 冻结前补齐提交：`6ecd8283424ab47a3164b3dca64c27d7bab69caa`（tree `1d5a8835b60579e689eb7656ffa684ef7f7ddf4a`，只加 A8/A9/A14 测试与证据，未改生产代码）
-- 证据回填提交：本文件所在提交（仅补记 head/tree 与 docs 表数量口径，不改代码；`git log -1 --format='%H %T'` 可查）
+- 最终冻结产物 head：`2ea7b3bb18d225e08f17ec4891858082225a5e56`（tree `5e7fe938d31b5990773e586c92b12fad054eb819`）
+- 本次 README 回填提交：仅文档，head/tree 以 `git log -1 --format='%H %T'` 为准
 - 数据边界：全部用例与样本为受控合成 fixture；不含真实账户凭证、API Key、交易所数据或绝对路径；B 仅走本地沙盘撮合。
 
 ## 1. 变更文件（契约 §3.1 白名单逐文件）
@@ -63,4 +64,5 @@
 - 基线：`8c8e162bf0dbce596bf93faa23b9356db9775115`
 - 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
 - 冻结前补齐提交：`6ecd8283424ab47a3164b3dca64c27d7bab69caa`（tree `1d5a8835b60579e689eb7656ffa684ef7f7ddf4a`）
+- 最终冻结产物 head：`2ea7b3bb18d225e08f17ec4891858082225a5e56`（tree `5e7fe938d31b5990773e586c92b12fad054eb819`）
 - 分支：`feat/issue-58`（工作树 `trade-keel-58-auto-owner`）
