@@ -5,7 +5,8 @@
 - 原事项：zengyufei/trade-keel #58（REQ-T4-04 / FN-5.6）
 - 实现契约：`CONTRACT-v1.md`（与 `/tmp/archbot-trade-keel-58-contract-v1.md` 逐字一致，`cmp` 通过；sha256 `5d0213d4579e86f1595b27269087515125ebcc0b5cde5142516a497b2d54bca3`）
 - 分支：`feat/issue-58`（从 `origin/main` 基线 `8c8e162bf0dbce596bf93faa23b9356db9775115` 新建，未 rebase/squash 既有历史）
-- 实现提交：**见本文件末尾「提交记录」**（后续证据提交会回填该 SHA 与 tree）
+- 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
+- 证据回填提交：本文件所在提交（仅补记 head/tree，不改代码；`git log -1 --format='%H %T'` 可查）
 - 数据边界：全部用例与样本为受控合成 fixture；不含真实账户凭证、API Key、交易所数据或绝对路径；B 仅走本地沙盘撮合。
 
 ## 1. 变更文件（契约 §3.1 白名单逐文件）
@@ -57,5 +58,5 @@
 ## 5. 提交记录
 
 - 基线：`8c8e162bf0dbce596bf93faa23b9356db9775115`
-- 实现提交：回填于提交说明更新（见 `git log feat/issue-58`）
-- 分支：`feat/issue-58`
+- 实现提交：`9639f10788e677d23ceb2238f9d4284fd58f7564`（tree `2368f1cc9a5c10e7d62aea741fa96799439b021f`）
+- 分支：`feat/issue-58`（工作树 `trade-keel-58-auto-owner`）
