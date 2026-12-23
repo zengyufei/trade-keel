@@ -226,6 +226,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 | `audit_events` | `(mode, account_id, event_id)` | 追加写，不更新不删除 |
 | `risk_state` | `(mode, account_id)` | `T`、`r`、`day_reserved`/`swing_reserved`、`day_anchor`/`week_anchor`（日初/周初 E，`TEXT NOT NULL`，见 §5.3）、`high_water`、`halt_flags`、`updated_at` |
 | `instrument_authorizations` | `(mode, account_id, base_ccy, product)` | 存在行表示该账户授权该基础币的该产品；`product` 仅 `spot` / `perp`。按作用域独立存储，不含策略或交易所凭证 |
+| `auto_open_owner` | `(mode, account_id)` | 唯一自动开仓所有者；`owner ∈ none \| strategy_a \| strategy_b`，缺行按 `strategy_a` 解析（#58） |
 | `schema_migrations` | `version` | Up/Down 记录、校验和、应用时间 |
 
 - 金额/价格/数量/费率为 `TEXT` 十进制；时间 `TEXT` RFC3339 UTC。
@@ -238,7 +239,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 - #20 按自身 AC 预建最小 `order_intents` 与 `audit_events` 两张表（测试数据，不触发下单）；T2 迁移只**加列**，不改这两张表既有列名与语义。
 - 其余 9 张业务表（`trading_accounts`、`orders`、`fills`、`positions`、`protections`、`exit_plans`、`ledger_entries`、`risk_state`、`instrument_authorizations`）由 T2 增量迁移创建，加在 #20 的 runner 之上。
 - 不得另建迁移目录、不得另建第二张 `schema_migrations`；任何一方都不得重复 `CREATE TABLE` 已由对方创建的表。
-- 表数量：12 张（11 张业务表 + `schema_migrations`）。`app_config` / `short_cache` 是本地基础设施表，不计入此契约口径。
+- 表数量：13 张（12 张业务表 + `schema_migrations`，含 `instrument_authorizations` 与 `auto_open_owner`）。`app_config` / `short_cache` 是本地基础设施表，不计入此契约口径。
 - `instrument_authorizations` 由增量 Up 迁移创建，主键 `(mode, account_id, base_ccy, product)`，`base_ccy` 存大写规范值，`product` 限制为 `spot` / `perp`。该迁移为已存在的每条 `trading_accounts` 记录插入 BTC/ETH × `spot`/`perp` 四种固定授权；不得依赖账户无授权记录时的全开默认值。新账户创建须在同一事务中插入相同四条固定授权。任何其他币种/产品组合只有显式插入授权行后才允许新增风险。
 - 授权查询无匹配行一律按未授权处理（包括固定组合缺行）；迁移/账户创建保证正常账户拥有四条固定行，缺失固定行须 fail closed 并报告一致性问题，不能隐式补授权。Down 迁移仅在 `instrument_authorizations` 无数据时删除表；有授权行则拒绝回滚并保留数据。版本化迁移与校验和仍由唯一 runner 管理。
 
@@ -317,7 +318,7 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 ### 9.3 过程追踪 `rule_trace`（非领域码）
 
-`rule_trace` 是策略 A **扫描与结算的过程留痕**，回答「为什么没做 / 为什么这样做」。它落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`），元素形如 `<动词>:<参数>`（如 `expired:<bar>`、`intake:1h:<close_time>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）。它是流水，**不是** SQLite 表（§8 表数量固定为 12 张），**不是** §9.2 的领域码：不得写入 `reason_code`，不得当作拒绝原因对外暴露。与 `audit_events`（§9.1，审计事件）并行但不同层。
+`rule_trace` 是策略 A **扫描与结算的过程留痕**，回答「为什么没做 / 为什么这样做」。它落在回放输出 `ReplayOutput.rule_trace`（`readonly string[]`），元素形如 `<动词>:<参数>`（如 `expired:<bar>`、`intake:1h:<close_time>`、`signal:<trigger_close_time>`、`submit:<submit_time>`）。它是流水，**不是** SQLite 表（§8 表数量固定为 13 张），**不是** §9.2 的领域码：不得写入 `reason_code`，不得当作拒绝原因对外暴露。与 `audit_events`（§9.1，审计事件）并行但不同层。
 
 - **领域码的唯一出口是 `rejection_reason`**；`rule_trace` 只回答「怎么走到这一步的」。
 - **两种到期在 `rule_trace` 上可分辨**：setup 到期（§10.4）只有 `expired:<bar>`，**没有** `signal:` / `submit:`；30 秒提交超时（§6）一定有 `signal:<trigger_close_time>` 与 `submit:<submit_time>`。

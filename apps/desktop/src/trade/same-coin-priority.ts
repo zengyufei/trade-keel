@@ -166,7 +166,7 @@ export function deriveProduct(instId: string): SameCoinProduct {
  * - `external`：外部 / OKX App 侧登记仓位；
  * - `unknown`：无法归属（**按占用处理**，宁可少开仓，不可多开仓）。
  */
-export type SameCoinAttribution = 'strategy_a' | 'manual' | 'external' | 'unknown';
+export type SameCoinAttribution = 'strategy_a' | 'strategy_b' | 'manual' | 'external' | 'unknown';
 
 /**
  * 归属解析端口：由主进程注入（#30 的手动台账 / 策略台账登记表）。
@@ -211,6 +211,7 @@ function parsePayload(payload: string): Record<string, unknown> {
 function payloadAttribution(payload: Record<string, unknown>): SameCoinAttribution {
   if (payload.source === 'manual_sandbox' || payload.source === 'manual') return 'manual';
   if (payload.source === 'external') return 'external';
+  if (payload.source === 'strategy_b' || payload.strategy_version === 'B-v0.1') return 'strategy_b';
   if (payload.strategy_version === 'A-v0.1' || payload.strategy_version === 'A-v0.2') return 'strategy_a';
   return 'unknown';
 }
@@ -393,6 +394,9 @@ export function readSameCoinOccupancy(
     if (sources.has('strategy_a') && versions.size === 1) {
       if (versions.has('A-v0.1')) return { attribution: 'strategy_a', setup: 'v0.1' };
       if (versions.has('A-v0.2')) return { attribution: 'strategy_a', setup: 'v0.2' };
+    }
+    if (sources.has('strategy_b') && versions.size === 1 && versions.has('B-v0.1')) {
+      return { attribution: 'strategy_b', setup: null };
     }
     return UNKNOWN_POSITION_SOURCE;
   }
@@ -603,6 +607,9 @@ function nonAOccupancyReason(attribution: SameCoinAttribution, kind: SameCoinOcc
   if (attribution === 'external') {
       return kind === 'position' ? 'occupied_by_external_position' : 'occupied_by_external_order';
   }
+  if (attribution === 'strategy_b') {
+      return kind === 'position' ? 'occupied_by_position' : 'occupied_by_intent';
+  }
   return 'occupied_by_unknown_attribution';
 }
 
@@ -612,6 +619,9 @@ function nonAAttributionLabel(attribution: SameCoinAttribution): string {
   }
   if (attribution === 'external') {
     return '外部';
+  }
+  if (attribution === 'strategy_b') {
+    return '策略 B';
   }
   return '归属未知的';
 }

@@ -920,3 +920,38 @@ test('#44 v0.2 回放输出（等待回踩）接入后抢占 v0.1 待触发状�
     },
   );
 });
+
+// ================================================== #58 策略 B 归属
+
+test('#58 策略 B 未对清意图占用同币，归属识别且 detail 写明策略 B', () => {
+  withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
+    seedIntent(repository, SCOPE, '44-intent-b-pending', {
+      source: 'strategy_b', strategy_version: 'B-v0.1', instId: SPOT, side: 'buy',
+    });
+    const occupancy = readSameCoinOccupancy(driver, SCOPE, 'BTC');
+    assert.equal(occupancy.a_occupied, false);
+    assert.equal(occupancy.intents[0].attribution, 'strategy_b');
+    const decision = decide({ occupancy, candidates: [candidate()] });
+    assert.equal(decision.entry_allowed, false);
+    assert.equal(decision.reason, 'occupied_by_intent');
+    assert.match(decision.outcomes[0].detail, /策略 B/);
+  });
+});
+
+test('#58 策略 B 持仓从成交意图归属识别，占用理由为 occupied_by_position', () => {
+  withReplayDatabase({ scope: SCOPE, tradingAccount: true }, ({ driver, repository }) => {
+    const order = execution(SPOT, 'strategy-b');
+    seedIntent(repository, SCOPE, order.intent_id, {
+      source: 'strategy_b', strategy_version: 'B-v0.1', instId: SPOT, side: 'buy',
+    });
+    new SandboxExecutor(repository).execute(order);
+    const occupancy = readSameCoinOccupancy(driver, SCOPE, 'BTC');
+    assert.equal(occupancy.non_a_attributions.includes('strategy_b'), true);
+    assert.equal(occupancy.positions[0].attribution, 'strategy_b');
+    assert.equal(occupancy.positions[0].setup, null);
+    const decision = decide({ occupancy, candidates: [candidate()] });
+    assert.equal(decision.entry_allowed, false);
+    assert.equal(decision.reason, 'occupied_by_position');
+    assert.match(decision.outcomes[0].detail, /策略 B/);
+  });
+});

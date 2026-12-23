@@ -1,0 +1,41 @@
+{
+  "sample_id": "S58-02",
+  "title": "同币已有占用时策略 B 只展示，不产生 B 意图",
+  "owner": "strategy_b",
+  "action": {
+    "entry": "strategy_b",
+    "base_ccy": "BTC",
+    "product": "spot"
+  },
+  "cases": [
+    {
+      "occupancy": "a_position",
+      "expected": { "kind": "display_only", "reason": "occupied_by_position" }
+    },
+    {
+      "occupancy": "a_unsettled_intent",
+      "expected": { "kind": "display_only", "reason": "occupied_by_intent" }
+    },
+    {
+      "occupancy": "manual_position",
+      "expected": { "kind": "display_only", "reason": "occupied_by_manual_position" }
+    },
+    {
+      "occupancy": "manual_unsettled_order",
+      "expected": { "kind": "display_only", "reason": "occupied_by_manual_order" }
+    },
+    {
+      "occupancy": "external_position",
+      "expected": { "kind": "display_only", "reason": "occupied_by_external_position" }
+    },
+    {
+      "occupancy": "unknown_attribution",
+      "expected": { "kind": "display_only", "reason": "occupied_by_unknown_attribution" }
+    }
+  ],
+  "invariants": [
+    "不产生 B 意图",
+    "不减少既有仓位",
+    "减仓/平仓/撤单路径不受所有者影响"
+  ]
+}

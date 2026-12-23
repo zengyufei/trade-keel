@@ -21,6 +21,7 @@ import {
   migrateDown,
   migrateUp,
 } from '../dist/storage/index.js';
+import { AutoOpenOwnerStore, makeScope } from '../dist/trade/index.js';
 
 const T2_TABLES = [
   'trading_accounts',
@@ -32,6 +33,7 @@ const T2_TABLES = [
   'ledger_entries',
   'risk_state',
   'instrument_authorizations',
+  'auto_open_owner',
 ];
 
 const PREEXISTING_TABLES = [
@@ -68,11 +70,11 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(new Set(versions).size, versions.length);
   assert.equal(versions[0], 1);
   assert.equal(versions[1], 2);
-  assert.equal(LATEST_SCHEMA_VERSION, 5);
+  assert.equal(LATEST_SCHEMA_VERSION, 6);
 
   const latest = MIGRATIONS.find((migration) => migration.version === LATEST_SCHEMA_VERSION);
   assert.ok(latest);
-  assert.equal(latest.name, '005_protection_demo_confirmation_source');
+  assert.equal(latest.name, '006_auto_open_owner');
 
   for (const statement of latest.up) {
     for (const table of PREEXISTING_TABLES) {
@@ -101,16 +103,16 @@ test('#62：版本 5 把保护确认来源扩到三值（exchange / sandbox_sim 
   driver.close();
 });
 
-test('Up：一次迁移到版本 5，9 张表全部 STRICT，主键与唯一键符合契约', () => {
+test('Up：一次迁移到版本 6，10 张 T2 表全部 STRICT，主键与唯一键符合契约', () => {
   const driver = open(tempDbPath());
   const result = migrateUp(driver);
-  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5]);
-  assert.equal(result.to, 5);
+  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5, 6]);
+  assert.equal(result.to, 6);
 
   // 幂等：再跑一次不改变版本。
   const again = migrateUp(driver);
   assert.equal(again.alreadyUpToDate, true);
-  assert.equal(again.to, 5);
+  assert.equal(again.to, 6);
 
   const tables = driver
     .all(`SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -120,14 +122,14 @@ test('Up：一次迁移到版本 5，9 张表全部 STRICT，主键与唯一键�
   for (const table of [...T2_TABLES, ...PREEXISTING_TABLES]) {
     assert.ok(byName.has(table), `缺少表 ${table}`);
   }
-  // 契约 §8 的「12 张表」口径 = 11 张业务表（9 张 T2 + #20 的 order_intents/audit_events）
+  // 契约 §8 的「13 张表」口径 = 12 张业务表（10 张 T2 + #20 的 order_intents/audit_events）
   // + schema_migrations；#20 的 app_config / short_cache 是本地基础设施表，不计入该口径。
   const contractBusinessTables = [...T2_TABLES, 'order_intents', 'audit_events'];
-  assert.equal(contractBusinessTables.length, 11);
+  assert.equal(contractBusinessTables.length, 12);
   const contractTables = tables.filter(
     (row) => contractBusinessTables.includes(row.name) || row.name === 'schema_migrations',
   );
-  assert.equal(contractTables.length, 12, '契约 §8 口径：11 张业务表 + schema_migrations = 12');
+  assert.equal(contractTables.length, 13, '契约 §8 口径：12 张业务表 + schema_migrations = 13');
   assert.ok(byName.has('app_config'));
   assert.ok(byName.has('short_cache'));
   for (const table of T2_TABLES) {
@@ -228,15 +230,15 @@ test('只追加触发器：fills / ledger_entries 的 UPDATE 与 DELETE 被拒�
   driver.close();
 });
 
-test('Down：逆序回滚到版本 3，只删授权表；其他表保留', () => {
+test('Down：逆序回滚到版本 3，删所有者与授权表；其他表保留', () => {
   const driver = open(tempDbPath());
   migrateUp(driver);
   const result = migrateDown(driver, 3);
-  assert.deepEqual(result.revertedVersions, [5, 4]);
+  assert.deepEqual(result.revertedVersions, [6, 5, 4]);
   assert.equal(result.to, 3);
 
   const names = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
-  for (const table of T2_TABLES.slice(-1)) {
+  for (const table of ['instrument_authorizations', 'auto_open_owner']) {
     assert.equal(names.includes(table), false, `${table} 应已回滚`);
   }
   for (const table of PREEXISTING_TABLES) {
@@ -333,4 +335,86 @@ test('LocalDatabase.open 自动迁移到版本 3；Down 有数据经 CLI 口径�
   assert.equal(database.status().currentVersion, LATEST_SCHEMA_VERSION);
   assert.deepEqual(database.countDataRows().filter((entry) => T2_TABLES.includes(entry.table)).length, 0);
   database.close();
+});
+
+// ================================================== #58 v6 auto_open_owner
+
+test('#58 v6：auto_open_owner 为 STRICT，主键 (mode, account_id)、外键与 owner CHECK 正确', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const sql = String(
+    driver.get(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auto_open_owner'`)?.sql ?? '',
+  );
+  assert.match(sql, /\) STRICT$/);
+  assert.match(sql, /PRIMARY KEY \(mode, account_id\)/);
+  assert.match(sql, /REFERENCES trading_accounts \(mode, account_id\)/);
+  assert.match(sql, /CHECK \(owner IN \('none', 'strategy_a', 'strategy_b'\)\)/);
+  // Up 只建表，不写默认行。
+  assert.equal(driver.get(`SELECT COUNT(*) AS count FROM auto_open_owner`)?.count, 0);
+  // CHECK / 外键实际生效（foreign_keys = ON 由驱动保证）。
+  const now = '2026-12-23T00:00:00Z';
+  driver.run(
+    `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['sandbox', 'acct_v6_check', '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+  );
+  assert.throws(() => driver.run(
+    `INSERT INTO auto_open_owner (mode, account_id, owner, updated_at) VALUES ('sandbox', 'acct_v6_check', 'strategy_c', ?)`,
+    [now],
+  ), error => error.code === 'storage_sql_error' && /CHECK constraint failed/.test(error.detail.reason));
+  assert.throws(() => driver.run(
+    `INSERT INTO auto_open_owner (mode, account_id, owner, updated_at) VALUES ('sandbox', 'acct_v6_missing', 'strategy_a', ?)`,
+    [now],
+  ), error => error.code === 'storage_sql_error' && /FOREIGN KEY constraint failed/.test(error.detail.reason));
+  driver.close();
+});
+
+test('#58 v6 Down：有任意行时整版本回滚报错且库不变；空表可回滚并重升', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const now = '2026-12-23T00:00:00Z';
+  driver.run(
+    `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ['sandbox', 'acct_owner', '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+  );
+  new AutoOpenOwnerStore(driver, makeScope('sandbox', 'acct_owner'))
+    .set('strategy_b', { actor: 'user', request_id: 'req-v6-owner', occurred_at: now });
+
+  assert.throws(() => migrateDown(driver, 5), error => {
+    assert.equal(error.code, 'storage_migration_failed');
+    return true;
+  });
+  // 事务回滚后行仍在、版本仍是 6。
+  assert.equal(driver.get(`SELECT owner FROM auto_open_owner WHERE account_id = 'acct_owner'`)?.owner, 'strategy_b');
+  assert.equal(driver.get(`SELECT version FROM schema_migrations WHERE version = 6`)?.version, 6);
+
+  driver.run(`DELETE FROM auto_open_owner`);
+  assert.equal(migrateDown(driver, 5).to, 5);
+  assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'auto_open_owner'`), undefined);
+  const reup = migrateUp(driver);
+  assert.deepEqual(reup.appliedVersions, [6]);
+  assert.equal(reup.to, 6);
+  driver.close();
+});
+
+test('#58 隔离：两个账户的 owner 读写不串，跨作用域访问抛 trade_scope_violation', () => {
+  const driver = open(tempDbPath());
+  migrateUp(driver);
+  const now = '2026-12-23T00:00:00Z';
+  const alpha = makeScope('sandbox', 'acct_owner_alpha');
+  const beta = makeScope('sandbox', 'acct_owner_beta');
+  for (const scope of [alpha, beta]) {
+    driver.run(
+      `INSERT INTO trading_accounts (mode, account_id, display_name, venue, connection_state, base_currency, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [scope.mode, scope.account_id, '样本', 'sandbox_sim', 'connected', 'USDT', now, now],
+    );
+  }
+  const alphaStore = new AutoOpenOwnerStore(driver, alpha);
+  const betaStore = new AutoOpenOwnerStore(driver, beta);
+  assert.equal(alphaStore.resolve(), 'strategy_a');
+  alphaStore.set('strategy_b', { actor: 'user', request_id: 'req-alpha-owner', occurred_at: now });
+  assert.equal(alphaStore.read(), 'strategy_b');
+  assert.equal(betaStore.read(), null);
+  assert.equal(betaStore.resolve(), 'strategy_a');
+  assert.throws(() => alphaStore.assertScope(beta), error => error.code === 'trade_scope_violation');
+  driver.close();
 });

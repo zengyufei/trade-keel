@@ -1,0 +1,21 @@
+{
+  "sample_id": "S58-03",
+  "title": "共用账本余量不足时策略 B 被拒，不提交",
+  "owner": "strategy_b",
+  "shared_ledger": {
+    "day_budget": "357",
+    "swing_budget": "314",
+    "swing_reserved": "314"
+  },
+  "action": {
+    "entry": "strategy_b",
+    "base_ccy": "BTC",
+    "product": "spot"
+  },
+  "expected": { "kind": "risk_rejected", "reason_code": "risk_budget_exhausted" },
+  "invariants": [
+    "不提交本地撮合",
+    "只有一条 risk_state 行",
+    "不出现 B 专属额度或第二账本"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "sample_id": "S58-04",
+  "title": "时间禁入时段内策略 B 被拒，信号仍可展示",
+  "owner": "strategy_b",
+  "action": {
+    "entry": "strategy_b",
+    "base_ccy": "BTC",
+    "product": "spot",
+    "trigger_close_at": "2026-12-16T20:59:50.000Z",
+    "now": "2026-12-16T21:00:00.000Z"
+  },
+  "expected": { "kind": "risk_rejected", "reason_code": "time_window_blocked" },
+  "invariants": [
+    "B 信号仍可展示（回执与意图留存）",
+    "不提交本地撮合"
+  ]
+}

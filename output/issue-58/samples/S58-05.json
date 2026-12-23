@@ -1,0 +1,23 @@
+{
+  "sample_id": "S58-05",
+  "title": "非所有者或未武装时策略 B 不产生任何执行",
+  "cases": [
+    {
+      "owner": "strategy_a",
+      "owner_source": "缺省",
+      "armed": true,
+      "expected": { "kind": "display_only", "reason": "auto_open_owner_not_strategy_b" }
+    },
+    {
+      "owner": "strategy_b",
+      "owner_source": "显式",
+      "armed": false,
+      "expected": { "kind": "risk_rejected", "reason_code": "risk_trading_disarmed" }
+    }
+  ],
+  "invariants": [
+    "无入场意图",
+    "无订单",
+    "无交易所写入（本票仅沙盘）"
+  ]
+}

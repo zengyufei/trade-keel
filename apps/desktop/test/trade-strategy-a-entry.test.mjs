@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { migrateUp, SqliteDriver } from '../dist/storage/index.js';
-import { buildBuyLimitPrice, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';
-import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
+import { AutoOpenOwnerStore, buildBuyLimitPrice, Decimal, InstrumentAuthorization, makeScope, planEntry, replayStrategyAV01, SandboxExecutor, StrategyAEntry, TradeRepository } from '../dist/trade/index.js';import { buildDeterministicTradingAccount, buildFixedSmokeCandles } from './replay-helpers.mjs';
 
 const SCOPE = makeScope('sandbox', 'acct_entry');
 const OTHER = makeScope('sandbox', 'acct_other');
@@ -554,4 +553,34 @@ test('只有 risk.reject 的请求重试仍可触发停机', context => {
   const retried = lossEntry(db).enter(batch({ close: at(2000), now: at(30001), suffix: '01HQZX9K7F3M2N8P4Q6R1S0T7V', request }));
   assert.equal(retried.intent.reason_code, 'risk_daily_stop');
   assert.deepEqual(riskAudits(db, request).map(row => row.reason_code), ['risk_daily_stop']);
+});
+
+// ================================================== #58 唯一自动开仓所有者闸门
+
+test('#58 缺省 owner 解析为 strategy_a，A 入场行为不变', context => {
+  const { db } = fixture(context);
+  assert.equal(new AutoOpenOwnerStore(db, SCOPE).resolve(), 'strategy_a');
+  const calls = [];
+  const result = createEntry(db, calls).enter(batch());
+  assert.equal(result.kind, 'intent');
+  assert.equal(result.intent.state, 'filled');
+  assert.equal(calls.length, 1);
+});
+
+test('#58 owner 非 A 时 A 入场只展示：零意图、零订单、零账本变更、回执 reason_code 为 null', context => {
+  const { db } = fixture(context);
+  new AutoOpenOwnerStore(db, SCOPE).set('strategy_b', {
+    actor: 'user', request_id: 'req-owner-b', occurred_at: at(0),
+  });
+  const calls = [];
+  const result = createEntry(db, calls).enter(batch({ request: 'req-a-display-only' }));
+  assert.deepEqual(result, { kind: 'display_only', reason: 'auto_open_owner_not_strategy_a' });
+  assert.equal(calls.length, 0);
+  // 2 条审计 = owner 切换 config.change + 本次展示回执；意图/订单/成交/账本/风控状态均为 0
+  assert.deepEqual(counts(db), { order_intents: 0, orders: 0, fills: 0, ledger_entries: 0, audit_events: 2, risk_state: 0 });
+  assert.deepEqual(new TradeRepository(db, SCOPE).listAuditEvents(SCOPE, { request_id: 'req-owner-b' }).map(row => row.action), ['config.change']);
+  const receipt = new TradeRepository(db, SCOPE).listAuditEvents(SCOPE, { request_id: 'req-a-display-only' })[0];
+  assert.equal(receipt.action, 'risk.reject');
+  assert.equal(receipt.reason_code, null);
+  assert.equal(receipt.after_state, JSON.stringify({ kind: 'display_only', reason: 'auto_open_owner_not_strategy_a' }));
 });

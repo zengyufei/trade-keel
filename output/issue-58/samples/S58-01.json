@@ -1,0 +1,38 @@
+{
+  "sample_id": "S58-01",
+  "title": "所有者切换被既有持仓/未终态意图/未决订单阻断",
+  "owner_before": "strategy_a",
+  "action": {
+    "set_owner": "strategy_b",
+    "actor": "user",
+    "request_id": "req-owner-switch"
+  },
+  "cases": [
+    {
+      "blocker": "strategy_position_open",
+      "expected": {
+        "code": "owner_switch_blocked",
+        "detail": { "position_count": 1, "intent_count": 0, "order_count": 0 }
+      }
+    },
+    {
+      "blocker": "nonterminal_intent",
+      "expected": {
+        "code": "owner_switch_blocked",
+        "detail": { "position_count": 0, "intent_count": 1, "order_count": 0 }
+      }
+    },
+    {
+      "blocker": "open_order",
+      "expected": {
+        "code": "owner_switch_blocked",
+        "detail": { "position_count": 0, "intent_count": 1, "order_count": 1 }
+      }
+    }
+  ],
+  "invariants": [
+    "拒绝不改 owner，不写 config.change 审计",
+    "不自动撤单、不自动平仓、持仓归属不变",
+    "清理占用后同一 request_id 可成功并只写一条 config.change 审计"
+  ]
+}
