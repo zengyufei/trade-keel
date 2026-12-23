@@ -10,9 +10,9 @@
 | 基线 `origin/main` | `3a56c02d076fd29b79143cd14764bb46a7602761`（#38 合入后） |
 | 工作分支 | `zengyufei/trade-keel-39-closeout` |
 | 工作区 | `/Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-39-closeout` |
-| 实现提交 head | 回填中（见「提交身份回填」） |
-| 实现提交 tree | 回填中（见「提交身份回填」） |
-| 实现提交父提交 | 回填中（见「提交身份回填」） |
+| 实现提交 head | `dc18b7826b8c33380460dea4664294a28a4ac112` |
+| 实现提交 tree | `aa77a779407941fd995017cc2e7cc40bc95f17ed` |
+| 实现提交父提交 | `3a56c02d076fd29b79143cd14764bb46a7602761`（= 基线） |
 
 开工前核对：`git rev-parse HEAD` = `3a56c02d076fd29b79143cd14764bb46a7602761`（与契约基线一致，基线不符即停）。
 未使用本地旧 checkout `/Users/Zhuanz1/orca/trade-keel`（其 HEAD 停在过期提交 `adbfea6`）。
@@ -144,8 +144,10 @@ node --test test/trade-audit-paths.test.mjs test/trade-audit-entry-parity.test.m
 
 ## 提交身份回填
 
-实现提交 head / tree / 父提交见下（提交后回填，回填提交只改本文件与 `audit-coverage-inventory.md` 的身份行，不改代码内容；本地提交，不 push、不建 PR、不关票）。
+实现提交 head / tree / 父提交（本地提交，不 push、不建 PR、不关票）：
 
-- 实现提交 head：回填中
-- 实现提交 tree：回填中
-- 实现提交父提交：`3a56c02d076fd29b79143cd14764bb46a7602761`
+- 实现提交 head：`dc18b7826b8c33380460dea4664294a28a4ac112`
+- 实现提交 tree：`aa77a779407941fd995017cc2e7cc40bc95f17ed`
+- 实现提交父提交：`3a56c02d076fd29b79143cd14764bb46a7602761`（= 基线 `origin/main`）
+
+本回填提交只改证据包的身份行，不改代码内容。
