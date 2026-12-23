@@ -14,7 +14,9 @@
 
 - 基线提交：`c8ea1c241d3e9f775dfcfeebea758d07dd205cf7`（`origin/main` 当时 head）
 - 工作分支：`trade-keel-38-time-gate`（worktree `trade-keel-38-time-gate`）
-- 实现提交 head/tree：见本票第二条 docs 提交的回填（首个实现提交为 squash 前本地提交，不 push）。
+- 实现提交 head：`f420157756d320d3270189ff772956a76cb01b8e`
+- 实现提交 tree：`eba951051c894107dad7f9aa70cbf53f02e50ba2`
+- 本 README 的 head/tree 回填提交仅改本文件，不改变实现提交的代码内容；本地提交，不 push。
 
 ## 结论
 
