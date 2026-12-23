@@ -32,7 +32,9 @@ function makeSession(mode, accountId) {
   driver.open();
   migrateUp(driver);
   driver.close();
-  return { session: new TradeSession({ mode, accountId, databaseFilePath: filePath }), filePath };
+  return { session: new TradeSession({ mode, accountId, databaseFilePath: filePath,
+    // 固定在时间禁入窗口之外的时刻：合成时钟证据随 now 生成，避免用例受真实墙钟窗口影响。
+    now: () => '2026-12-08T00:00:00Z' }), filePath };
 }
 function setup(session) {
   const ipcMain = createFakeIpcMain();
@@ -117,7 +119,21 @@ test('四个交易通道都已注册；交易快照是只读白名单', async ()
       'positions',
       'updated_at',
       'venue',
+      'time_gate',
     ].sort());
+    assert.deepEqual(Object.keys(snapshot.time_gate).sort(), [
+      'blocked',
+      'clock_source',
+      'clock_status',
+      'domain_code',
+      'enabled',
+      'observed_at',
+      'reason',
+      'unlock_at_beijing',
+    ]);
+    assert.equal(snapshot.time_gate.enabled, true, '缺行默认启用');
+    assert.equal(snapshot.time_gate.clock_status, 'trusted');
+    assert.equal(snapshot.time_gate.clock_source, 'synthetic_fixture');
     const text = JSON.stringify(snapshot);
     assert.ok(!text.includes('/Users/'), '快照不得含家目录路径');
     assert.ok(!text.includes('sqlite'), '快照不得含数据库路径');

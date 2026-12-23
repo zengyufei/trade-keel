@@ -1,0 +1,23 @@
+{
+  "sample_id": "S38-05",
+  "title": "时钟缺失 / 过期 / 超前 / 偏差超限 / 同步不健康 / 日程异常一律 fail closed",
+  "action": { "now": "2026-12-16T21:00:00.000Z" },
+  "cases": [
+    { "name": "missing", "evidence": null },
+    { "name": "unknown_source", "evidence": { "source": "browser_clock", "observed_at": "2026-12-16T21:00:00.000Z", "synced_at": "2026-12-16T21:00:00.000Z", "sync_healthy": true, "offset_ms": "0" } },
+    { "name": "observed_stale", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T20:59:00.000Z", "synced_at": "2026-12-16T20:59:00.000Z", "sync_healthy": true, "offset_ms": "0" } },
+    { "name": "observed_future", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T21:00:03.000Z", "synced_at": "2026-12-16T21:00:00.000Z", "sync_healthy": true, "offset_ms": "0" } },
+    { "name": "unhealthy", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T21:00:00.000Z", "synced_at": "2026-12-16T21:00:00.000Z", "sync_healthy": false, "offset_ms": "0" } },
+    { "name": "offset_exceeded", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T21:00:00.000Z", "synced_at": "2026-12-16T21:00:00.000Z", "sync_healthy": true, "offset_ms": "2500" } },
+    { "name": "sync_stale", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T21:00:00.000Z", "synced_at": "2026-12-16T20:54:00.000Z", "sync_healthy": true, "offset_ms": "0" } },
+    { "name": "schedule_invalid", "now": "not-a-time", "evidence": { "source": "host_synced", "observed_at": "2026-12-16T21:00:00.000Z", "synced_at": "2026-12-16T21:00:00.000Z", "sync_healthy": true, "offset_ms": "0" } }
+  ],
+  "expected": {
+    "blocked": true,
+    "reason": "clock_unavailable",
+    "domain_code": "unknown_state_reconcile_required",
+    "unlock_at_beijing": null,
+    "clock_status": "unavailable"
+  },
+  "invariants": ["不为任何候选推算解锁", "减仓 / 平仓 / 撤单仍可用", "清扫仍执行"]
+}

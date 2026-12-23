@@ -20,6 +20,7 @@
 import { ACCOUNT_ID_PATTERN, TRADING_MODES } from './modes';
 import type { TradingMode } from './modes';
 import type { PositionSource, ProtectionStatus } from './position-view';
+import type { TimeGateReason } from './time-gate-service';
 
 /** 十进制字符串字面量：不含符号、不含指数、不含千分位。 */
 const DECIMAL_STRING = /^\d+(?:\.\d+)?$/;
@@ -127,6 +128,18 @@ export interface TradeBudgetView {
   readonly realized_pnl: string;
 }
 
+/** 时间禁入只读视图（#38 G-05）：九字段最小契约，逐字段白名单进 IPC。 */
+export interface TradeTimeGateView {
+  readonly enabled: boolean;
+  readonly blocked: boolean;
+  readonly reason: TimeGateReason;
+  readonly unlock_at_beijing: string | null;
+  readonly clock_status: 'trusted' | 'unavailable';
+  readonly clock_source: string | null;
+  readonly observed_at: string | null;
+  readonly domain_code: 'time_window_blocked' | 'unknown_state_reconcile_required' | null;
+}
+
 /** 交易快照（只读、字段白名单）。 */
 export interface TradeSnapshot {
   readonly mode: TradingMode;
@@ -152,6 +165,8 @@ export interface TradeSnapshot {
   /** 委托 / 持仓 / 资金占用 / 账本是否自洽。 */
   readonly consistency_ok: boolean;
   readonly consistency_issues: readonly string[];
+  /** 时间禁入状态（#38，只读）。 */
+  readonly time_gate: TradeTimeGateView;
 }
 
 /** 提交委托的返回。 */

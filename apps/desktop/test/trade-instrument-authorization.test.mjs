@@ -14,7 +14,10 @@ const open = {
 test('手动未授权新增风险在本地执行前被拒绝；缺真实 request_id 时不伪造审计', () => {
   withReplayDatabase(({ driver, repository }) => {
     const desk = new ManualDesk({ repository, executor: new SandboxExecutor(repository),
-      scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now });
+      scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now,
+      time_gate: () => ({ enabled: true, blocked: false, reason: 'open', domain_code: null,
+        unlock_at_beijing: null, clock: { status: 'trusted', source: 'synthetic_fixture',
+          observed_at: now, offset_ms: '0' } }) });
     assert.throws(() => desk.submit(open), { code: 'product_unauthorized' });
     assert.deepEqual(desk.snapshot().orders, []);
     assert.deepEqual(desk.snapshot().positions, []);
@@ -63,7 +66,10 @@ test('缺少固定 BTC/ETH 授权时对账报告明确的一致性问题', () =>
     driver.run(`DELETE FROM instrument_authorizations WHERE mode = ? AND account_id = ? AND base_ccy = 'BTC' AND product = 'spot'`,
       [DEFAULT_REPLAY_SCOPE.mode, DEFAULT_REPLAY_SCOPE.account_id]);
     const desk = new ManualDesk({ repository, executor: new SandboxExecutor(repository),
-      scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now });
+      scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now,
+      time_gate: () => ({ enabled: true, blocked: false, reason: 'open', domain_code: null,
+        unlock_at_beijing: null, clock: { status: 'trusted', source: 'synthetic_fixture',
+          observed_at: now, offset_ms: '0' } }) });
     const report = desk.verifyConsistency();
     assert.equal(report.ok, false);
     assert.ok(report.issues.some(issue => issue.kind === 'instrument_authorization_fixed_missing' && issue.detail.includes('BTC:spot')));

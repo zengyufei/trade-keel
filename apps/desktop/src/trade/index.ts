@@ -418,6 +418,38 @@ export {
 } from './manual-desk';
 
 export {
+  listPendingEntryOrders,
+  type PendingEntryOrderRow,
+} from './pending-entry-orders';
+
+export {
+  TimeGateService,
+  TimeGateSettings,
+  evaluateTimeGate,
+  type TimeGateClockView,
+  type TimeGateDomainCode,
+  type TimeGateEvaluateInput,
+  type TimeGateReason,
+  type TimeGateResult,
+  type TimeGateServiceOptions,
+  type TimeGateSetEnabledOptions,
+} from './time-gate-service';
+
+export {
+  CLOCK_FUTURE_TOLERANCE_MS,
+  CLOCK_MAX_OBSERVATION_AGE_MS,
+  CLOCK_MAX_OFFSET_MS,
+  CLOCK_MAX_SYNC_AGE_MS,
+  TRUSTED_CLOCK_SOURCES,
+  createSyntheticClockEvidence,
+  parseTrustedInstant,
+  verifyTrustedClock,
+  type TrustedClockEvidence,
+  type TrustedClockPort,
+  type TrustedClockSource,
+} from './trusted-clock';
+
+export {
   MODE_DESCRIPTIONS,
   describeModeAccount,
   readModeSnapshot,
@@ -469,6 +501,7 @@ export {
   type TradeSide,
   type TradeSnapshot,
   type TradeStateResult,
+  type TradeTimeGateView,
 } from './trade-ipc-contract';
 
 export {
