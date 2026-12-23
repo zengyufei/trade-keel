@@ -37,6 +37,7 @@
 | `trade:intent-submit` | renderer → main | `invoke` | 恰好一个 `TradeIntentRequest`（§10.3） | `{client_intent_id, state, message}` | 提交一笔本地模拟委托；模式/账户由主进程会话决定 |
 | `trade:intent-cancel` | renderer → main | `invoke` | 恰好一个 `{client_intent_id}`（§10.3） | `{state, message}` | 撤销未成交完的委托；未知意图不重复发单 |
 | `trade:position-close` | renderer → main | `invoke` | 恰好一个 `TradePositionCloseRequest`（§10.3） | `{state, message}` | 减仓/平仓；只允许 sandbox，且只针对已登记归属的持仓 |
+| `signal:evidence` | renderer → main | `invoke` | 无 | `SignalEvidenceRecord`（§10.5） | 只读策略 B 信号证据记录（固定样本，由主进程按 `TRADEKEEL_SIGNAL_SAMPLE` 选择）；会话未就绪回 `ipc_internal` |
 
 约束：
 
@@ -70,6 +71,7 @@
 | `trade:intent-submit` | 恰好一个参数，字段严格等于 §10.3 `TradeIntentRequest` 白名单；未知字段/类型不符/数量或价格不是十进制字符串 | `ipc_bad_args` |
 | `trade:intent-cancel` | 恰好一个参数，字段严格等于 `{client_intent_id}` | `ipc_bad_args` |
 | `trade:position-close` | 恰好一个参数，字段严格等于 `TradePositionCloseRequest` 白名单；`fraction` 是 `(0,1]` 的十进制字符串 | `ipc_bad_args` |
+| `signal:evidence` | 不接受任何参数 | `ipc_bad_args` |
 
 - 错误不得引用被拒参数的值（避免把凭证或路径带进 UI/日志）。
 - 未注册通道不得被误接到已有 handler；用 fake `ipcMain` 断言「未注册即无 handler」。
@@ -248,3 +250,46 @@ TradePositionCloseRequest
 - IPC 层稳定码只有 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；领域错误走领域码（如 `trade_mode_not_executable`、`trade_scope_violation`、`trade_entity_not_found`、`trade_below_min_qty`），两者不得混写。
 - 不把「未知委托状态」洗成成功：超时、回报延迟、重复回报只查单/查成交对账，不盲目重发；字段 `state` 保持可解释状态。
 - 本版所有四通道只在本地模拟账本执行；`demo` / `live` 的展示不代表已接入 OKX 虚拟盘或实盘。
+
+## 10.5 `signal:evidence` 返回字段白名单（#57 / REQ-T4-03）
+
+> 契约来源：`output/issue-57/CONTRACT-v1.md` §2/§4。只读通道，无写通道、无推送订阅；**不复用** `trade:*`。
+> 固定样本目录、样本切换（`TRADEKEEL_SIGNAL_SAMPLE`）与固定样本口径见该契约 §5（表内 11 条；正文「12 条」与表的差异已在 `output/issue-57/README.md` §6 记录，待 ArchBot 复核）；ArchBot 复审后才可定稿。
+
+`signal:evidence` 的载荷只允许下列字段，多一个都不行；`output` 是唯一领域事实，**原样透传**，不裁剪、不聚合、不改写：
+
+```text
+SignalEvidenceRecord
+  record_id           固定样本档案标识（如 S57-S16），不是领域码
+  output              SignalEvidenceOutput，见下
+  observation         SignalObservationView | null，见下
+  context             SignalEvidenceContext，见下
+
+SignalEvidenceOutput（与 StrategyBReplayOutput 逐字段相同，仅 parameter_status 允许为 null）
+  sample_id / rule_version / semantics_version / snapshot_id
+  parameter_status    {state, frozen, owner_decision_ref} | null（唯一冻结权威）
+  params / conclusion / state / signal / invalidation / decision_reasons
+  rejection_reason / entry / exits / same_bar_stop_first / trailing_moves
+  dust / rule_trace / not_run_reasons / database_dump
+
+SignalObservationView
+  setup_confirm_time / direction / zone / previous_extreme / new_extreme
+  macd_divergence / rsi_divergence / volume_weakening
+  fib_anchor_a / fib_anchor_b / fib_range / trigger_threshold
+  current_bar_open_time / current_close
+  distance_to_trigger / distance_ratio
+  wait_bar_index / wait_max_5m_bars / remaining_bars / expires_at
+  （每个字段都可为 null → 缺项；仅 state=waiting_trigger 且 signal=null 时 observation 允许非 null）
+
+SignalEvidenceContext
+  instId              string | null（宿主注入；缺省不显示假标的）
+  bar                 string | null（宿主注入）
+  instrument_provenance  synthetic_fixture | market_data
+  kline_jump          preview_only | disabled
+```
+
+- 参数校验：不接受任何参数；带参回 `ipc_bad_args`。
+- 会话未就绪（未注入只读 session）回 `ipc_internal`，与 `tradeSession?` 同口径、不泄露细节。
+- 错误只走既有 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；**不经此通道回传任何领域码**。
+- 本通道不发起网络请求、不读文件、不写任何状态；冻结状态只按 `parameter_status` 如实展示，不读 owner 文件、不在前端升级。
+- 通道名唯一事实源仍是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。

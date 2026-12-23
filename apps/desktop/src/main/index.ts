@@ -33,6 +33,11 @@ import {
 import { installSingleInstance } from './single-instance';
 import { readVerificationOptions, scheduleVerificationActions } from './verification';
 import {
+  SIGNAL_SAMPLE_ENV,
+  SignalEvidenceSession,
+  resolveSignalEvidenceSampleId,
+} from './signal-evidence-session';
+import {
   DEFAULT_ACCOUNT_BY_MODE,
   TRADE_ACCOUNT_ENV,
   TRADE_MODE_ENV,
@@ -278,6 +283,15 @@ function main(): void {
       launch_at_login_enabled: isLaunchAtLoginEnabled(app),
     });
 
+    // #57：固定样本只在这里选一次；渲染进程不读环境变量，也拿不到样本目录。
+    const signalEvidenceSession = new SignalEvidenceSession({
+      sampleId: resolveSignalEvidenceSampleId(process.env),
+    });
+    logger.log('info', '信号证据固定样本已选定', {
+      requested: process.env[SIGNAL_SAMPLE_ENV] ?? null,
+      selected: signalEvidenceSession.sampleId,
+    });
+
     const { services } = createDefaultHostServices({
       appInfo: {
         appName: app.getName(),
@@ -347,6 +361,7 @@ function main(): void {
         return isLaunchAtLoginEnabled(app);
       },
       tradeSession: tradePort,
+      signalEvidenceSession,
       log: (level, message, fields) => {
         logger.log(level, message, fields);
       },

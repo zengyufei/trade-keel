@@ -11,6 +11,8 @@ import type {
 } from '../trade/trade-ipc-contract';
 import type { TradePositionView } from '../trade/trade-ipc-contract';
 import type { TradeProtectionSourceView } from '../trade/trade-ipc-contract';
+import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
+import { renderSignalEvidence, setSignalEvidenceStatus } from './signal-evidence';
 
 declare global {
   interface Window {
@@ -453,13 +455,59 @@ async function closePosition(positionId: string, fraction: string | undefined): 
   }
 }
 
+/**
+ * 只读信号证据：`bootstrap()` 调用一次；失败或空载荷只渲染错误态，
+ * 由用户点「重试」再读一次。不订阅推送、不随交易快照刷新、不做任何写操作。
+ */
+function isSignalEvidenceRecord(value: unknown): value is SignalEvidenceRecord {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const candidate = value as { record_id?: unknown; output?: unknown };
+  return typeof candidate.record_id === 'string' &&
+    candidate.output !== null && typeof candidate.output === 'object';
+}
+
+function describeSignalEvidenceError(error: unknown): string {
+  const text = String(error);
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
+function loadSignalEvidence(): void {
+  const api = hostApi;
+  if (!api) {
+    setSignalEvidenceStatus('error', '信号记录读取失败：宿主桥未就绪', () => loadSignalEvidence());
+    return;
+  }
+  setSignalEvidenceStatus('loading');
+  void api
+    .getSignalEvidence()
+    .then(record => {
+      if (!isSignalEvidenceRecord(record)) {
+        setSignalEvidenceStatus('error', '信号记录读取失败：返回载荷无效', () => loadSignalEvidence());
+        return;
+      }
+      renderSignalEvidence(record);
+    })
+    .catch((error: unknown) => {
+      setSignalEvidenceStatus(
+        'error',
+        `信号记录读取失败：${describeSignalEvidenceError(error)}`,
+        () => loadSignalEvidence(),
+      );
+    });
+}
+
 function bootstrap(): void {
   const api = window.tradeKeelHost;
   if (!api) {
     hostStateNote.textContent = '渲染进程未获得宿主桥（tradeKeelHost 缺失），无法读取宿主状态。';
+    setSignalEvidenceStatus('error', '信号记录读取失败：宿主桥缺失');
     return;
   }
   hostApi = api;
+
+  loadSignalEvidence();
 
   api.onSnapshot(renderSnapshot);
   void api

@@ -434,3 +434,569 @@ button[disabled] {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* -------------------------------------------------------------------------- */
+/* 策略 B 信号证据面板（REQ-T4-03 / 契约 v1.1 §7）                              */
+/*                                                                             */
+/* 只新增用途语义别名（值全部指向既有基础色）与面板样式；不引入新色值、字体库    */
+/* 或图表库。状态一律「图标 + 文字 + 颜色」，不单靠颜色传达。                    */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --surface-evidence: #131722;
+  --state-met: var(--ok);
+  --state-unmet: var(--idle);
+  --state-missing: var(--idle);
+  --state-waiting: var(--warn);
+  --state-rejected: var(--bad);
+  --state-invalidated: var(--idle);
+  --interactive: var(--accent);
+  --text-primary: var(--text);
+  --text-secondary: var(--muted);
+}
+
+.signal-meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.signal-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.signal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  color: var(--idle);
+  white-space: nowrap;
+}
+
+.signal-badge[data-evidence-state='met'],
+.signal-badge[data-freeze-state='owner_confirmed'] {
+  color: var(--state-met);
+}
+
+.signal-badge[data-evidence-state='unmet'] {
+  color: var(--state-unmet);
+}
+
+.signal-badge[data-evidence-state='missing'] {
+  color: var(--state-missing);
+  border-style: dashed;
+}
+
+.signal-badge[data-evidence-state='none'] {
+  color: var(--text-secondary);
+}
+
+.signal-badge[data-evidence-state='waiting'] {
+  color: var(--state-waiting);
+}
+
+.signal-badge[data-evidence-state='rejected'] {
+  color: var(--state-rejected);
+}
+
+.signal-badge[data-freeze-state='research_baseline_not_frozen'] {
+  color: var(--state-waiting);
+}
+
+/* 身份行 */
+
+.signal-identity-host {
+  margin-top: 8px;
+}
+
+.signal-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-identity__sample,
+.signal-identity__record {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* 冻结横幅：未冻结 = 等待黄边，已冻结 = 满足绿边，未知 = 虚线灰边。 */
+
+.signal-freeze-banner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--state-waiting);
+  border-left-width: 3px;
+  border-radius: 10px;
+  background: var(--surface-evidence);
+}
+
+.signal-freeze-banner--frozen {
+  border-color: var(--state-met);
+}
+
+.signal-freeze-banner--unknown {
+  border-color: var(--state-missing);
+  border-style: dashed;
+  border-left-style: solid;
+  border-left-width: 3px;
+}
+
+.signal-freeze-banner__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.signal-freeze-banner__text {
+  font-size: 13px;
+}
+
+.signal-freeze-banner__ref {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-freeze-banner__ref-none {
+  color: var(--text-secondary);
+}
+
+.signal-external-ref {
+  color: var(--interactive);
+}
+
+/* 结论带 */
+
+.signal-inconsistency {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px dashed var(--state-rejected);
+  border-radius: 8px;
+  color: var(--state-rejected);
+  font-size: 13px;
+}
+
+.signal-verdict__strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--idle);
+  background: var(--surface-evidence);
+  border-radius: 0 10px 10px 0;
+}
+
+.signal-verdict[data-tone='ok'] .signal-verdict__strip {
+  border-left-color: var(--state-met);
+}
+
+.signal-verdict[data-tone='bad'] .signal-verdict__strip {
+  border-left-color: var(--state-rejected);
+}
+
+.signal-verdict[data-tone='warn'] .signal-verdict__strip {
+  border-left-color: var(--state-waiting);
+}
+
+.signal-verdict[data-tone='idle'] .signal-verdict__strip {
+  border-left-color: var(--state-invalidated);
+}
+
+.signal-verdict__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.signal-verdict__headline {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.signal-verdict__subline {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.signal-verdict__readonly {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* 触发与时效 / 证据卡 */
+
+.signal-trigger,
+.signal-evidence-stack,
+.signal-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.signal-card,
+.signal-evidence-card,
+.reason-section {
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surface-evidence);
+}
+
+.signal-section__title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.signal-card__subtitle {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-card__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-card__note--inline {
+  margin: 2px 0 0;
+}
+
+.signal-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px 16px;
+  margin-top: 8px;
+}
+
+@media (min-width: 860px) {
+  .signal-fields {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
+  }
+}
+
+.signal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.signal-field__label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-field__value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.signal-field__value--mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.signal-field__value--missing {
+  color: var(--state-missing);
+  border: 1px dashed var(--panel-border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  display: inline-block;
+  width: fit-content;
+}
+
+/* 证据卡：硬条件左描边；标题与状态徽章同一行。 */
+
+.signal-evidence-card[data-tier='hard'] {
+  border-left: 2px solid var(--interactive);
+}
+
+.signal-evidence-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.signal-evidence-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.signal-evidence-card__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.signal-tag {
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.signal-tag--hard {
+  border-color: var(--interactive);
+  color: var(--interactive);
+}
+
+.signal-tag--aux {
+  color: var(--text-secondary);
+}
+
+.signal-evidence-card__body,
+.signal-evidence-card__body p {
+  overflow-wrap: anywhere;
+}
+
+.signal-evidence-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--panel-border);
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* 条件清单 */
+
+.signal-conditions {
+  margin-top: 12px;
+}
+
+.signal-condition {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--panel-border);
+  font-size: 13px;
+}
+
+.signal-condition:last-child {
+  border-bottom: none;
+}
+
+.signal-condition__label {
+  color: var(--text-primary);
+}
+
+.signal-condition__state {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.signal-condition[data-condition-state='met'] .signal-condition__state {
+  color: var(--state-met);
+}
+
+.signal-condition[data-condition-state='waiting'] .signal-condition__state {
+  color: var(--state-waiting);
+}
+
+.signal-condition[data-condition-state='rejected'] .signal-condition__state {
+  color: var(--state-rejected);
+}
+
+.signal-condition[data-condition-state='missing'] .signal-condition__state {
+  color: var(--state-missing);
+}
+
+/* 回查（只读预览） */
+
+.signal-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.signal-kline {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.signal-kline__button {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--surface-evidence);
+  border: 1px solid var(--panel-border);
+  color: var(--interactive);
+}
+
+.signal-kline__button:hover {
+  border-color: var(--interactive);
+}
+
+.signal-kline__button[disabled] {
+  color: var(--state-missing);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.signal-kline__note {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.signal-kline__preview {
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-left: 2px solid var(--interactive);
+  padding-left: 8px;
+}
+
+.signal-kline__preview p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+/* 原因区 R1–R6（各自独立容器，永不合并） */
+
+.reason-section--reject {
+  border-left: 3px solid var(--state-rejected);
+}
+
+.signal-reject__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.signal-reject__code {
+  color: var(--state-rejected);
+  font-size: 13px;
+}
+
+.signal-reject__label {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.reason-section--invalidation {
+  border-left: 3px solid var(--state-invalidated);
+}
+
+.signal-reason-chips,
+.signal-grade-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.signal-reason-chip,
+.signal-grade-chip {
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-grade-chip--hard {
+  border-color: var(--interactive);
+  color: var(--interactive);
+}
+
+.signal-details {
+  margin-top: 6px;
+}
+
+.signal-details__summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.signal-details__summary:focus-visible {
+  outline: 2px solid var(--interactive);
+  outline-offset: 2px;
+}
+
+.signal-trace-line {
+  margin: 4px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.signal-not-run__line {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* 版本条 */
+
+.signal-version {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.signal-version__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.signal-version__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+}
+
+.signal-freeze-badge {
+  flex: none;
+}
+
+/* 状态区 */
+
+.signal-evidence-status {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-height: 18px;
+}
+
+.signal-evidence-status[data-status='error'] .signal-evidence-status__error {
+  color: var(--state-rejected);
+}
+
+.signal-retry {
+  margin-left: 10px;
+  font-size: 12px;
+  padding: 3px 10px;
+  color: var(--interactive);
+  background: var(--surface-evidence);
+}
