@@ -279,6 +279,11 @@ awaiting_submit | submitted | acknowledged → cancel_pending → canceled
 
 - 五要素必须齐全：操作者、模式、时间、前后状态、关联请求标识；缺字段写入失败并告警，不静默丢记录。
 - `payload` 只放脱敏后的业务字段；不得含凭证、代理认证、绝对路径。
+- **持久化口径（2026-12-24 #39 收口批次 G7 修正）**：落库表以 `audit_events` 的 13 列为准（`apps/desktop/src/storage/migrations.ts` v1：mode / account_id / event_id / occurred_at / actor / action / entity_type / entity_id / request_id / before_state / after_state / reason_code / payload，PK `(mode, account_id, event_id)`，STRICT，附 UPDATE/DELETE 拒绝触发器）。**没有 `client_intent_id` 独立列**：上面 schema 块中的 `client_intent_id` 只表示语义，不是列名；客户端意图标识以 `entity_type='order_intent'` + `entity_id=<client_intent_id>` 等效承载，可经 `TradeRepository.listAuditEvents(scope, { intent_id })` 按意图检索（`apps/desktop/src/trade/repository.ts`）。为此不再新增迁移列。
+- **action 覆盖口径**：上面 `action` 枚举是目标集合，不等于已实现。当前实际落库的仅 `config.change` / `risk.reject` / `order_intent.submit` / `host.toggle`（`host.toggle` 现仅用于 demo 虚拟盘强退审计，**不是托管启停事件**）；`order.cancel` / `protection.update` 尚未落库。已实现范围以 `output/issue-39/` 证据包为准，不得据枚举宣称路径已实现。
+- **写入口口径**：审计写入有两条入口——`TradeRepository.appendAuditEvent`（领域层，生产路径全部走它）与 `LocalStore.appendAuditEvent`（存储层，`src/` 内无生产调用点）。两者必须产生相同结论：五要素必填、`occurred_at` 可解析、标识安全校验、JSON 脱敏；规则唯一源为 `apps/desktop/src/trade/audit-event-rules.ts`，错误类型仍分层（领域层 `trade_invalid_argument` / 存储层 `storage_invalid_argument`）。**不得**任何路径绕过这两项校验写审计，也不得弱化既有 fail-closed。
+- **读接口口径**：两个审计读接口的时间线统一为「时间正序 + 同刻按追加序」（`ORDER BY julianday(occurred_at) ASC, rowid ASC`）；模式 / 账户隔离与跨域拒绝语义不变。
+- **尚未落审计的业务路径**（不得记为已验收，#39 保持开放）：手动下单 / 撤单 / 减仓 / 平仓与手动风控拒绝 → #208（宿主手动入口透传真实 `request_id`）；保护建立 / 收紧 / 状态更新 → #209（缺调用级要素与真实入口）；托管启停 → #210（无业务入口）；预算参数重算 `config.change` 随「预算 / 风险参数配置入口」票接线。`request_id` 的赋值口径（G6）待 owner 裁定，未定前不得改动现有赋值路径。
 
 ### 9.2 稳定原因码
 
