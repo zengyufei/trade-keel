@@ -18,6 +18,15 @@ import { Decimal } from './decimal';
 import { TradeError } from './errors';
 import { FIXED_COMBINATIONS, InstrumentAuthorization } from './instrument-authorization';
 import { planFullExitQuantity, splitLotDust } from './exit-plan';
+import {
+  buildManualCancelAuditEvent,
+  buildManualCloseAuditEvent,
+  buildManualSubmitAuditEvent,
+  manualRequestId,
+  recordManualRejection,
+  type ManualAuditOperation,
+  type ManualOperation,
+} from './manual-audit';
 import type { TradeScope } from './modes';
 import { floorToGrid, floorToLot } from './rounding';
 import type {
@@ -167,50 +176,79 @@ export class ManualDesk {
    * 提交一笔手动委托（本地模拟撮合）。
    *
    * 只有 `sandbox` 可执行；其余模式抛 `trade_mode_not_executable`。
+   * `operation.request_id` 由宿主生成（#208）：缺失 / 非法在任何仓储读之前失败。
    */
-  submit(request: ManualIntentRequest): ManualActionResult {
+  submit(request: ManualIntentRequest, operation: ManualOperation): ManualActionResult {
+    const requestId = manualRequestId(operation);
     this.assertExecutable();
     const instrument = this.instrumentOf(request.instId);
     const now = this.now();
+    const auditOperation: ManualAuditOperation = request.reduce_only === true ? 'reduce' : 'submit';
 
-    // #38 G-03：只有「新增风险」经过时间禁入门禁；降险 / 平仓永不进入阻断分支。
-    // 阻断先于同币 / 持仓归属校验：禁入时段一律以 time_window_blocked 拒绝，不泄露其它前置判断。
-    if (request.reduce_only !== true && request.close_position !== true) {
-      const gate = this.timeGate(now);
-      if (gate.blocked) {
-        throw new TradeError('trade_state_conflict', '当前禁止新增风险', {
-          reason_code: gate.domain_code ?? 'unknown_state_reconcile_required',
-        });
+    try {
+      // #38 G-03：只有「新增风险」经过时间禁入门禁；降险 / 平仓永不进入阻断分支。
+      // 阻断先于同币 / 持仓归属校验：禁入时段一律以 time_window_blocked 拒绝，不泄露其它前置判断。
+      if (request.reduce_only !== true && request.close_position !== true) {
+        const gate = this.timeGate(now);
+        if (gate.blocked) {
+          throw new TradeError('trade_state_conflict', '当前禁止新增风险', {
+            reason_code: gate.domain_code ?? 'unknown_state_reconcile_required',
+          });
+        }
       }
-    }
 
-    const clientIntentId = request.client_intent_id ?? this.nextIntentId();
-    this.assertNoForeignPosition(request.instId, request.reduce_only === true);
+      const clientIntentId = request.client_intent_id ?? this.nextIntentId();
+      this.assertNoForeignPosition(request.instId, request.reduce_only === true);
 
-    const executed: SandboxExecutionResult = this.executor.execute({
-      scope: this.scope,
-      intent_id: clientIntentId,
-      client_order_id: request.client_order_id,
-      instrument,
-      intentSource: MANUAL_SANDBOX_SOURCE,
-      request: {
+      const executed: SandboxExecutionResult = this.executor.execute({
+        scope: this.scope,
+        intent_id: clientIntentId,
         client_order_id: request.client_order_id,
-        instId: request.instId,
-        side: request.side,
-        order_type: request.order_type,
-        limit_price: request.limit_price,
-        quantity: request.quantity,
-        reference_price: request.reference_price,
-        slippage_rate: request.slippage_rate,
-        reduce_only: request.reduce_only,
-        close_position: request.close_position,
-        fill_plan: request.fill_plan,
-        matched_at: now,
-      },
-      authorizeRiskIncrease: () => this.authorization.checkRiskIncrease(request.instId, request.side,
-        request.reduce_only === true || request.close_position === true),
-    });
-    return this.toResult(clientIntentId, executed);
+        instrument,
+        intentSource: MANUAL_SANDBOX_SOURCE,
+        request: {
+          client_order_id: request.client_order_id,
+          instId: request.instId,
+          side: request.side,
+          order_type: request.order_type,
+          limit_price: request.limit_price,
+          quantity: request.quantity,
+          reference_price: request.reference_price,
+          slippage_rate: request.slippage_rate,
+          reduce_only: request.reduce_only,
+          close_position: request.close_position,
+          fill_plan: request.fill_plan,
+          matched_at: now,
+        },
+        authorizeRiskIncrease: () => this.authorization.checkRiskIncrease(request.instId, request.side,
+          request.reduce_only === true || request.close_position === true),
+        // #208：审计与业务写入同事务；这里在 `execute` 写事务内、`updateOrder` 之后落审计。
+        recordAudit: (result: SandboxExecutionResult): void => {
+          this.repository.appendAuditEvent(this.scope, buildManualSubmitAuditEvent({
+            request_id: requestId,
+            occurred_at: now,
+            intent_source: MANUAL_SANDBOX_SOURCE,
+            client_intent_id: clientIntentId,
+            order: result.order,
+            position: result.position,
+            reduce_only: request.reduce_only === true,
+            close_position: request.close_position === true,
+          }), { idempotent: true });
+        },
+      });
+      return this.toResult(clientIntentId, executed);
+    } catch (error) {
+      // 拒绝路径：业务事务已回滚（或尚未开始），拒绝审计在独立事务里追加；
+      // 审计写入失败直接抛出（fail closed），非风控拒绝不写审计。
+      recordManualRejection(this.repository, this.scope, {
+        request_id: requestId,
+        occurred_at: now,
+        intent_source: MANUAL_SANDBOX_SOURCE,
+        operation: auditOperation,
+        error,
+      });
+      throw error;
+    }
   }
 
   /**
@@ -218,37 +256,62 @@ export class ManualDesk {
    *
    * 撤单只改委托状态：不产生成交、不改持仓、不动账本，
    * 因此「未成交后撤销」不会留下任何资金占用。
+   * #208：改状态与写审计在**同一写事务**内（审计失败整体回滚）。
    */
-  cancel(clientIntentId: string): ManualActionResult {
+  cancel(clientIntentId: string, operation: ManualOperation): ManualActionResult {
+    const requestId = manualRequestId(operation);
     this.assertExecutable();
-    const order = this.findOrderByIntent(clientIntentId);
-    if (!CANCELABLE_ORDER_STATES.includes(order.state)) {
-      throw new TradeError('trade_state_conflict', '该委托已不可撤销', {
-        order_state: order.state,
+    const now = this.now();
+
+    try {
+      const order = this.findOrderByIntent(clientIntentId);
+      if (!CANCELABLE_ORDER_STATES.includes(order.state)) {
+        throw new TradeError('trade_state_conflict', '该委托已不可撤销', {
+          order_state: order.state,
+        });
+      }
+      const canceled: OrderRow = {
+        ...order,
+        state: 'canceled',
+        updated_at: now,
+      };
+      this.repository.writeTransaction(() => {
+        this.repository.updateOrder(this.scope, canceled);
+        this.repository.appendAuditEvent(this.scope, buildManualCancelAuditEvent({
+          request_id: requestId,
+          occurred_at: now,
+          intent_source: MANUAL_SANDBOX_SOURCE,
+          client_intent_id: clientIntentId,
+          before_order_state: order.state,
+          order: canceled,
+        }), { idempotent: true });
       });
+      return {
+        client_intent_id: clientIntentId,
+        client_order_id: canceled.client_order_id,
+        state: canceled.state,
+        order: canceled,
+        fills: this.repository.listFills(this.scope, { instId: canceled.instId }).filter(
+          fill => fill.client_order_id === canceled.client_order_id,
+        ),
+        position: this.repository.findPositionByInstrument(
+          this.scope,
+          canceled.instId,
+          'strategy',
+        ) ?? null,
+        ledger_entries: [],
+        message: `委托 ${canceled.client_order_id} 已撤销`,
+      };
+    } catch (error) {
+      recordManualRejection(this.repository, this.scope, {
+        request_id: requestId,
+        occurred_at: now,
+        intent_source: MANUAL_SANDBOX_SOURCE,
+        operation: 'cancel',
+        error,
+      });
+      throw error;
     }
-    const canceled: OrderRow = {
-      ...order,
-      state: 'canceled',
-      updated_at: this.now(),
-    };
-    this.repository.updateOrder(this.scope, canceled);
-    return {
-      client_intent_id: clientIntentId,
-      client_order_id: canceled.client_order_id,
-      state: canceled.state,
-      order: canceled,
-      fills: this.repository.listFills(this.scope, { instId: canceled.instId }).filter(
-        fill => fill.client_order_id === canceled.client_order_id,
-      ),
-      position: this.repository.findPositionByInstrument(
-        this.scope,
-        canceled.instId,
-        'strategy',
-      ) ?? null,
-      ledger_entries: [],
-      message: `委托 ${canceled.client_order_id} 已撤销`,
-    };
   }
 
   /**
@@ -257,90 +320,120 @@ export class ManualDesk {
    * - 走 reduce-only 委托，方向必须朝减少敞口；越界由撮合执行器拒绝。
    * - `fraction` 缺省为全平；给了比例则按比例减仓（向下取交易单位）。
    * - 参考价缺省用持仓均价：本阶段没有行情源，**不**去连任何行情服务。
+   * - #208：入口取一次 `now`，业务写入（含 `matched_at` / `updated_at`）与
+   *   `occurred_at` 都用它；审计与业务写入同事务，审计失败整体回滚。
    */
-  closePosition(request: ManualCloseRequest): ManualActionResult {
+  closePosition(request: ManualCloseRequest, operation: ManualOperation): ManualActionResult {
+    const requestId = manualRequestId(operation);
     this.assertExecutable();
-    const position = this.repository.getPosition(this.scope, request.position_id);
-    if (!position) {
-      throw new TradeError('trade_entity_not_found', '持仓不存在', {
-        position_id_length: request.position_id.length,
-      });
-    }
-    if (position.state === 'closed') {
-      throw new TradeError('trade_state_conflict', '持仓已平，无需重复平仓', {
-        position_state: position.state,
-      });
-    }
-
-    const instrument = this.instrumentOf(position.instId);
-    const lot = Decimal.parse(instrument.lot_size);
-    const owned = Decimal.parse(position.quantity);
+    const now = this.now();
     const fullClose = request.fraction === undefined;
+    const auditOperation: ManualAuditOperation = fullClose ? 'close' : 'reduce';
 
-    // 数量口径复用 #46 的退出计划：全平用 `planFullExitQuantity`（零头单列），
-    // 按比例减仓先按比例取量、再用 `splitLotDust` 向下取交易单位并把零头单列。
-    let tradable: Decimal;
-    let dust: Decimal;
-    if (fullClose) {
-      const plan = planFullExitQuantity(owned, {
-        lot_size: instrument.lot_size,
-        min_qty: instrument.min_qty,
-      });
-      tradable = Decimal.parse(plan.quantity);
-      dust = Decimal.parse(plan.dust_quantity);
-    } else {
-      const ratio = Decimal.parse(request.fraction as string);
-      if (!ratio.isPositive() || ratio.compare(Decimal.ONE) > 0) {
-        throw new TradeError('trade_invalid_argument', '减仓比例必须落在 (0, 1]', {
-          fraction_length: (request.fraction ?? '').length,
+    try {
+      const position = this.repository.getPosition(this.scope, request.position_id);
+      if (!position) {
+        throw new TradeError('trade_entity_not_found', '持仓不存在', {
+          position_id_length: request.position_id.length,
         });
       }
-      const requested = owned.multiply(ratio);
-      const split = splitLotDust(requested, lot);
-      tradable = split.tradable;
-      dust = split.dust.add(owned.subtract(requested));
-    }
+      if (position.state === 'closed') {
+        throw new TradeError('trade_state_conflict', '持仓已平，无需重复平仓', {
+          position_state: position.state,
+        });
+      }
 
-    if (!tradable.isPositive()) {
-      throw new TradeError('trade_below_min_qty', '减仓数量低于交易单位，无法下单', {
-        lot_size: lot.toString(),
-      });
-    }
-    if (tradable.compare(Decimal.parse(instrument.min_qty)) < 0 && !fullClose) {
-      throw new TradeError('trade_below_min_qty', '减仓数量低于最小交易量，无法下单', {
-        min_qty: instrument.min_qty,
-      });
-    }
+      const instrument = this.instrumentOf(position.instId);
+      const lot = Decimal.parse(instrument.lot_size);
+      const owned = Decimal.parse(position.quantity);
 
-    const side: SandboxSide = position.direction === 'long' ? 'sell' : 'buy';
-    const clientOrderId = `cli_close_${request.position_id}_${this.nextSequence()}`;
-    const clientIntentId = this.nextIntentId();
-    const executed = this.executor.execute({
-      scope: this.scope,
-      intent_id: clientIntentId,
-      client_order_id: clientOrderId,
-      instrument,
-      request: {
+      // 数量口径复用 #46 的退出计划：全平用 `planFullExitQuantity`（零头单列），
+      // 按比例减仓先按比例取量、再用 `splitLotDust` 向下取交易单位并把零头单列。
+      let tradable: Decimal;
+      let dust: Decimal;
+      if (fullClose) {
+        const plan = planFullExitQuantity(owned, {
+          lot_size: instrument.lot_size,
+          min_qty: instrument.min_qty,
+        });
+        tradable = Decimal.parse(plan.quantity);
+        dust = Decimal.parse(plan.dust_quantity);
+      } else {
+        const ratio = Decimal.parse(request.fraction as string);
+        if (!ratio.isPositive() || ratio.compare(Decimal.ONE) > 0) {
+          throw new TradeError('trade_invalid_argument', '减仓比例必须落在 (0, 1]', {
+            fraction_length: (request.fraction ?? '').length,
+          });
+        }
+        const requested = owned.multiply(ratio);
+        const split = splitLotDust(requested, lot);
+        tradable = split.tradable;
+        dust = split.dust.add(owned.subtract(requested));
+      }
+
+      if (!tradable.isPositive()) {
+        throw new TradeError('trade_below_min_qty', '减仓数量低于交易单位，无法下单', {
+          lot_size: lot.toString(),
+        });
+      }
+      if (tradable.compare(Decimal.parse(instrument.min_qty)) < 0 && !fullClose) {
+        throw new TradeError('trade_below_min_qty', '减仓数量低于最小交易量，无法下单', {
+          min_qty: instrument.min_qty,
+        });
+      }
+
+      const side: SandboxSide = position.direction === 'long' ? 'sell' : 'buy';
+      const clientOrderId = `cli_close_${request.position_id}_${this.nextSequence()}`;
+      const clientIntentId = this.nextIntentId();
+      const executed = this.executor.execute({
+        scope: this.scope,
+        intent_id: clientIntentId,
         client_order_id: clientOrderId,
-        instId: position.instId,
-        side,
-        order_type: 'market',
-        quantity: tradable.toString(),
-        reference_price: request.reference_price ?? position.average_entry_price,
-        reduce_only: true,
-        close_position: fullClose,
-        matched_at: this.now(),
-      },
-    });
+        instrument,
+        request: {
+          client_order_id: clientOrderId,
+          instId: position.instId,
+          side,
+          order_type: 'market',
+          quantity: tradable.toString(),
+          reference_price: request.reference_price ?? position.average_entry_price,
+          reduce_only: true,
+          close_position: fullClose,
+          matched_at: now,
+        },
+        recordAudit: (result: SandboxExecutionResult): void => {
+          this.repository.appendAuditEvent(this.scope, buildManualCloseAuditEvent({
+            request_id: requestId,
+            occurred_at: now,
+            intent_source: MANUAL_SANDBOX_SOURCE,
+            client_intent_id: clientIntentId,
+            order: result.order,
+            before_position: position,
+            after_position: result.position,
+            full_close: fullClose,
+            fraction: request.fraction,
+          }), { idempotent: true });
+        },
+      });
 
-    const result = this.toResult(clientIntentId, executed);
-    return {
-      ...result,
-      message: dust.isZero()
-        ? `持仓 ${request.position_id} 已${fullClose ? '平仓' : '减仓'}，成交 ${tradable.toString()}`
-        : `持仓 ${request.position_id} 已${fullClose ? '平仓' : '减仓'}，成交 ${tradable.toString()}；` +
-          `零头 ${dust.toString()} 低于交易单位，本单未平`,
-    };
+      const result = this.toResult(clientIntentId, executed);
+      return {
+        ...result,
+        message: dust.isZero()
+          ? `持仓 ${request.position_id} 已${fullClose ? '平仓' : '减仓'}，成交 ${tradable.toString()}`
+          : `持仓 ${request.position_id} 已${fullClose ? '平仓' : '减仓'}，成交 ${tradable.toString()}；` +
+            `零头 ${dust.toString()} 低于交易单位，本单未平`,
+      };
+    } catch (error) {
+      recordManualRejection(this.repository, this.scope, {
+        request_id: requestId,
+        occurred_at: now,
+        intent_source: MANUAL_SANDBOX_SOURCE,
+        operation: auditOperation,
+        error,
+      });
+      throw error;
+    }
   }
 
   /** 当前命名空间的委托 / 持仓 / 账本 / 资金占用。 */

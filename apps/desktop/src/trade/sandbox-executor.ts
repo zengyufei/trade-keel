@@ -37,6 +37,11 @@ export interface SandboxExecutionInput {
   readonly request: SandboxMatchRequest;
   readonly intentSource?: string;
   readonly authorizeRiskIncrease?: () => import('./instrument-authorization').AuthorizationRejection | null;
+  /**
+   * 可选回调（#208）：在**同一写事务**内、`updateOrder` 之后、返回之前调用，
+   * 用于落审计等后续写入；抛错则整个事务回滚。不传时行为与既有调用方不变。
+   */
+  readonly recordAudit?: (result: SandboxExecutionResult) => void;
 }
 
 export interface SandboxExecutionResult {
@@ -239,13 +244,16 @@ export class SandboxExecutor {
       };
       this.repository.updateOrder(scope, finalOrder);
 
-      return {
+      const result: SandboxExecutionResult = {
         order: finalOrder,
         fills,
         position,
         ledger_entries: ledgerEntries,
         match,
       };
+      // #208：可选审计钩子——与业务写入同事务；抛错时本事务整体回滚。
+      input.recordAudit?.(result);
+      return result;
     });
   }
 

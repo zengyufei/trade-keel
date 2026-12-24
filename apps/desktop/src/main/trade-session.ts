@@ -11,6 +11,8 @@
  * - 本进程持有数据库路径；渲染进程拿不到路径、凭证或堆栈。
  */
 
+import { randomUUID } from 'node:crypto';
+
 import { SqliteDriver } from '../storage';
 import { describeError, redact } from '../host/redact';
 import { buildLocalDemoDataset, LOCAL_DEMO_CANCEL_TIMEOUT, LOCAL_DEMO_EXCHANGE_ORDER_ID, LOCAL_DEMO_ORDER_ID } from './demo-sync-fixture';
@@ -24,6 +26,7 @@ import {
   ManualDesk,
   deriveManualAttributions,
 } from '../trade/manual-desk';
+import type { ManualOperation } from '../trade/manual-audit';
 import { describeModeAccount } from '../trade/mode-account';
 import { OFFLINE_SAMPLE_INSTRUMENTS, findOfflineSample } from '../trade/offline-sample';
 import { buildPositionViewRows } from '../trade/position-view';
@@ -76,6 +79,12 @@ export interface TradeSessionOptions {
   readonly clockEvidence?: () => TrustedClockEvidence | null;
   /** 时间禁入清扫节拍（毫秒）：缺省 30_000，0 关闭节拍。 */
   readonly timeGateTickMs?: number;
+  /**
+   * 手动入口的真实请求标识生成器（#208）：缺省 `req_manual:<uuid v4>`。
+   *
+   * 仅用于确定性测试注入；生产路径使用真实随机值，一次手动调用一个、不复用。
+   */
+  readonly newRequestId?: () => string;
 }
 
 /** 主进程默认接线使用的本地合成已发撤单超时事实（与行情快照分离）。 */
@@ -133,6 +142,7 @@ export class TradeSession implements TradeSessionPort {
   private readonly timeGate: TimeGateService;
   private readonly timeGateSettings: TimeGateSettings;
   private readonly now: () => string;
+  private readonly newRequestId: () => string;
   private readonly demoExitQuery?: DemoReadOnlyQueryPort;
   private readonly demoCancelTimeoutFacts: readonly LocalDemoCancelTimeout[];
 
@@ -140,6 +150,8 @@ export class TradeSession implements TradeSessionPort {
     this.mode = options.mode;
     this.accountId = options.accountId;
     this.now = options.now ?? (() => new Date().toISOString());
+    // #208：每次手动入口由宿主生成真实请求标识；缺省 `req_manual:<uuid v4>`。
+    this.newRequestId = options.newRequestId ?? (() => `req_manual:${randomUUID()}`);
     const tick = options.timeGateTickMs ?? 30_000;
     this.timeGateTickMs = Number.isFinite(tick) && tick >= 0 ? Math.floor(tick) : 30_000;
     this.demoExitQuery = options.demoExitQuery;
@@ -282,7 +294,7 @@ export class TradeSession implements TradeSessionPort {
       quantity: request.quantity,
       reference_price: sample.reference_price,
       slippage_rate: request.slippage_rate,
-    });
+    }, this.nextManualOperation());
     return {
       client_intent_id: result.client_intent_id,
       state: result.state,
@@ -399,7 +411,7 @@ export class TradeSession implements TradeSessionPort {
 
   /** 撤销未成交完的委托（只有沙盘可执行）。 */
   cancelIntent(request: TradeIntentCancelRequest): TradeStateResult {
-    const result = this.desk.cancel(request.client_intent_id);
+    const result = this.desk.cancel(request.client_intent_id, this.nextManualOperation());
     return { state: result.state, message: result.message };
   }
 
@@ -408,8 +420,13 @@ export class TradeSession implements TradeSessionPort {
     const result = this.desk.closePosition({
       position_id: request.position_id,
       fraction: request.fraction,
-    });
+    }, this.nextManualOperation());
     return { state: result.state, message: result.message };
+  }
+
+  /** #208：为一次手动入口生成真实请求标识（`req_manual:<uuid v4>`）。 */
+  private nextManualOperation(): ManualOperation {
+    return { request_id: this.newRequestId() };
   }
 
   close(): void {

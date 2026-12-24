@@ -1,0 +1,34 @@
+# npm test 摘要（apps/desktop，sandbox-exec -f /tmp/tk208-sandbox.sb，deny network）
+
+ℹ tests 904
+ℹ pass 904
+ℹ fail 0
+ℹ skipped 0
+ℹ todo 0
+
+静态扫描目标（7）：
+静态扫描结果：0 违规
+存储边界扫描目标（28）：
+存储边界扫描结果：0 违规
+交易边界扫描目标（116）：
+交易边界扫描结果：0 违规
+
+# #208 新增用例（test/trade-manual-audit.test.mjs）
+✔ A-01 成功下单恰好 1 条 order_intent.submit，字段与 request_id_kind 正确 (16.407333ms)
+✔ A-02 成功撤单恰好 1 条 order.cancel，before/after 状态正确 (9.47575ms)
+✔ A-03 全平与比例减仓：operation=close / reduce，持仓快照正确，不产生撤单事件 (18.680916ms)
+✔ A-04 时间禁入拒绝：抛原错误 + 1 条 risk.reject，零业务行 (15.915ms)
+✔ A-05 账户停机拒绝：risk_daily_stop / risk_weekly_stop / risk_drawdown_stop 各 1 条，零业务行 (39.76625ms)
+✔ A-06 授权拒绝：product_unauthorized / short_not_supported 各 1 条 risk.reject，零业务行 (10.942ms)
+✔ A-07 同币互斥：trade_position_conflict + 1 条 risk.reject，零新增业务行 (5.975917ms)
+✔ A-08 非风控拒绝不写审计：已成交撤单 / 持仓不存在 / 非法数量各 0 条 (28.210542ms)
+✔ A-09 缺请求标识：三入口均 trade_invalid_argument {field:request_id}，零业务行零审计行 (16.757209ms)
+✔ A-10 审计失败整体回滚：submit / closePosition / cancel 均抛错且不留任何行 (26.338625ms)
+✔ A-11 检索与重放：按 occurred_at ASC, rowid ASC；撤单链 before/after 相接 (29.915833ms)
+✔ A-12 隔离：sandbox:acct_A 的事件在 acct_B 不可见，跨作用域读取抛 trade_scope_violation (16.930916ms)
+✔ A-13 无绕过：manual-audit.ts 无裸 SQL，审计只经 TradeRepository.appendAuditEvent (1.505917ms)
+✔ A-14 宿主透传：三入口各生成唯一 req_manual:<…>，事件可按该 id 检索，IPC 载荷字段集合不变 (46.276042ms)
+✔ 拒绝判定是 §5.4 显式集合：非集合内错误码一律不审计 (0.47375ms)
+
+# 契约 v1.1 §12 授权适配用例（test/trade-ipc.test.mjs）
+✔ 未成交后撤销走真实 IPC：order open → cancel → canceled (12.007333ms)

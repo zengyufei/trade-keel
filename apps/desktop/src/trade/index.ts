@@ -418,6 +418,17 @@ export {
 } from './manual-desk';
 
 export {
+  MANUAL_REQUEST_ID_MAX_LENGTH,
+  MANUAL_RISK_REJECTION_CODES,
+  MANUAL_RISK_REJECTION_REASON_CODES,
+  isManualRiskRejection,
+  manualRejectionReasonCode,
+  manualRequestId,
+  type ManualAuditOperation,
+  type ManualOperation,
+} from './manual-audit';
+
+export {
   listPendingEntryOrders,
   type PendingEntryOrderRow,
 } from './pending-entry-orders';

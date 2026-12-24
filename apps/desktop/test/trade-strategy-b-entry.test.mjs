@@ -449,18 +449,20 @@ test('#58 A9 owner=B 不影响既有减仓/平仓：ManualDesk 全平与比例�
   const opened = desk.submit({
     client_order_id: '58b-manual-open', instId: 'BTC-USDT', side: 'buy', order_type: 'market',
     quantity: '0.010', reference_price: '100',
-  });
+  }, { request_id: 'req_manual:58b-open' });
   assert.equal(opened.state, 'filled');
   assert.ok(opened.position);
 
   // 比例减仓（0.010 × 0.5 → 0.005）不受 owner 影响。
-  const reduced = desk.closePosition({ position_id: opened.position.position_id, fraction: '0.5' });
+  const reduced = desk.closePosition({ position_id: opened.position.position_id, fraction: '0.5' },
+    { request_id: 'req_manual:58b-reduce' });
   assert.equal(reduced.state, 'filled');
   assert.equal(reduced.fills[0].quantity, '0.00500000');
   assert.equal(repository.getPosition(SCOPE, opened.position.position_id).state, 'closing');
 
   // 全平不受 owner 影响。
-  const closed = desk.closePosition({ position_id: opened.position.position_id });
+  const closed = desk.closePosition({ position_id: opened.position.position_id },
+    { request_id: 'req_manual:58b-close' });
   assert.equal(closed.state, 'filled');
   assert.equal(repository.getPosition(SCOPE, opened.position.position_id).state, 'closed');
   assert.equal(desk.verifyConsistency().ok, true);
