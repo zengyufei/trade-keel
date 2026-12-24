@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { redact } from '../host/redact';
 import type { HostSnapshot } from '../host/types';
+import { parseTrustedInstant } from '../trade/trusted-clock';
 import {
   parseTradeIntentCancelRequest,
   parseTradeIntentRequest,
@@ -22,6 +23,7 @@ import type { TradeSnapshot } from '../trade/trade-ipc-contract';
 import { IPC_ERROR_CODES, IPC_ERROR_MESSAGES } from './ipc-manifest';
 import { TRADE_ERROR_MESSAGES } from './ipc-manifest';
 import type { IpcArgSchema, IpcErrorCode, TradeIpcErrorCode } from './ipc-manifest';
+import type { TradeTimeGateSetEvidence, TradeTimeGateSetRequest } from './time-gate-ipc-contract';
 
 /* -------------------------------------------------------------------------- */
 /* Sender 校验                                                                 */
@@ -140,6 +142,7 @@ export type ArgsValidation =
  * - `exact_boolean`：恰好一个参数且 `typeof === 'boolean'`。
  * - `trade_intent_request` / `trade_intent_cancel` / `trade_position_close`：
  *   恰好一个参数，且载荷字段严格落在白名单内（未知字段一律拒绝）。
+ * - `trade_time_gate_set`：恰好一个参数，字段严格等于 §10.6 白名单。
  *
  * 失败原因不回显被拒值（避免把凭证或路径带进 UI / 日志）。
  */
@@ -172,9 +175,136 @@ export function validateArgs(schema: IpcArgSchema, args: readonly unknown[]): Ar
       const parsed = parseTradePositionCloseRequest(args[0]);
       return parsed.ok ? { ok: true, value: parsed.value } : { ok: false };
     }
+    case 'trade_time_gate_set': {
+      if (args.length !== 1) {
+        return { ok: false };
+      }
+      const parsed = parseTradeTimeGateSetRequest(args[0]);
+      return parsed.ok ? { ok: true, value: parsed.value } : { ok: false };
+    }
     default:
       return { ok: false };
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* `trade:time-gate-set` 参数解析（契约 §5 / §10.6）                            */
+/* -------------------------------------------------------------------------- */
+
+/** 请求载荷白名单：精确集合，未知字段一律拒绝。 */
+const TIME_GATE_SET_FIELDS = ['enabled', 'actor', 'request_id', 'occurred_at', 'evidence'] as const;
+
+/** 证据载荷白名单：精确集合，未知字段一律拒绝。 */
+const TIME_GATE_EVIDENCE_FIELDS = ['source', 'observed_at', 'sync_healthy', 'offset_ms'] as const;
+
+/**
+ * 逻辑标识：短的字母数字串（允许 `.` `_` `:` `-`）。
+ *
+ * 与 `trade-ipc-contract.ts` 的 `SHORT_STRING` 同口径：拒绝路径、空白与自由文本，
+ * 避免凭证或路径被粘进审计标识。
+ */
+const LOGICAL_IDENTIFIER = /^[A-Za-z0-9_.:-]{1,120}$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every(key => allowed.includes(key));
+}
+
+/**
+ * 解析时钟证据：缺项按 `null` 归一，类型不符或出现未知字段一律拒绝。
+ */
+function parseTimeGateEvidence(
+  value: unknown,
+): { readonly ok: true; readonly value: TradeTimeGateSetEvidence | null } | { readonly ok: false } {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null };
+  }
+  if (!isPlainObject(value)) {
+    return { ok: false };
+  }
+  if (!hasOnlyKeys(value, TIME_GATE_EVIDENCE_FIELDS)) {
+    return { ok: false };
+  }
+  const source = value.source;
+  if (
+    source !== undefined && source !== null &&
+    (typeof source !== 'string' || source.trim() === '' || source.length > 120)
+  ) {
+    return { ok: false };
+  }
+  const observedAt = value.observed_at;
+  if (
+    observedAt !== undefined && observedAt !== null &&
+    (typeof observedAt !== 'string' || parseTrustedInstant(observedAt) === null)
+  ) {
+    return { ok: false };
+  }
+  const syncHealthy = value.sync_healthy;
+  if (syncHealthy !== undefined && syncHealthy !== null && typeof syncHealthy !== 'boolean') {
+    return { ok: false };
+  }
+  const offsetMs = value.offset_ms;
+  if (
+    offsetMs !== undefined && offsetMs !== null &&
+    (typeof offsetMs !== 'number' || !Number.isInteger(offsetMs))
+  ) {
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    value: {
+      source: typeof source === 'string' ? source : null,
+      observed_at: typeof observedAt === 'string' ? observedAt : null,
+      sync_healthy: typeof syncHealthy === 'boolean' ? syncHealthy : null,
+      offset_ms: typeof offsetMs === 'number' ? offsetMs : null,
+    },
+  };
+}
+
+/**
+ * 解析 `trade:time-gate-set` 的请求载荷。
+ *
+ * 字段白名单是精确集合：未知字段、类型不符、`enabled` 非布尔、
+ * 标识非法或时间不可解析，一律拒绝（对外只给 `ipc_bad_args`，不回显被拒值）。
+ */
+function parseTradeTimeGateSetRequest(
+  value: unknown,
+): { readonly ok: true; readonly value: TradeTimeGateSetRequest } | { readonly ok: false } {
+  if (!isPlainObject(value)) {
+    return { ok: false };
+  }
+  if (!hasOnlyKeys(value, TIME_GATE_SET_FIELDS)) {
+    return { ok: false };
+  }
+  if (typeof value.enabled !== 'boolean') {
+    return { ok: false };
+  }
+  if (typeof value.actor !== 'string' || !LOGICAL_IDENTIFIER.test(value.actor)) {
+    return { ok: false };
+  }
+  if (typeof value.request_id !== 'string' || !LOGICAL_IDENTIFIER.test(value.request_id)) {
+    return { ok: false };
+  }
+  if (typeof value.occurred_at !== 'string' || parseTrustedInstant(value.occurred_at) === null) {
+    return { ok: false };
+  }
+  const evidence = parseTimeGateEvidence(value.evidence);
+  if (!evidence.ok) {
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    value: {
+      enabled: value.enabled,
+      actor: value.actor,
+      request_id: value.request_id,
+      occurred_at: value.occurred_at,
+      evidence: evidence.value,
+    },
+  };
 }
 
 /* -------------------------------------------------------------------------- */

@@ -38,6 +38,7 @@
 | `trade:intent-cancel` | renderer → main | `invoke` | 恰好一个 `{client_intent_id}`（§10.3） | `{state, message}` | 撤销未成交完的委托；未知意图不重复发单 |
 | `trade:position-close` | renderer → main | `invoke` | 恰好一个 `TradePositionCloseRequest`（§10.3） | `{state, message}` | 减仓/平仓；只允许 sandbox，且只针对已登记归属的持仓 |
 | `signal:evidence` | renderer → main | `invoke` | 无 | `SignalEvidenceRecord`（§10.5） | 只读策略 B 信号证据记录（固定样本，由主进程按 `TRADEKEEL_SIGNAL_SAMPLE` 选择）；会话未就绪回 `ipc_internal` |
+| `trade:time-gate-set` | renderer → main | `invoke` | 恰好一个 `TradeTimeGateSetRequest`（§10.6） | `TradeTimeGateSetResult`（§10.6） | 关闭 / 启用时间禁入，写 `config.change` 审计；主进程按 `request_id` 幂等；会话未就绪回 `ipc_internal` |
 
 约束：
 
@@ -72,6 +73,7 @@
 | `trade:intent-cancel` | 恰好一个参数，字段严格等于 `{client_intent_id}` | `ipc_bad_args` |
 | `trade:position-close` | 恰好一个参数，字段严格等于 `TradePositionCloseRequest` 白名单；`fraction` 是 `(0,1]` 的十进制字符串 | `ipc_bad_args` |
 | `signal:evidence` | 不接受任何参数 | `ipc_bad_args` |
+| `trade:time-gate-set` | 恰好一个参数，字段严格等于 §10.6 `TradeTimeGateSetRequest` 白名单；未知字段 / 类型不符 / `enabled` 非布尔 / 标识非法（`actor`、`request_id` 只接受 `^[A-Za-z0-9_.:-]{1,120}$`）/ `occurred_at` 不可被 `parseTrustedInstant` 解析 | `ipc_bad_args` |
 
 - 错误不得引用被拒参数的值（避免把凭证或路径带进 UI/日志）。
 - 未注册通道不得被误接到已有 handler；用 fake `ipcMain` 断言「未注册即无 handler」。
@@ -163,6 +165,7 @@ TradeSnapshot
   ledger_entry_count   number
   consistency_ok       boolean
   consistency_issues[] string[]（只含问题类型与简短说明，不含被拒值）
+  time_gate            见下（TradeTimeGateView，8 字段；只读，界面不重算窗口 / 不倒计时）
 
 positions[]
   position_id            string
@@ -207,6 +210,16 @@ budget
   high_water        TEXT 十进制字符串
   reserved_margin   TEXT 十进制字符串
   realized_pnl      TEXT 十进制字符串
+
+time_gate（TradeTimeGateView；#38 读路径 + #188 时间禁入展示）
+  enabled             boolean（配置状态；false = 已关闭，不等于「开放」）
+  blocked             boolean（是否阻断新增风险；不阻止减仓 / 平仓 / 撤单）
+  reason              open | daily_window | weekend_lock | clock_unavailable | disabled
+  unlock_at_beijing   string | null（北京时间原串 `YYYY-MM-DD HH:mm +08:00`，界面不换算、不倒计时）
+  clock_status        trusted | unavailable
+  clock_source        string | null（如 synthetic_fixture / host_synced；缺项 null）
+  observed_at         string | null（ISO-8601 UTC 原串；缺项 null）
+  domain_code         time_window_blocked | unknown_state_reconcile_required | null
 ```
 
 展示文案由 #30 UI 实现票确定。本契约固定字段、枚举与下列业务语义，另固定未知策略归属的文案。
@@ -293,3 +306,49 @@ SignalEvidenceContext
 - 错误只走既有 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；**不经此通道回传任何领域码**。
 - 本通道不发起网络请求、不读文件、不写任何状态；冻结状态只按 `parameter_status` 如实展示，不读 owner 文件、不在前端升级。
 - 通道名唯一事实源仍是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。
+
+### 10.6 `trade:time-gate-set` 载荷与返回白名单（#188 / REQ-T2-05 · FN-6.4）
+
+> 契约来源：`docs/adr/0009-desktop-ipc-boundary.md`（Accepted）与 #188 实现契约 §2.2 / §2.3。
+> 通道名唯一事实源是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。
+
+**入参载荷白名单 `TradeTimeGateSetRequest`**（精确集合，未知字段一律 `ipc_bad_args`；失败不回显被拒值）：
+
+```text
+TradeTimeGateSetRequest
+  enabled      boolean（必填；true = 启用，false = 关闭。首版界面不提供「启用」入口，协议保留）
+  actor        string（必填；`^[A-Za-z0-9_.:-]{1,120}$`，逻辑标识，非凭证、非路径）
+  request_id   string（必填；`^[A-Za-z0-9_.:-]{1,120}$`，主进程按它幂等）
+  occurred_at  string（必填；RFC3339，可被 `parseTrustedInstant` 解析）
+  evidence?    object | null（可选，缺省 null；字段精确等于下列 4 项）
+
+TradeTimeGateSetEvidence
+  source        string | null（非空串，≤120 字符）
+  observed_at   string | null（RFC3339，可被 `parseTrustedInstant` 解析）
+  sync_healthy  boolean | null
+  offset_ms     number | null（整数，毫秒）
+```
+
+- `evidence` 缺项 / 显式为 `null` / 其子字段缺项 → 按 `null` 归一（返回 `payload` 对应项为 `null`）。
+- `evidence` 出现白名单以外的字段（含领域侧 `TrustedClockEvidence.synced_at`）一律 `ipc_bad_args`。
+- 跨 IPC 只用逻辑标识：不传路径、凭证、环境变量、DSN。
+
+**返回白名单 `TradeTimeGateSetResult`**（字段与 `config.change` 审计事件一一对应）：
+
+```text
+TradeTimeGateSetResult
+  action         'config.change'（固定）
+  entity_type    'time_gate'（固定）
+  entity_id      'time_gate'（固定）
+  request_id     string（= 入参 request_id）
+  occurred_at    string（= 入参 occurred_at）
+  actor          string（= 入参 actor，原样）
+  before_state   { enabled: boolean }（变更前开关值）
+  after_state    { enabled: boolean }（生效值 = 入参 enabled）
+  payload        { source, observed_at, sync_healthy, offset_ms }（入参 evidence，缺项 null）
+```
+
+- 幂等：同一 `request_id` 已在 `config.change` / `time_gate` 审计里且结果相同 → 返回与首次相同的结果（`before_state` 取首次审计的 `before_state`），**不重复写审计**；结果不同 → 领域码 `trade_duplicate_id`。
+- 错误：边界层 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；领域码 `trade_invalid_argument` / `trade_duplicate_id` / `trade_scope_violation` 原码穿透（固定短句，不回显被拒值或命名空间）。
+- 该通道只写本机状态库的 `time_gate_config` 与 `config.change` 审计；不发起网络请求、不读凭证。
+- 关闭后状态以服务端**下一次快照**为准：本通道返回的是审计结果，不携带也不改 `TradeSnapshot.time_gate`。

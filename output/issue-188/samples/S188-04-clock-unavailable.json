@@ -1,0 +1,33 @@
+{
+  "sample_id": "S188-04",
+  "state": "clock_unavailable",
+  "title": "时钟不可信：降级为状态未知 · 按 fail closed 处理，不显示解锁时间",
+  "action": {
+    "now": "2026-12-16T21:00:00.000Z"
+  },
+  "time_gate": {
+    "enabled": true,
+    "blocked": true,
+    "reason": "clock_unavailable",
+    "unlock_at_beijing": null,
+    "clock_status": "unavailable",
+    "clock_source": null,
+    "observed_at": null,
+    "domain_code": "unknown_state_reconcile_required"
+  },
+  "expected": {
+    "blocked": true,
+    "reason": "clock_unavailable",
+    "domain_code": "unknown_state_reconcile_required",
+    "unlock_at_beijing": null,
+    "clock_status": "unavailable",
+    "render_unlock_row": false,
+    "unlock_note": "预计解锁时间不可用（时钟不可信，不做推测）",
+    "disable_control": "disabled"
+  },
+  "invariants": [
+    "不显示任何解锁时间、不做任何候选推算",
+    "关闭入口禁用并附说明",
+    "减仓 / 平仓 / 撤单仍可用"
+  ]
+}

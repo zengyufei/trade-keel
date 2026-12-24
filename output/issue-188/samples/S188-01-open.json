@@ -1,0 +1,32 @@
+{
+  "sample_id": "S188-01",
+  "state": "open",
+  "title": "时间禁入：开放（非每日窗口、非周末，时钟可信）",
+  "action": {
+    "now": "2026-01-13T02:00:00.000Z"
+  },
+  "time_gate": {
+    "enabled": true,
+    "blocked": false,
+    "reason": "open",
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "clock_source": "synthetic_fixture",
+    "observed_at": "2026-01-13T02:00:00.000Z",
+    "domain_code": null
+  },
+  "expected": {
+    "blocked": false,
+    "reason": "open",
+    "domain_code": null,
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "render_unlock_row": false,
+    "disable_control": "available"
+  },
+  "invariants": [
+    "不显示「暂不可新增风险」",
+    "不显示解锁行（后端未给出，界面不补算）",
+    "不显示「可开仓」等裁决措辞"
+  ]
+}
