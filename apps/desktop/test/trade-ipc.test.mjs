@@ -241,8 +241,28 @@ test('未成交后撤销走真实 IPC：order open → cancel → canceled', asy
     const auditDb = new SqliteDriver({ filePath });
     auditDb.open();
     try {
-      assert.equal(auditDb.get('SELECT COUNT(*) AS count FROM audit_events').count, 0,
-        '手动 IPC 没有真实请求标识；提交/撤单不得把实体 ID 填成请求 ID');
+      // #208：宿主为两次手动 IPC 各生成真实请求标识，提交 / 撤单各落一条审计；
+      // 请求标识不得回填成实体 ID（原「不得把实体 ID 填成请求 ID」语义保留）。
+      const events = auditDb.all(
+        `SELECT action, entity_type, entity_id, request_id, payload FROM audit_events
+           ORDER BY julianday(occurred_at) ASC, rowid ASC`,
+      );
+      assert.equal(events.length, 2, '提交 + 撤单各一条审计');
+      assert.deepEqual(events.map(event => event.action).sort(),
+        ['order.cancel', 'order_intent.submit']);
+      const submitEvent = events.find(event => event.action === 'order_intent.submit');
+      const cancelEvent = events.find(event => event.action === 'order.cancel');
+      assert.equal(submitEvent.entity_type, 'order_intent');
+      assert.equal(submitEvent.entity_id, submitted.client_intent_id);
+      assert.equal(cancelEvent.entity_type, 'order');
+      assert.equal(cancelEvent.entity_id, snapshot.orders[0].client_order_id);
+      for (const event of events) {
+        assert.match(event.request_id, /^req_manual:/, '请求标识必须是宿主生成的 req_manual:<…>');
+        assert.notEqual(event.request_id, event.entity_id, '不得把实体 ID 填成请求 ID');
+        assert.equal(JSON.parse(event.payload).request_id_kind, 'request');
+      }
+      assert.notEqual(events[0].request_id, events[1].request_id,
+        '两次独立 IPC 调用各自生成不同请求标识');
     } finally {
       auditDb.close();
     }

@@ -70,7 +70,7 @@ function openManualOrder(desk) {
     limit_price: '90.00',
     quantity: '0.010',
     reference_price: '100.00000000',
-  });
+  }, { request_id: 'req_manual:gate-pending' });
   assert.equal(submitted.state, 'open');
   return submitted;
 }
@@ -248,14 +248,14 @@ test('A10 关闭后手动新增风险放行，恢复后窗内重新拒绝', () =
     const filled = desk.submit({
       client_order_id: 'cli_manual_gate_off', instId: DEFAULT_REPLAY_INSTRUMENT.instId, side: 'buy',
       order_type: 'market', quantity: '0.010', reference_price: '100',
-    });
+    }, { request_id: 'req_manual:gate-off' });
     assert.equal(filled.state, 'filled');
 
     settings.setEnabled(SCOPE, true, { actor: 'user', request_id: 'req-gate-on-manual', occurred_at: BLOCKED_NOW });
     assert.throws(() => desk.submit({
       client_order_id: 'cli_manual_gate_on', instId: DEFAULT_REPLAY_INSTRUMENT.instId, side: 'buy',
       order_type: 'market', quantity: '0.010', reference_price: '100',
-    }), error => {
+    }, { request_id: 'req_manual:gate-on' }), error => {
       assert.equal(error.code, 'trade_state_conflict');
       assert.equal(error.detail.reason_code, 'time_window_blocked');
       return true;

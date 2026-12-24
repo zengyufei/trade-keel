@@ -11,19 +11,21 @@ const open = {
   order_type: 'market', quantity: '0.010', reference_price: '100',
 };
 
-test('手动未授权新增风险在本地执行前被拒绝；缺真实 request_id 时不伪造审计', () => {
+test('手动未授权新增风险在本地执行前被拒绝；真实 request_id 下写 risk.reject 审计', () => {
   withReplayDatabase(({ driver, repository }) => {
     const desk = new ManualDesk({ repository, executor: new SandboxExecutor(repository),
       scope: DEFAULT_REPLAY_SCOPE, instruments: [sol], now: () => now,
       time_gate: () => ({ enabled: true, blocked: false, reason: 'open', domain_code: null,
         unlock_at_beijing: null, clock: { status: 'trusted', source: 'synthetic_fixture',
           observed_at: now, offset_ms: '0' } }) });
-    assert.throws(() => desk.submit(open), { code: 'product_unauthorized' });
+    assert.throws(() => desk.submit(open, { request_id: 'req_manual:auth-denied' }), { code: 'product_unauthorized' });
     assert.deepEqual(desk.snapshot().orders, []);
     assert.deepEqual(desk.snapshot().positions, []);
-    const rejection = driver.get(`SELECT reason_code, payload FROM audit_events WHERE action = 'risk.reject'
-      AND entity_type = 'order_intent'`);
-    assert.equal(rejection, undefined, '手动入口无真实 request_id，不能以 intent_id 冒充并写审计');
+    const rejection = driver.get(`SELECT reason_code, request_id, payload FROM audit_events WHERE action = 'risk.reject'
+      AND request_id = 'req_manual:auth-denied'`);
+    assert.equal(rejection.reason_code, 'product_unauthorized');
+    assert.equal(rejection.request_id, 'req_manual:auth-denied');
+    assert.equal(JSON.parse(rejection.payload).request_id_kind, 'request');
   });
 });
 
