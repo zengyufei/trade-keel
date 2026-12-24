@@ -180,6 +180,7 @@ test('用例 1：现货 long —— 止损在成交价下方、止盈在上方�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:05:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:01' },
   });
   assert.equal(stop.direction_decision, 'ok');
   assert.equal(stop.direction_reason_code, null);
@@ -196,6 +197,7 @@ test('用例 1：现货 long —— 止损在成交价下方、止盈在上方�
     kind: 'take_profit',
     trigger_price: '110',
     now: '2026-12-14T03:06:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:02' },
   });
   assert.equal(take.direction_decision, 'ok');
   assert.equal(take.quantity, '2.00000000');
@@ -236,6 +238,7 @@ test('用例 2：永续 short —— 止损在成交价上方、止盈在下方'
     kind: 'stop_loss',
     trigger_price: '105',
     now: '2026-12-14T03:05:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:03' },
   });
   assert.equal(stop.direction_decision, 'ok');
   assert.equal(stop.quantity, '2.00000000');
@@ -247,6 +250,7 @@ test('用例 2：永续 short —— 止损在成交价上方、止盈在下方'
     kind: 'take_profit',
     trigger_price: '95',
     now: '2026-12-14T03:06:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:04' },
   });
   assert.equal(take.direction_decision, 'ok');
   assert.equal(take.quantity, '2.00000000');
@@ -282,6 +286,7 @@ test('用例 3：部分成交 —— 按实际成交量建保护、后续部分�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:05' },
   });
   // 只按第一笔实际成交量建保护。
   assert.equal(first.quantity, '1.00000000');
@@ -312,6 +317,7 @@ test('用例 3：部分成交 —— 按实际成交量建保护、后续部分�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:03:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:06' },
   });
   assert.equal(second.quantity, '2.00000000');
   assert.equal(second.protection_id, first.protection_id);
@@ -335,6 +341,7 @@ test('用例 3：部分成交 —— 按实际成交量建保护、后续部分�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:05:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:07' },
   });
   assert.equal(reduced.quantity, '0.50000000');
   assert.ok(
@@ -459,6 +466,7 @@ test('用例 5：方向错误的候选 —— 拒绝、不写库、原保护行�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:08' },
   });
   assert.equal(created.direction_decision, 'ok');
   const before = protectionRows(driver, SANDBOX_SCOPE);
@@ -471,6 +479,7 @@ test('用例 5：方向错误的候选 —— 拒绝、不写库、原保护行�
     kind: 'stop_loss',
     trigger_price: '105',
     now: '2026-12-14T03:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:09' },
   });
   assert.equal(rejected.direction_decision, 'wrong_side');
   assert.equal(rejected.created, false);
@@ -541,6 +550,7 @@ test('用例 6：幂等 —— 同一快照重复同步不新增保护行、不�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:10' },
   });
   const second = manager.ensure({
     scope: SANDBOX_SCOPE,
@@ -548,6 +558,7 @@ test('用例 6：幂等 —— 同一快照重复同步不新增保护行、不�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:11' },
   });
   const third = manager.ensure({
     scope: SANDBOX_SCOPE,
@@ -555,6 +566,7 @@ test('用例 6：幂等 —— 同一快照重复同步不新增保护行、不�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:03:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:12' },
   });
 
   assert.equal(first.protection_id, second.protection_id);
@@ -619,6 +631,7 @@ test('用例 7：命名空间隔离 —— 同 id 并存互不影响、跨作用
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:13' },
   });
   const demoProtection = demoManager.ensure({
     scope: DEMO_SCOPE,
@@ -626,6 +639,7 @@ test('用例 7：命名空间隔离 —— 同 id 并存互不影响、跨作用
     kind: 'stop_loss',
     trigger_price: '195',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:14' },
   });
   assert.notEqual(sandboxProtection.protection_id, demoProtection.protection_id);
   assert.equal(sandboxProtection.confirmation_source, 'sandbox_sim');
@@ -647,6 +661,7 @@ test('用例 7：命名空间隔离 —— 同 id 并存互不影响、跨作用
   assert.throws(
     () => sandboxManager.ensure({
       scope: SANDBOX_SCOPE, position: demoPosition, kind: 'stop_loss', trigger_price: '95', now: NOW,
+      audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:15' },
     }),
     error => error.code === 'trade_scope_violation',
   );
@@ -762,6 +777,7 @@ test('用例 8：故障注入 —— 查询端口抛错 → 未知态 fail-close
         kind: 'stop_loss',
         trigger_price: '95',
         now: '2026-12-14T03:01:00Z',
+        audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:16' },
       }),
     /injected evidence failure/,
   );
@@ -827,6 +843,7 @@ test('用例 9：重启 —— 关闭后重开、重复回报不重复写', () =
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:17' },
   });
   assert.equal(before.confirmation_source, 'demo_sim');
   driver.close();
@@ -843,6 +860,7 @@ test('用例 9：重启 —— 关闭后重开、重复回报不重复写', () =
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:18' },
   });
   assert.equal(after.protection_id, before.protection_id);
   assert.equal(after.quantity, '2.00000000');
@@ -922,6 +940,7 @@ test('附加：虚拟盘路径产出的确认来源只能是 demo_sim，产不�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:19' },
   });
   assert.equal(outcome.confirmation_source, DEMO_PROTECTION_CONFIRMATION_SOURCE);
   assert.equal(outcome.confirmation_source, 'demo_sim');
@@ -955,6 +974,7 @@ test('附加：现货做空与品种不可核实都不建保护（不发单、�
     kind: 'stop_loss',
     trigger_price: '105',
     now: '2026-12-14T03:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-issue-62:20' },
   });
   assert.equal(spotShort.direction_decision, 'short_not_supported');
   assert.equal(spotShort.direction_reason_code, 'short_not_supported');
