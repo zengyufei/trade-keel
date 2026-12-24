@@ -857,6 +857,10 @@ export function createRepositoryAdmissionSink(
         intent_id: intentId,
       })}`) return;
       const correlationId = event.correlation_id ?? intentId;
+      // #39 · G6：标注本次 `request_id` 是真实请求标识还是意图标识兜底。
+      // 取值只有两种，由 `correlation_id` 是否存在派生；`request_id` 的取值
+      // 表达式 `correlation_id ?? intentId` 一字不改。
+      const requestIdKind = event.correlation_id !== null ? 'request' : 'intent_fallback';
       const contextScope = makeScope(event.mode, event.account_id);
       if (contextScope.mode !== bound.mode || contextScope.account_id !== bound.account_id) return;
       repository.appendAuditEvent(
@@ -878,6 +882,7 @@ export function createRepositoryAdmissionSink(
             intent_class: event.intent_class,
             safe_reason: event.safe_reason,
             risk_context_version: event.risk_context_version,
+            request_id_kind: requestIdKind,
           }),
         },
         { idempotent: true },

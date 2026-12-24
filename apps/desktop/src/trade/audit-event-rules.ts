@@ -97,6 +97,57 @@ export function assertAuditEventIdentifiers(
 }
 
 /**
+ * `request_id_kind` 的合法取值集合（#39 · G6）。
+ *
+ * 该键只表达「本次写入用的 `request_id` 是真实请求标识（`request`）还是
+ * 意图标识兜底（`intent_fallback`）」，不表达业务结果。除这两个取值外
+ * 一律拒写（fail closed），不降级为警告、不静默丢弃。
+ */
+export const AUDIT_REQUEST_ID_KINDS = ['request', 'intent_fallback'] as const;
+
+/** `request_id_kind` 的 payload 顶层键名。 */
+export const AUDIT_REQUEST_ID_KIND_KEY = 'request_id_kind';
+
+/**
+ * payload 键白名单校验（#39 · G6）：payload 顶层若含 `request_id_kind`，
+ * 取值必须是 `'request'` 或 `'intent_fallback'`，否则拒写。
+ *
+ * - payload 缺失 / 非 JSON / 不是 JSON 对象：不由此规则处理——JSON 合法性
+ *   由 `sanitizeAuditEventJson` 负责拒写（错误类型分层不变）。
+ * - payload 不含该键（历史事件或其它写入点）：直接放行，语义为「未标注 / 未知」，
+ *   不得推断为 `'request'`。
+ * - 取值非法：整体拒写，不落库（不留半条记录）。
+ */
+export function assertAuditEventPayloadKeys(
+  payloadText: string | null | undefined,
+  fail: AuditEventFail,
+): void {
+  if (payloadText === null || payloadText === undefined) {
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payloadText);
+  } catch {
+    return;
+  }
+  if (parsed === null || typeof parsed !== 'object') {
+    return;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(record, AUDIT_REQUEST_ID_KIND_KEY)) {
+    return;
+  }
+  const kind = record[AUDIT_REQUEST_ID_KIND_KEY];
+  if (!(AUDIT_REQUEST_ID_KINDS as readonly unknown[]).includes(kind)) {
+    return fail(
+      `审计事件 payload 键 ${AUDIT_REQUEST_ID_KIND_KEY} 取值必须是 request 或 intent_fallback`,
+      `payload.${AUDIT_REQUEST_ID_KIND_KEY}`,
+    );
+  }
+}
+
+/**
  * JSON 字段脱敏：解析 → 注入的 `sanitize`（脱敏 + 已登记凭证拦截）→ 序列化。
  *
  * - `null` / `undefined` → `null`（无内容可记）。
