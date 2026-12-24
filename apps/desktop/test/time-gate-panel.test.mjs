@@ -1157,3 +1157,157 @@ test('A-17：面板 role=region + aria-labelledby；主状态行 role=status；�
     assert.match(badge.textContent, /^[■▲○✓✕]\s*\S/, `徽章必须是图标 + 文字：${badge.textContent}`);
   }
 });
+
+/* -------------------------------------------------------------------------- */
+/* §10.5：失败态在「重新读取快照」后的存续口径                                  */
+/* -------------------------------------------------------------------------- */
+
+/** 可变快照的渲染夹具：宿主每次读取返回当前 `current` 快照。 */
+async function renderRefreshable(gateValue, options = {}) {
+  let current = tradeSnapshot(gateValue);
+  const html = readProjectFile('src/renderer/index.html');
+  const bundle = readProjectFile('dist/renderer/renderer.js');
+  const { document } = createFakeDom(html);
+  const api = createHostApi({ tradeSnapshot: current, ...options });
+  api.getTradeSnapshot = async () => current;
+  const context = vm.createContext({
+    window: { tradeKeelHost: api },
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    URL,
+  });
+  vm.runInContext(bundle, context, { filename: 'renderer.js' });
+  await settle();
+  return {
+    document,
+    async refresh(nextGate) {
+      current = tradeSnapshot(nextGate);
+      document.getElementById('trade-refresh').dispatch('click');
+      await settle();
+    },
+  };
+}
+
+function elementById(document, id) {
+  return panelElements(document).find(element => element.id === id);
+}
+
+function failingWriter(code = 'ipc_internal') {
+  return async () => {
+    const error = new Error(`${code}: 宿主原始消息不得显示`);
+    error.code = code;
+    throw error;
+  };
+}
+
+test('§10.5-①：失败态遇新快照（仍为启用）——失败对话框与错误条保留，焦点不落 body', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  assert.equal(dialogOf(document)?.dataset.phase, 'failed', '前置：失败后对话框为失败态');
+
+  await refresh(GATE.daily_window);
+
+  const dialog = dialogOf(document);
+  assert.ok(dialog, '新快照不得静默清掉失败对话框');
+  assert.equal(dialog.dataset.phase, 'failed');
+  const alert = walk(dialog, new Set()).find(element => attr(element, 'role') === 'alert');
+  assert.ok(alert, '错误条必须仍在');
+  assert.ok(alert.textContent.includes('ipc_internal'), '稳定码必须保留');
+  assert.ok(alert.textContent.includes('操作未提交'), '「操作未提交」必须保留');
+  assert.ok(alert.textContent.includes('时间禁入仍为启用状态'), '快照仍为启用时断言必须继续显示');
+  assert.equal(
+    buttonByText(document, '重试').dataset.timeGateFocus,
+    'true',
+    '刷新后焦点必须落在「重试」，不得落 body',
+  );
+});
+
+test('§10.5-②：失败态遇新快照（enabled=false）——改显示替代说明，不再陈述被证伪的当前状态', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  assert.ok(dialogOf(document), '前置：失败后对话框保持打开');
+
+  await refresh(GATE.disabled);
+
+  assert.equal(dialogOf(document), undefined, '快照已证伪时失败对话框必须关闭');
+  const text = panelText(document);
+  assert.ok(
+    text.includes('上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭'),
+    '必须显示替代说明',
+  );
+  assert.ok(!text.includes('时间禁入仍为启用状态'), '不得继续陈述被证伪的当前状态');
+  assert.ok(!text.includes('仍为启用状态'), '界面不得出现「仍为启用状态」');
+
+  const note = elementById(document, 'time-gate-superseded-note');
+  assert.ok(note, '替代说明必须存在');
+  assert.equal(note.dataset.timeGateFocus, 'true', '焦点必须落在替代说明，不得落 body');
+
+  // 有效期不由刷新时间决定：再刷新一次，替代说明仍在。
+  await refresh(GATE.disabled);
+  assert.ok(panelText(document).includes('上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭'));
+});
+
+test('§10.5-③：失败对话框保留时，「当前状态摘要」随新快照更新，错误码与「操作未提交」不变', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  assert.ok(dialogOf(document).textContent.includes('预计解锁 2026-01-13 05:15'), '前置：初始摘要');
+
+  await refresh(GATE.weekend_lock);
+
+  const dialog = dialogOf(document);
+  assert.ok(dialog, '失败对话框必须保留');
+  assert.ok(dialog.textContent.includes('当前状态：周末锁定（北京时间）'), '摘要必须按新快照更新');
+  assert.ok(dialog.textContent.includes('预计解锁 2026-01-19 00:00'), '解锁时间必须按新快照更新');
+  assert.ok(!dialog.textContent.includes('预计解锁 2026-01-13 05:15'), '不得保留旧摘要');
+
+  const alert = walk(dialog, new Set()).find(element => attr(element, 'role') === 'alert');
+  assert.ok(alert.textContent.includes('ipc_internal'), '错误码不得被快照改写');
+  assert.ok(alert.textContent.includes('内部错误，操作未提交'), '「操作未提交」不得被快照改写');
+});
+
+test('§10.5-④：未提交的对话框遇新快照保留并更新摘要；快照 enabled=false 时关闭该对话框', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  let dialog = dialogOf(document);
+  assert.ok(dialog, '前置：对话框已打开（尚未提交）');
+  assert.equal(dialog.dataset.phase, 'idle');
+
+  // ① 新快照仍为启用：对话框保留，摘要更新。
+  await refresh(GATE.weekend_lock);
+  dialog = dialogOf(document);
+  assert.ok(dialog, '未提交的对话框遇刷新必须保留');
+  assert.equal(dialog.dataset.phase, 'idle');
+  assert.ok(dialog.textContent.includes('当前状态：周末锁定（北京时间）'), '摘要必须按新快照更新');
+
+  // ② 新快照 enabled=false：关闭该对话框，由状态区表达「已关闭」。
+  await refresh(GATE.disabled);
+  assert.equal(dialogOf(document), undefined, '快照 enabled=false 时必须关闭对话框');
+  const text = panelText(document);
+  assert.ok(text.includes('已关闭（显式配置）'), '状态区必须表达「已关闭」');
+  assert.ok(text.includes('重新启用由后端配置流程处理，不在本票范围。'));
+});

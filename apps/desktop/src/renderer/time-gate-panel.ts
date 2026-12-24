@@ -34,8 +34,14 @@ import { renderTimeGateClockRow } from './time-gate-clock-row';
 import { renderTimeGateDisableControl, TIME_GATE_DISABLE_BUTTON_ID } from './time-gate-disable-control';
 import { renderTimeGateDomainRow } from './time-gate-domain-row';
 import { append, create, findById, markFocus, setAttr } from './time-gate-dom';
+import {
+  renderTimeGateErrorNote,
+  renderTimeGateSupersededNote,
+  TIME_GATE_ERROR_BAR_ID,
+  TIME_GATE_SUPERSEDED_NOTE_ID,
+} from './time-gate-error-note';
 import { renderTimeGateNoticeLine } from './time-gate-notice-line';
-import { renderTimeGateStateLine } from './time-gate-state-line';
+import { renderTimeGateStateLine, TIME_GATE_STATE_LINE_ID } from './time-gate-state-line';
 import { renderTimeGateUnlockRow } from './time-gate-unlock-row';
 
 function requireElement<T extends HTMLElement>(id: string): T {
@@ -68,11 +74,25 @@ interface DialogState {
   focus: TimeGateDialogFocus;
 }
 
+/**
+ * 失败事实（设计契约 §5.4.1 / v1.4 §10.5）。
+ *
+ * 与快照无关：稳定码 +「操作未提交」是已经发生的历史事实，新快照只能证实或推翻
+ * 「时间禁入仍为启用状态」这半句，不能改写失败本身。有效期到「重试」成功或用户
+ * 点「取消」为止，不由刷新时间决定。
+ */
+interface FailureRecord {
+  readonly code: string;
+  readonly message: string;
+}
+
 let lastInput: TimeGatePanelInput | null = null;
 let dialog: DialogState | null = null;
 let audit: TimeGateSetResult | null = null;
 /** 已提交关闭、等待下一次快照更新（期间关闭入口禁用）。 */
 let submitted = false;
+/** 最近一次失败的事实记录（跨快照存续）。 */
+let failure: FailureRecord | null = null;
 
 /* -------------------------------------------------------------------------- */
 /* 摘要与载荷                                                                  */
@@ -106,6 +126,49 @@ function buildEvidence(gate: TimeGateSnapshot | null): TimeGateSetRequest['evide
 }
 
 /* -------------------------------------------------------------------------- */
+/* 失败事实的可见表达（§10.5）                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 快照是否证伪了「时间禁入仍为启用状态」。
+ *
+ * 只有可信快照明确 `enabled === false` 才算证伪；快照缺失 / 不可用 / 时钟不可信 /
+ * 字段矛盾一律按默认存续处理（不推翻失败事实）。
+ */
+function isFalsifiedBySnapshot(gate: TimeGateSnapshot | null, state: TimeGateState): boolean {
+  if (gate === null || gate.enabled !== false) {
+    return false;
+  }
+  return !state.degraded;
+}
+
+/**
+ * 失败事实的界面表达：
+ * - 快照未证伪 → 错误条（对话框已打开时由对话框内联显示，避免同一句文案重复）；
+ * - 快照已证伪 → 替代说明（保留历史事实，不再陈述被推翻的当前状态）。
+ */
+function renderFailureNotice(
+  gate: TimeGateSnapshot | null,
+  state: TimeGateState,
+  dialogRendered: boolean,
+): HTMLElement | null {
+  if (failure === null) {
+    return null;
+  }
+  if (isFalsifiedBySnapshot(gate, state)) {
+    return renderTimeGateSupersededNote(failure.code);
+  }
+  if (dialogRendered) {
+    return null;
+  }
+  return renderTimeGateErrorNote({
+    code: failure.code,
+    message: failure.message,
+    standalone: true,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
 /* 渲染                                                                        */
 /* -------------------------------------------------------------------------- */
 
@@ -136,6 +199,12 @@ function render(): void {
       });
       statusElement.append(retry);
     }
+    // 读取失败不得静默抹掉待处理的失败事实：错误条继续可见。
+    const notice = renderFailureNotice(null, deriveTimeGateState(null), false);
+    if (notice !== null) {
+      append(hostElement, notice);
+      markFocus(notice);
+    }
     return;
   }
 
@@ -145,6 +214,12 @@ function render(): void {
   const container = create('div', 'time-gate');
   container.dataset.tone = state.tone;
   append(container, renderTimeGateStateLine(state));
+
+  // 失败事实的表达紧跟状态区（状态区下方），不与状态行混排。
+  const failureNotice = renderFailureNotice(gate, state, dialog !== null);
+  if (failureNotice !== null) {
+    append(container, failureNotice);
+  }
 
   const rows = create('div', 'time-gate__rows');
   const unlockRow = renderTimeGateUnlockRow(state);
@@ -255,6 +330,8 @@ function closeDialog(): void {
     return;
   }
   dialog = null;
+  // 用户点「取消」＝失败提示到期（§10.5）：失败事实与替代说明一并撤下。
+  failure = null;
   render();
   focusTrigger();
 }
@@ -282,15 +359,19 @@ async function submitDisable(): Promise<void> {
     audit = result;
     submitted = true;
     dialog = null;
+    // 重试成功＝失败提示到期（§10.5）。
+    failure = null;
     render();
     focusPanelHeading();
   } catch (error) {
     const code = extractTimeGateErrorCode(error);
     // 失败不得静默：即使对话框状态被意外清空，也重建为可见的失败态内联错误（B-2 第 3 条）。
+    const record = { code, message: describeTimeGateError(code) };
+    failure = record;
     dialog = {
       ...current,
       phase: 'failed',
-      error: { code, message: describeTimeGateError(code) },
+      error: record,
       focus: 'retry',
     };
     render();
@@ -301,21 +382,82 @@ async function submitDisable(): Promise<void> {
 /* 入口                                                                        */
 /* -------------------------------------------------------------------------- */
 
+/** 当前焦点元素（真实 DOM 有 activeElement；替身 DOM 没有时返回 null）。 */
+function currentActiveElement(): unknown {
+  return (document as { activeElement?: unknown }).activeElement ?? null;
+}
+
+/** 焦点是否落在时间禁入面板内（刷新重绘后据此判断焦点是否会被丢掉）。 */
+function focusInsidePanel(element: unknown): boolean {
+  if (element === null || typeof element !== 'object') {
+    return false;
+  }
+  const closest = (element as { closest?: unknown }).closest;
+  if (typeof closest !== 'function') {
+    return false;
+  }
+  return closest.call(element, '#time-gate-panel') !== null;
+}
+
+/**
+ * 刷新后的焦点落点（§10.5）。
+ *
+ * 顺序：替代说明 → 错误条 → 状态区主句。有对话框时对话框自己已经落好焦点
+ * （取消 / 重试 / 容器），不覆盖。
+ */
+function focusFailureOrStateLine(): void {
+  const superseded = findById(hostElement, TIME_GATE_SUPERSEDED_NOTE_ID);
+  if (superseded !== null) {
+    markFocus(superseded);
+    return;
+  }
+  const errorBar = findById(hostElement, TIME_GATE_ERROR_BAR_ID);
+  if (errorBar !== null) {
+    markFocus(errorBar);
+    return;
+  }
+  const stateLine = findById(hostElement, TIME_GATE_STATE_LINE_ID);
+  if (stateLine !== null) {
+    markFocus(stateLine);
+  }
+}
+
 /**
  * 渲染时间禁入面板。
  *
  * `loadState === 'ready'` 表示读到了一份新快照：此时清掉「已提交关闭」的等待态
  * （快照是唯一权威），但不本地改写 `enabled`。
+ *
+ * 新快照对失败态的影响（§10.5）：新快照只能证实或推翻「时间禁入仍为启用状态」。
+ * - 证伪（快照 `enabled === false`）：关闭对话框，失败事实改由替代说明表达；
+ * - 未证伪（仍为启用 / 快照缺失 / 不可用 / 时钟不可信）：失败对话框保留，
+ *   摘要按新快照重算，错误码与「操作未提交」保持原样。
  */
 export function renderTimeGatePanel(input: TimeGatePanelInput): void {
   const isSnapshot = input.loadState === 'ready';
+  const previousFocus = currentActiveElement();
+  // 刷新前焦点在面板内（或面板里有对话框）时，刷新后必须重新落点，不许掉到 body。
+  const focusMustBeRestored = focusInsidePanel(previousFocus) || dialog !== null;
+  let dialogClosedBySnapshot = false;
+
   lastInput = input;
   if (isSnapshot) {
     submitted = false;
-    // 新快照只清「已提交等待态」；提交中的对话框必须保持打开（B-2 第 2 条）。
+    const gate = input.gate ?? null;
+    const state = deriveTimeGateState(gate);
+    // 提交中的对话框必须保持打开（B-2 第 2 条），本次改动不影响它。
     if (dialog !== null && dialog.phase !== 'submitting') {
-      dialog = null;
+      if (isFalsifiedBySnapshot(gate, state)) {
+        dialog = null;
+        dialogClosedBySnapshot = true;
+      }
+      // 否则（failed / idle）保留对话框：摘要按新快照在 render 时重算。
     }
   }
+
   render();
+
+  if (isSnapshot && dialog === null && (dialogClosedBySnapshot || focusMustBeRestored)) {
+    focusFailureOrStateLine();
+  }
 }

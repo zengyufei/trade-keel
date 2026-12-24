@@ -316,3 +316,75 @@ renderer 白名单内的最小处理（行为不变、typecheck 通过）：
 4. **本地数据库副作用**：本次真实复跑在沙盘命名空间 `sandbox/acct#18`（账户 `acct_sandbox_local`）的 `time_gate_config` 上真实写入过「关闭 → 重新启用 → 再关闭」，并产生对应 `config.change` 审计行；这只影响本机开发数据库，不涉及任何交易所或凭证。
 5. **切片 C 未做**：PMBot 指派 UIQABot 在真实 renderer 的整体验收仍待执行。
 6. **`output/issue-188/samples/`**：切片 A 已提供 7 个状态夹具（`S188-01…S188-07`），本切片未改写。
+
+## O-1 裁定实现（DesignBot O-1：失败态在「重新读取快照」后的存续口径，2026-12-24）
+
+- 依据：设计契约 v1.4 §5.4.1 / §10.5（失败提示在重新读取快照后的存续口径）
+- 分支：`zengyufei/trade-keel-188-slice-b`；基线 `HEAD = 2349066`（两父 merge commit）
+- 本次为**追加提交**：不改写 2349066 及更早历史，不 push / 不建 PR / 不合入 main
+
+### 1. 裁定口径 → 实现映射
+
+| 裁定条款 | 实现位置与做法 |
+| :--- | :--- |
+| 失败结论 = 历史事实（稳定码 +「操作未提交」）+ 当前状态断言（「时间禁入仍为启用状态」） | `time-gate-panel.ts` 新增模块级 `failure` 记录（`{code, message}`），与快照解耦；错误条文案仍由 `time-gate-error-note.ts` 按「稳定码 + 固定中文 + 状态断言」三段拼接 |
+| 新快照只能证实或推翻「仍为启用状态」，不能改写失败本身 | `isFalsifiedBySnapshot(gate, state)`：只有**可信快照**（`!state.degraded`）且 `gate.enabled === false` 才算证伪；快照缺失 / 不可用 / 时钟不可信 / 字段矛盾一律按默认存续处理 |
+| 不得静默抹掉失败 | 刷新不再无条件清对话框：`failed` / `idle` 对话框保留（摘要按新快照重算，错误码与「操作未提交」原样）；读取失败态也保留错误条 |
+| 不得在已被证伪后继续显示 | 证伪时关闭对话框 + 撤下错误条，改渲染替代说明「上次关闭操作未提交（`<稳定码>`）；当前快照显示时间禁入已关闭」（`renderTimeGateSupersededNote`，位于状态区下方） |
+| 有效期到「重试」成功或用户点「取消」为止，不由刷新时间决定 | `failure` 仅在提交成功（`submitDisable` 成功分支）与 `closeDialog()`（取消 / Esc / 遮罩）时清空；连刷两次快照替代说明仍在（离屏实测） |
+| 提交中（submitting）不受影响 | `renderTimeGatePanel` 中 `dialog.phase === 'submitting'` 分支优先，刷新既不关闭也不清错误（B-2 回归通过） |
+| 焦点：刷新后不得落 body | 落点优先级：替代说明 → 面板级错误条 → 状态区主句（`#time-gate-state-line`，新增 `tabindex="-1"`）；对话框仍打开时由对话框自己落「重试」/「取消」。错误条容器与替代说明均加 `tabindex="-1"` |
+
+### 2. 变更文件（均在白名单内）
+
+| 文件 | 改动 |
+| :--- | :--- |
+| `apps/desktop/src/renderer/time-gate-panel.ts` | 新增 `failure` 事实记录与存续判定；刷新时按阶段保留 / 关闭对话框；渲染错误条与替代说明；刷新后焦点落点解析 |
+| `apps/desktop/src/renderer/time-gate-error-note.ts` | 错误条加 `tabindex="-1"`（可编程聚焦）；新增 `renderTimeGateSupersededNote` 与两个稳定 id |
+| `apps/desktop/src/renderer/time-gate-state-line.ts` | 状态行加 `id="time-gate-state-line"` 与 `tabindex="-1"`（兜底焦点落点） |
+| `apps/desktop/src/renderer/renderer.css` | 新增 `.time-gate__superseded-note`（沿用既有语义别名，未引入新色值 / 新字体） |
+| `apps/desktop/test/time-gate-panel.test.mjs` | 新增 4 个用例（§10.5-①…④） |
+| `output/issue-188/**` | 本节证据、离屏探针 JSON 与 5 张新截图 |
+
+未改 `src/main/**`、`src/preload/**`、`src/trade/**`、`docs/**`、`scripts/**`、`package.json`、`test/fake-dom.mjs`、`test/ipc-helpers.mjs`、`ipc-manifest.ts`。
+
+### 3. 命令与退出码（真实执行）
+
+| 命令 | 退出码 | 结果 |
+| :--- | :--- | :--- |
+| `npm run typecheck` | 0 | 无类型错误 |
+| `npm test` | 0 | tests **884** / pass **884** / fail **0**；静态扫描 0 违规、存储边界扫描 0 违规、交易边界扫描 0 违规 |
+| `npm run evidence:marker` | 0 | 合成标记 0 处泄露 |
+| `npm run build` | 0 | `dist/renderer/renderer.js` 重新生成 |
+
+测试计数：上轮 880 → 本轮 **884**（+4，全部为新增 §10.5-①…④）。
+
+纯类型依赖复核：`dist/renderer/renderer.js` 中 `time-gate-ipc-contract` 命中 **0**、`require(` 命中 **0**（renderer 不引入 main 的运行时依赖）。
+
+### 4. 新增单测（`test/time-gate-panel.test.mjs`）
+
+| 用例 | 断言要点 |
+| :--- | :--- |
+| §10.5-① | 失败态遇新快照（仍为启用）：失败对话框保留（`phase=failed`）、`role="alert"` 仍在、稳定码 /「操作未提交」/「时间禁入仍为启用状态」齐全、焦点落「重试」 |
+| §10.5-② | 失败态遇新快照（`enabled=false`）：对话框关闭、替代说明逐字出现、界面不含「仍为启用状态」、焦点落替代说明；再刷新一次替代说明仍在 |
+| §10.5-③ | 失败对话框保留时摘要按新快照更新（解锁时间 01-13 → 01-19），错误码与「操作未提交」不变 |
+| §10.5-④ | 未提交（idle）对话框遇刷新保留并更新摘要；快照 `enabled=false` 时关闭该对话框，由状态区表达「已关闭」 |
+
+### 5. 离屏 Electron 实测（45.6.1，离屏 960×720，假桥注入失败 + 可变快照）
+
+驱动：真实 `BrowserWindow` + 真实 `dist/renderer/renderer.js`，假 preload 只提供 `setTradeTimeGate` 抛 `ipc_internal` 与可切换的 `time_gate` 快照；每次操作后读 `document.activeElement`、`role="alert"` 文本、替代说明文本与对话框摘要。
+
+| 验收项 | 场景 | 实测结果 | 结论 |
+| :--- | :--- | :--- | :--- |
+| ① 刷新后（`enabled=true`）错误条仍在、焦点不落 body | 失败 → 点「重新读取快照」（仍为 daily_window） | `dialog.phase=failed`；`alert=ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。`；`activeElement = BUTTON「重试」（isBody=false） | 通过 |
+| ② 刷新后（`enabled=false`）显示替代说明、界面不出现「仍为启用状态」 | 失败 → 切 disabled 快照 → 刷新 | 对话框消失；替代说明 = `上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭`；`activeElement = P#time-gate-superseded-note`（isBody=false）；面板文本 `含「仍为启用状态」= false`；再刷一次替代说明仍在 | 通过 |
+| ③ 失败对话框保留时摘要随快照更新、错误码不变 | 失败 → 切 weekend_lock 快照 → 刷新 | 摘要 `当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）`；`alert` 仍为 `ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。` | 通过 |
+| ④ idle 对话框遇刷新保留并更新摘要；`enabled=false` 时关闭对话框 | 开对话框不提交 → 刷新（enabled=true）→ 再切 disabled 刷新 | 第一次刷新：对话框仍在（`phase=idle`），焦点仍在「取消」；第二次刷新：对话框关闭，面板显示「○ 已关闭（显式配置）」，`activeElement = DIV#time-gate-state-line`（状态区主句，isBody=false） | 通过 |
+
+离屏探针原始数据：`output/issue-188/O-1-offscreen-probe.json`；截图：`output/issue-188/screenshots/O-1-*.png`（5 张）。
+
+### 6. 本次未验证项与已知缺口
+
+1. **真实宿主的失败态**：真实 preload 链路仍无法注入失败（`contextBridge` 对象冻结），失败注入路径与上一轮一致由假桥覆盖；真实错误码格式（`ipc_bad_args: …`）的解析规则未变，仍由既有单测覆盖。
+2. **替代说明的视觉规范**：DesignBot 未给出替代说明的视觉稿，本次沿用既有语义别名自拟（12px、`--text-secondary`、左侧 3px `--state-rejected` 竖条），若设计侧给出样张需按样张微调。
+3. **证伪后再次变回启用**：快照先 `enabled=false`（显示替代说明）再变回 `enabled=true` 时，面板级错误条会重新出现（失败事实未到期）；该路径只有单测逻辑覆盖，未做离屏截图。

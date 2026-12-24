@@ -7,10 +7,16 @@
 import type { TimeGateState } from './time-gate-contract';
 import { append, create, setAttr } from './time-gate-dom';
 
+/** 状态行 id（刷新后作为兜底焦点落点：状态区主句）。 */
+export const TIME_GATE_STATE_LINE_ID = 'time-gate-state-line';
+
 export function renderTimeGateStateLine(state: TimeGateState): HTMLElement {
   const line = create('div', 'time-gate__state-line');
+  setAttr(line, 'id', TIME_GATE_STATE_LINE_ID);
   setAttr(line, 'role', 'status');
   setAttr(line, 'aria-live', 'polite');
+  // 可编程聚焦：刷新后没有错误条 / 替代说明时，焦点落到状态区主句而不是 body。
+  setAttr(line, 'tabindex', '-1');
 
   const icon = create('span', 'time-gate__icon', state.headlineIcon);
   setAttr(icon, 'aria-hidden', 'true');

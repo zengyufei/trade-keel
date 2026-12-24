@@ -1305,3 +1305,16 @@ button[disabled] {
   font-size: 12px;
   color: var(--state-rejected);
 }
+
+/*
+ * 替代说明：快照已证伪「时间禁入仍为启用状态」时，替代错误条表达失败事实
+ * （设计契约 v1.4 §10.5）。沿用既有语义别名，不引入新色值 / 新字体。
+ */
+.time-gate__superseded-note {
+  margin: 8px 0 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--state-rejected);
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

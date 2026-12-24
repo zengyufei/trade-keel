@@ -164,3 +164,36 @@
 - **真实 host 路径**（真实启动桌面端，CDP 驱动）：写能力可用 → 关闭入口可用；真实 IPC 成功 → 审计卡 `config.change` / `desktop_ui` / `request_id=tg-disable-…-1` / `before_state.enabled=true → after_state.enabled=false` / payload 四项；焦点落 `#time-gate-heading`；下一次快照回流为「已关闭（显式配置）」且按钮消失；真实参数错误返回 `ipc_bad_args: 调用参数不合法`，同 id 不同结果返回 `trade_duplicate_id: 请求标识已用于不同的结果`，同 id 同结果幂等重放成功。截图 `M-01`…`M-04`。
 - **假桥路径**：单测与离屏截图覆盖的路径（提交中挂起可稳定复现、失败态可注入错误、快照切换可复现）。
 - **差异要点**：真实错误经 Electron 序列化后只剩 `message`（无 `code`）→ 已修正解析规则并加单测；真实链路的「提交中」中间态与失败态 UI **未验证**（毫秒级返回 + `contextBridge` 冻结无法注入错误，实测 `Cannot redefine property: setTradeTimeGate`）。
+
+---
+
+## O-1 裁定实现后的界面核对（DesignBot O-1，2026-12-24）
+
+依据：设计契约 v1.4 §5.4.1 / §10.5（失败提示在重新读取快照后的存续口径）。核对环境：Electron **45.6.1** 离屏 960×720，跑真实 `dist/renderer/renderer.js`，假 preload 注入 `ipc_internal` 失败并提供可切换的 `time_gate` 快照。
+
+### 失败态在刷新后的四种落点
+
+| 场景 | 刷新前 | 刷新后（实测 DOM） | 焦点落点 | 截图 |
+| :--- | :--- | :--- | :--- | :--- |
+| 失败 + 新快照仍为启用 | 对话框 `phase=failed`，`role="alert"` = `ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。` | 对话框**保留**（`phase=failed`），错误条仍在，错误码与「操作未提交」原样 | `BUTTON`「重试」（非 body） | `O-1-fail-refresh-enabled.png` |
+| 失败 + 新快照 `enabled=false` | 同上 | 对话框**关闭**、错误条撤下；面板状态区下方出现替代说明 `上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭`；面板全文不再出现「仍为启用状态」 | `P#time-gate-superseded-note`（非 body） | `O-1-fail-refresh-disabled.png` |
+| 失败 + 新快照解锁时间变化 | 摘要 `…预计解锁 2026-01-13 05:15…` | 对话框保留，摘要更新为 `当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）`；错误码不变 | `BUTTON`「重试」 | `O-1-fail-refresh-weekend.png` |
+| 未提交（idle）对话框 + 新快照 | 对话框 `phase=idle` | 仍为启用时对话框保留、摘要随快照更新；`enabled=false` 时对话框关闭，状态区表达「○ 已关闭（显式配置）」 | 保留时 `BUTTON`「取消」；关闭时 `DIV#time-gate-state-line`（状态区主句，非 body） | `O-1-idle-refresh-enabled.png` / `O-1-idle-refresh-disabled.png` |
+
+### 视觉与可访问性核对
+
+| 项 | 核对结论 | 实测 |
+| :--- | :--- | :--- |
+| 替代说明位置 | 位于面板状态区（状态行）正下方，不与状态行混排；`role="status"` + `tabindex="-1"`，可编程聚焦 | `P#time-gate-superseded-note`；`O-1-fail-refresh-disabled.png` |
+| 替代说明视觉 | 12px、`--text-secondary`、左侧 3px `--state-rejected` 竖条；**未引入新 hex 色值 / 新字体** | `renderer.css` 仅新增 `.time-gate__superseded-note`，复用既有语义别名 |
+| 错误条可聚焦 | 错误条容器 `tabindex="-1"`，刷新后焦点不会掉到 `body` | 离屏 `document.activeElement.isBody === false` |
+| 状态行兜底落点 | 状态行新增 `id="time-gate-state-line"` + `tabindex="-1"`，作为「错误条 / 替代说明都不适用」时的兜底焦点 | 离屏 `DIV#time-gate-state-line` |
+| 既有视觉不回归 | 七态配色 / 字级 / 徽章 / 状态卡尺寸 / 原串单行均不变；面板高度口径（V-05）不受影响 | 单测 884 全绿 + `npm run build` 0 退出 |
+
+### 已知偏差 / 缺口（本轮）
+
+1. 替代说明的视觉由前端沿用既有语义别名自拟，DesignBot 未给样张；若后续给出样张需按样张微调（颜色 / 间距 / 断点）。
+2. 真实宿主的失败态仍无法注入（`contextBridge` 冻结），本轮离屏失败注入仍走假桥；真实错误码解析规则未变。
+3. 「证伪 → 又变回启用」时面板级错误条重新出现的路径只有逻辑覆盖，未做离屏截图。
+
+离屏探针原始数据：`output/issue-188/O-1-offscreen-probe.json`。
