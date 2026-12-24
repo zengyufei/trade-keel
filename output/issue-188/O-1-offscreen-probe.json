@@ -1,0 +1,272 @@
+{
+  "fail_refresh_enabled": {
+    "case": "fail_refresh_enabled",
+    "beforeRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterSecondRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    }
+  },
+  "fail_refresh_disabled": {
+    "case": "fail_refresh_disabled",
+    "beforeRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterRefresh": {
+      "activeInfo": {
+        "tag": "P",
+        "id": "time-gate-superseded-note",
+        "role": "status",
+        "text": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+        "isBody": false
+      },
+      "dialogPhase": null,
+      "dialogPresent": false,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "supersededPresent": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "summaryText": null
+    },
+    "afterSecondRefresh": {
+      "activeInfo": {
+        "tag": "P",
+        "id": "time-gate-superseded-note",
+        "role": "status",
+        "text": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+        "isBody": false
+      },
+      "dialogPhase": null,
+      "dialogPresent": false,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "supersededPresent": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "summaryText": null
+    }
+  },
+  "fail_refresh_weekend": {
+    "case": "fail_refresh_weekend",
+    "beforeRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：周末锁定（北京时间）■ 暂不可新增风险配置：启用预计解锁：2026-01-19 00:00（北京时间 UTC+08:00）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-16T21:00:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）"
+    },
+    "afterSecondRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "重试",
+        "isBody": false
+      },
+      "dialogPhase": "failed",
+      "dialogPresent": true,
+      "alertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：周末锁定（北京时间）■ 暂不可新增风险配置：启用预计解锁：2026-01-19 00:00（北京时间 UTC+08:00）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-16T21:00:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "summaryText": "当前状态：周末锁定（北京时间） · 预计解锁 2026-01-19 00:00（北京时间 UTC+08:00）"
+    }
+  },
+  "idle_refresh_enabled": {
+    "case": "idle_refresh_enabled",
+    "beforeRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "取消",
+        "isBody": false
+      },
+      "dialogPhase": "idle",
+      "dialogPresent": true,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。取消确认关闭",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "取消",
+        "isBody": false
+      },
+      "dialogPhase": "idle",
+      "dialogPresent": true,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。取消确认关闭",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterSecondRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "取消",
+        "isBody": false
+      },
+      "dialogPhase": "idle",
+      "dialogPresent": true,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。取消确认关闭",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    }
+  },
+  "idle_refresh_disabled": {
+    "case": "idle_refresh_disabled",
+    "beforeRefresh": {
+      "activeInfo": {
+        "tag": "BUTTON",
+        "id": "",
+        "role": "",
+        "text": "取消",
+        "isBody": false
+      },
+      "dialogPhase": "idle",
+      "dialogPresent": true,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。取消确认关闭",
+      "summaryText": "当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）"
+    },
+    "afterRefresh": {
+      "activeInfo": {
+        "tag": "DIV",
+        "id": "time-gate-state-line",
+        "role": "status",
+        "text": "○时间禁入：已关闭○ 已关闭（显式配置）",
+        "isBody": false
+      },
+      "dialogPhase": null,
+      "dialogPresent": false,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "summaryText": null
+    },
+    "afterSecondRefresh": {
+      "activeInfo": {
+        "tag": "DIV",
+        "id": "time-gate-state-line",
+        "role": "status",
+        "text": "○时间禁入：已关闭○ 已关闭（显式配置）",
+        "isBody": false
+      },
+      "dialogPhase": null,
+      "dialogPresent": false,
+      "alertText": null,
+      "errorBarText": null,
+      "supersededText": null,
+      "supersededPresent": false,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "summaryText": null
+    }
+  }
+}
