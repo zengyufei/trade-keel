@@ -13,6 +13,17 @@ import type { TradePositionView } from '../trade/trade-ipc-contract';
 import type { TradeProtectionSourceView } from '../trade/trade-ipc-contract';
 import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
 import { renderSignalEvidence, setSignalEvidenceStatus } from './signal-evidence';
+import type { TimeGateWriter } from './time-gate-api';
+import { resolveTimeGateWriter } from './time-gate-api';
+import {
+  deriveTimeGateState,
+  extractTimeGateErrorCode,
+  TIME_GATE_CANCEL_NOTE,
+  TIME_GATE_REDUCE_NOTE,
+  TIME_GATE_RISK_ENTRY_BLOCKED_NOTE,
+} from './time-gate-contract';
+import { setAttr } from './time-gate-dom';
+import { renderTimeGatePanel } from './time-gate-panel';
 
 declare global {
   interface Window {
@@ -79,12 +90,17 @@ const manualOrderType = requireElement<HTMLInputElement>('manual-order-type');
 const manualPrice = requireElement<HTMLInputElement>('manual-price');
 const manualQuantity = requireElement<HTMLInputElement>('manual-quantity');
 const manualSubmit = requireElement<HTMLButtonElement>('manual-submit');
+const manualTimeGateNote = requireElement<HTMLParagraphElement>('manual-time-gate-note');
+const positionTimeGateNote = requireElement<HTMLParagraphElement>('position-time-gate-note');
+const orderTimeGateNote = requireElement<HTMLParagraphElement>('order-time-gate-note');
 const tradeRefresh = requireElement<HTMLButtonElement>('trade-refresh');
 const tradeMessage = requireElement<HTMLParagraphElement>('trade-message');
 
 /** 最近一次交易快照；模式与账户以它为准（渲染进程不持有自己的会话）。 */
 let currentTrade: TradeSnapshot | null = null;
 let hostApi: TradeKeelHostApi | null = null;
+/** 时间禁入写能力（宿主未提供时按不可用降级，入口禁用并给说明）。 */
+let timeGateWriter: TimeGateWriter | null = null;
 
 function renderService(service: ServiceSnapshot): HTMLLIElement {
   const item = document.createElement('li');
@@ -374,7 +390,41 @@ function renderTradeSnapshot(snapshot: TradeSnapshot): void {
   manualNotice.textContent = snapshot.executable
     ? '沙盘：本地模拟撮合，不产生任何交易所写请求。'
     : `${snapshot.mode_label}：本阶段仅展示，下单 / 撤单 / 平仓入口不可用。`;
-  manualSubmit.disabled = !snapshot.executable;
+
+  renderTimeGate(snapshot);
+}
+
+/**
+ * 时间禁入状态区（#188 / REQ-T2-05 · 切片 B）。
+ *
+ * - 只消费快照里的时间禁入只读视图，界面不判定窗口、不做时间推算。
+ * - `blocked` 为真时禁用新增风险入口（提交委托 / 手动模拟下单 / 策略入场），
+ *   禁用原因是一句固定文案；减仓 / 平仓 / 撤单入口不因此禁用。
+ * - 降级（快照缺字段 / 时钟不可信 / 字段矛盾）按 fail closed 保留阻断。
+ */
+function renderTimeGate(snapshot: TradeSnapshot): void {
+  const gate = snapshot.time_gate ?? null;
+  renderTimeGatePanel({ loadState: 'ready', gate, writer: timeGateWriter });
+
+  const state = deriveTimeGateState(gate);
+  const riskBlocked = state.frozen;
+
+  manualSubmit.disabled = !snapshot.executable || riskBlocked;
+  if (riskBlocked) {
+    manualTimeGateNote.hidden = false;
+    manualTimeGateNote.textContent = TIME_GATE_RISK_ENTRY_BLOCKED_NOTE;
+    setAttr(manualSubmit, 'aria-describedby', 'manual-time-gate-note');
+  } else {
+    manualTimeGateNote.hidden = true;
+    manualTimeGateNote.textContent = '';
+    setAttr(manualSubmit, 'aria-describedby', '');
+  }
+
+  // 减仓 / 平仓 / 撤单不受时间禁入影响：旁注常显。
+  positionTimeGateNote.hidden = false;
+  positionTimeGateNote.textContent = TIME_GATE_REDUCE_NOTE;
+  orderTimeGateNote.hidden = false;
+  orderTimeGateNote.textContent = TIME_GATE_CANCEL_NOTE;
 }
 
 async function refreshTradeSnapshot(attempts = 4): Promise<void> {
@@ -393,6 +443,14 @@ async function refreshTradeSnapshot(attempts = 4): Promise<void> {
       return;
     }
     setTradeMessage(`读取交易快照失败：${String(error)}`);
+    renderTimeGatePanel({
+      loadState: 'error',
+      errorCode: extractTimeGateErrorCode(error),
+      onRetry: () => {
+        void refreshTradeSnapshot();
+      },
+      writer: timeGateWriter,
+    });
   }
 }
 
@@ -503,9 +561,12 @@ function bootstrap(): void {
   if (!api) {
     hostStateNote.textContent = '渲染进程未获得宿主桥（tradeKeelHost 缺失），无法读取宿主状态。';
     setSignalEvidenceStatus('error', '信号记录读取失败：宿主桥缺失');
+    renderTimeGatePanel({ loadState: 'error', errorCode: 'ipc_internal', writer: null });
     return;
   }
   hostApi = api;
+  timeGateWriter = resolveTimeGateWriter(api);
+  renderTimeGatePanel({ loadState: 'loading', writer: timeGateWriter });
 
   loadSignalEvidence();
 

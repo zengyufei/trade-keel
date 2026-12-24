@@ -1000,3 +1000,302 @@ button[disabled] {
   color: var(--interactive);
   background: var(--surface-evidence);
 }
+
+/* -------------------------------------------------------------------------- */
+/* 时间禁入面板（#188 / REQ-T2-05 · 切片 B）                                    */
+/*                                                                             */
+/* 复用既有基础变量与 #57 语义别名（--surface-evidence / --state-* /            */
+/* --interactive / --panel-border）；不新增色值、不新增字体。状态一律            */
+/* 「图标 + 文字 + 颜色」三重编码，不单靠颜色区分。                              */
+/* -------------------------------------------------------------------------- */
+
+.time-gate-host {
+  margin-top: 10px;
+}
+
+.time-gate {
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--idle);
+  border-radius: 0 10px 10px 0;
+  background: var(--surface-evidence);
+  padding: 12px 14px;
+}
+
+.time-gate[data-tone='blocked'] {
+  border-left-color: var(--state-waiting);
+}
+
+.time-gate[data-tone='unknown'] {
+  border-left-color: var(--state-rejected);
+}
+
+.time-gate[data-tone='open'],
+.time-gate[data-tone='disabled'] {
+  border-left-color: var(--state-unmet);
+}
+
+.time-gate__state-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+}
+
+.time-gate__icon {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.time-gate[data-tone='blocked'] .time-gate__icon {
+  color: var(--state-waiting);
+}
+
+.time-gate[data-tone='unknown'] .time-gate__icon {
+  color: var(--state-rejected);
+}
+
+.time-gate__headline {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.time-gate__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--state-unmet);
+}
+
+.time-gate__badge[data-state='waiting'] {
+  color: var(--state-waiting);
+}
+
+.time-gate__badge[data-state='rejected'] {
+  color: var(--state-rejected);
+}
+
+.time-gate__badge[data-state='met'] {
+  color: var(--state-met);
+}
+
+.time-gate__badge[data-state='unmet'] {
+  color: var(--state-unmet);
+}
+
+.time-gate__badge--config {
+  color: var(--text-secondary);
+  border-color: var(--panel-border);
+}
+
+.time-gate__rows {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px 18px;
+  margin-top: 10px;
+}
+
+@media (min-width: 860px) {
+  .time-gate__rows {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
+  }
+}
+
+.time-gate__row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.time-gate__row-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.time-gate__row-value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.time-gate__row-value--missing {
+  color: var(--state-missing);
+  border: 1px dashed var(--panel-border);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.time-gate__row-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.time-gate__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.time-gate__notice {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.time-gate__notice-state::after {
+  content: ' ';
+}
+
+.time-gate__actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--panel-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.time-gate__disable {
+  border-color: var(--state-rejected);
+  color: var(--state-rejected);
+  background: transparent;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.time-gate__note {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.time-gate__status {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-height: 18px;
+}
+
+.time-gate__retry {
+  margin-left: 10px;
+  font-size: 12px;
+  padding: 3px 10px;
+  color: var(--interactive);
+  background: var(--surface-evidence);
+}
+
+.time-gate__audit {
+  margin-top: 12px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--state-met);
+  border-radius: 0 10px 10px 0;
+  background: var(--surface-evidence);
+  padding: 12px 14px;
+}
+
+.time-gate__audit-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.time-gate__audit-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.time-gate__dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.time-gate__dialog[hidden] {
+  display: none;
+}
+
+.time-gate__backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0.85;
+}
+
+.time-gate__box {
+  position: relative;
+  max-width: 620px;
+  width: calc(100% - 48px);
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.time-gate__dialog-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.time-gate__summary {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.time-gate__effects {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.time-gate__foot {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-gate__cancel,
+.time-gate__confirm {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+.time-gate__confirm {
+  border-color: var(--state-rejected);
+  color: var(--state-rejected);
+  background: transparent;
+}
+
+.time-gate__error {
+  margin-bottom: 8px;
+  border: 1px solid var(--state-rejected);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.time-gate__error-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--state-rejected);
+}

@@ -25,6 +25,22 @@
         <p class="shell__subtitle">Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008）</p>
       </header>
 
+      <section
+        class="panel"
+        id="time-gate-panel"
+        role="region"
+        aria-labelledby="time-gate-heading"
+      >
+        <div class="panel__head">
+          <h2 id="time-gate-heading">时间禁入</h2>
+        </div>
+        <p class="hint">
+          只读展示后端裁决的时间禁入状态、原因与预计解锁时间；界面不重算窗口、不做时间推算，也不提供任何交易动作。
+        </p>
+        <div id="time-gate-host" class="time-gate-host"></div>
+        <p id="time-gate-status" class="time-gate__status" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="panel" id="signal-evidence-panel" aria-labelledby="signal-evidence-heading">
         <div class="panel__head">
           <h2 id="signal-evidence-heading">策略 B 信号证据（只读）</h2>
@@ -58,6 +74,7 @@
         </p>
         <ul id="position-list" class="position-list" aria-live="polite"></ul>
         <p id="position-empty" class="meta">当前命名空间没有持仓。</p>
+        <p id="position-time-gate-note" class="hint" hidden></p>
       </section>
 
       <section class="panel" aria-labelledby="trade-orders-heading">
@@ -73,6 +90,7 @@
         </p>
         <ul id="order-list" class="order-list" aria-live="polite"></ul>
         <p id="order-empty" class="meta">当前命名空间没有委托。</p>
+        <p id="order-time-gate-note" class="hint" hidden></p>
       </section>
 
       <section class="panel" aria-labelledby="trade-manual-heading">
@@ -102,6 +120,7 @@
           <button type="button" id="manual-submit">提交委托</button>
           <button type="button" id="trade-refresh">重新读取快照</button>
         </div>
+        <p id="manual-time-gate-note" class="hint" hidden></p>
         <p id="trade-message" class="action-message" role="status"></p>
       </section>
 
