@@ -20,6 +20,7 @@ import type {
   TradeSnapshot,
   TradeStateResult,
 } from '../trade/trade-ipc-contract';
+import type { TradeTimeGateSetResult } from './time-gate-ipc-contract';
 
 /* -------------------------------------------------------------------------- */
 /* 通道表                                                                      */
@@ -37,6 +38,7 @@ export const IPC_CHANNELS = {
   tradeIntentCancel: 'trade:intent-cancel',
   tradePositionClose: 'trade:position-close',
   signalEvidence: 'signal:evidence',
+  tradeTimeGateSet: 'trade:time-gate-set',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -53,7 +55,8 @@ export type IpcArgSchema =
   | 'exact_boolean'
   | 'trade_intent_request'
   | 'trade_intent_cancel'
-  | 'trade_position_close';
+  | 'trade_position_close'
+  | 'trade_time_gate_set';
 
 /** 返回类型：与契约文档 §3 的返回列一一对应。 */
 export type IpcReturnType =
@@ -63,7 +66,8 @@ export type IpcReturnType =
   | 'TradeSnapshot'
   | 'TradeIntentResult'
   | 'TradeStateResult'
-  | 'SignalEvidenceRecord';
+  | 'SignalEvidenceRecord'
+  | 'TradeTimeGateSetResult';
 
 /** 返回类型 → 实际 TS 类型的映射，保证清单与实现类型不会脱节。 */
 export interface IpcReturnTypeMap {
@@ -74,6 +78,7 @@ export interface IpcReturnTypeMap {
   readonly TradeIntentResult: TradeIntentResult;
   readonly TradeStateResult: TradeStateResult;
   readonly SignalEvidenceRecord: SignalEvidenceRecord;
+  readonly TradeTimeGateSetResult: TradeTimeGateSetResult;
 }
 
 export interface IpcChannelSpec {
@@ -180,6 +185,14 @@ export const IPC_MANIFEST: readonly IpcChannelSpec[] = [
     returns: 'SignalEvidenceRecord',
     preloadMethod: 'getSignalEvidence',
   },
+  {
+    channel: IPC_CHANNELS.tradeTimeGateSet,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'trade_time_gate_set',
+    returns: 'TradeTimeGateSetResult',
+    preloadMethod: 'setTradeTimeGate',
+  },
 ];
 
 export const IPC_MANIFEST_BY_CHANNEL: ReadonlyMap<IpcChannelName, IpcChannelSpec> = new Map(
@@ -267,6 +280,7 @@ export const TRADE_IPC_ERROR_CODES = [
   'trade_reduce_only_violation',
   'trade_state_conflict',
   'trade_position_conflict',
+  'trade_duplicate_id',
   'product_unauthorized',
   'short_not_supported',
   'whitelist_denied',
@@ -284,6 +298,7 @@ export const TRADE_ERROR_MESSAGES: Readonly<Record<TradeIpcErrorCode, string>> =
   trade_reduce_only_violation: 'trade_reduce_only_violation: reduce-only 约束被触发',
   trade_state_conflict: 'trade_state_conflict: 当前状态不允许该操作',
   trade_position_conflict: 'trade_position_conflict: 持仓归属或互斥约束冲突',
+  trade_duplicate_id: 'trade_duplicate_id: 请求标识已用于不同的结果',
   product_unauthorized: 'product_unauthorized: 目标产品未获准新增风险',
   short_not_supported: 'short_not_supported: 现货不支持做空',
   whitelist_denied: 'whitelist_denied: 固定授权不可移除',

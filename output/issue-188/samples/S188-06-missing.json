@@ -1,0 +1,25 @@
+{
+  "sample_id": "S188-06",
+  "state": "missing",
+  "title": "快照缺 time_gate 字段：降级为状态不可用 · 按 fail closed 处理",
+  "action": {
+    "now": "2026-01-12T20:45:00.000Z"
+  },
+  "snapshot_has_time_gate_field": false,
+  "time_gate": null,
+  "expected": {
+    "blocked": null,
+    "reason": null,
+    "domain_code": null,
+    "unlock_at_beijing": null,
+    "clock_status": null,
+    "render_unlock_row": false,
+    "unlock_note": "不显示解锁时间（快照未提供）",
+    "disable_control": "disabled"
+  },
+  "invariants": [
+    "不显示任何解锁时间、原因或倒计时",
+    "关闭入口禁用（状态不可用，暂不可变更配置）",
+    "保留既有阻断：fail closed，不因读不到状态而放行"
+  ]
+}

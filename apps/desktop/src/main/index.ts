@@ -213,6 +213,11 @@ function main(): void {
     submitIntent: request => requireTradeSession().submitIntent(request),
     cancelIntent: request => requireTradeSession().cancelIntent(request),
     closePosition: request => requireTradeSession().closePosition(request),
+    get scope() {
+      return requireTradeSession().scope;
+    },
+    setTimeGateEnabled: (scope, enabled, options) =>
+      requireTradeSession().setTimeGateEnabled(scope, enabled, options),
   };
 
   const requireTradeSession = (): TradeSession => {

@@ -31,8 +31,13 @@ import { makeClientIntentId } from '../trade/order-intent';
 import { TradeRepository } from '../trade/repository';
 import { SandboxExecutor } from '../trade/sandbox-executor';
 import { makeScope } from '../trade/modes';
-import type { TradingMode } from '../trade/modes';
-import { TimeGateService, type TimeGateResult } from '../trade/time-gate-service';
+import type { TradingMode, TradeScope } from '../trade/modes';
+import {
+  TimeGateService,
+  TimeGateSettings,
+  type TimeGateResult,
+  type TimeGateSetEnabledOptions,
+} from '../trade/time-gate-service';
 import { createSyntheticClockEvidence, type TrustedClockEvidence } from '../trade/trusted-clock';
 import type {
   TradeBudgetView,
@@ -83,12 +88,35 @@ export function demoCancelTimeoutFactsFor(
     : [];
 }
 
+/**
+ * 时间禁入开关写入的结果（IPC 层据此组装 `TradeTimeGateSetResult`）。
+ *
+ * `before_enabled` 是**变更前**的开关值；`after_enabled` 是生效值。
+ */
+export interface TimeGateSetEnabledOutcome {
+  readonly before_enabled: boolean;
+  readonly after_enabled: boolean;
+}
+
 /** IPC 层用到的会话能力（主进程实现，渲染进程不可见）。 */
 export interface TradeSessionPort {
   snapshot(): TradeSnapshot;
   submitIntent(request: TradeIntentRequest): TradeIntentResult;
   cancelIntent(request: TradeIntentCancelRequest): TradeStateResult;
   closePosition(request: TradePositionCloseRequest): TradeStateResult;
+  /** 当前命名空间（逻辑标识；写通道据此做作用域一致性校验）。 */
+  readonly scope: TradeScope;
+  /**
+   * 写入时间禁入开关（#188 `trade:time-gate-set`）。
+   *
+   * 作用域不一致 → `trade_scope_violation`；`enabled` 非布尔 → `trade_invalid_argument`；
+   * 同一 `request_id` 同结果视为成功（幂等，不重复写审计），不同结果 → `trade_duplicate_id`。
+   */
+  setTimeGateEnabled(
+    scope: TradeScope,
+    enabled: boolean,
+    options: TimeGateSetEnabledOptions,
+  ): TimeGateSetEnabledOutcome;
 }
 
 /**
@@ -103,6 +131,7 @@ export class TradeSession implements TradeSessionPort {
   private readonly repository: TradeRepository;
   private readonly desk: ManualDesk;
   private readonly timeGate: TimeGateService;
+  private readonly timeGateSettings: TimeGateSettings;
   private readonly now: () => string;
   private readonly demoExitQuery?: DemoReadOnlyQueryPort;
   private readonly demoCancelTimeoutFacts: readonly LocalDemoCancelTimeout[];
@@ -125,6 +154,7 @@ export class TradeSession implements TradeSessionPort {
       ? () => createSyntheticClockEvidence(this.now())
       : () => null);
     this.timeGate = new TimeGateService({ database: this.driver, scope, clock: clockEvidence });
+    this.timeGateSettings = new TimeGateSettings(this.driver, scope);
     this.desk = new ManualDesk({
       repository: this.repository,
       executor: new SandboxExecutor(this.repository),
@@ -313,6 +343,60 @@ export class TradeSession implements TradeSessionPort {
     return this.timeGate.refresh(this.now());
   }
 
+  /**
+   * 写入时间禁入开关（#188 `trade:time-gate-set`）。
+   *
+   * 幂等口径：同一 `request_id` 已在审计里且结果相同 → 返回生效值且**不再写审计**；
+   * 结果不同 → `trade_duplicate_id`。作用域不一致 → `trade_scope_violation`。
+   */
+  setTimeGateEnabled(
+    scope: TradeScope,
+    enabled: boolean,
+    options: TimeGateSetEnabledOptions,
+  ): TimeGateSetEnabledOutcome {
+    // 先断言作用域：命名空间不符时连读都不做。
+    this.repository.assertScope(scope);
+    this.ensureTradingAccount(scope, options.occurred_at);
+    const existing = this.repository.findAuditEventByRequest(
+      this.scope,
+      options.request_id,
+      'config.change',
+      'time_gate',
+    );
+    // 重放同一 request_id 时，变更前的值取**首次**那条审计的 before_state，
+    // 保证幂等重放与首次调用返回同一结果。
+    const before = existing === undefined
+      ? this.timeGateSettings.isEnabled(scope)
+      : readAuditEnabled(existing.before_state);
+    const after = this.timeGateSettings.setEnabled(scope, enabled, options);
+    return { before_enabled: before ?? after, after_enabled: after };
+  }
+
+  /**
+   * 写 `time_gate_config` 前补建缺失的交易账户行。
+   *
+   * 迁移 007 给 `time_gate_config` 加了指向 `trading_accounts` 的外键，
+   * 而账户行在首笔非减仓委托之前是**惰性登记**的（见 `ensureDefaultSandboxAccountInTransaction`）。
+   * 没有账户行时，合法的时间禁入关闭请求会以 `storage_sql_error` 收场。
+   * 这里按快照本来就在用的 `defaultAccount` 口径补建（展示与库行一致），不新增表、不改口径。
+   */
+  private ensureTradingAccount(scope: TradeScope, occurredAt: string): void {
+    if (this.repository.getTradingAccount(scope) !== undefined) {
+      return;
+    }
+    const account = defaultAccount(this.mode);
+    this.repository.writeTransaction(() => {
+      this.repository.upsertTradingAccountInTransaction(scope, {
+        display_name: account.display_name,
+        venue: account.venue,
+        connection_state: account.connection_state,
+        base_currency: account.base_currency,
+        created_at: occurredAt,
+        updated_at: occurredAt,
+      });
+    });
+  }
+
   /** 撤销未成交完的委托（只有沙盘可执行）。 */
   cancelIntent(request: TradeIntentCancelRequest): TradeStateResult {
     const result = this.desk.cancel(request.client_intent_id);
@@ -455,6 +539,31 @@ function toOrderView(order: {
     currency: order.currency,
     cancelable: order.state === 'new' || order.state === 'open' || order.state === 'partially_filled',
   };
+}
+
+/**
+ * 从审计的 `before_state` / `after_state` 文本里读出开关值。
+ *
+ * 不可解析时返回 `null`（宁可按「结果不同」处理，也不臆测前值）。
+ */
+function readAuditEnabled(state: string | null): boolean | null {
+  if (state === null) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(state);
+    if (
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      'enabled' in parsed &&
+      typeof (parsed as { enabled: unknown }).enabled === 'boolean'
+    ) {
+      return (parsed as { enabled: boolean }).enabled;
+    }
+  } catch {
+    // 审计状态不可解析：按「结果不同」处理。
+  }
+  return null;
 }
 
 /** 没有登记账户行时的兜底展示：沙盘是本地模拟，虚拟盘 / 实盘是未接入的禁用连接。 */

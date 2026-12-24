@@ -14,6 +14,7 @@
 
 import type { HostSnapshot } from '../host/types';
 import { IPC_CHANNELS, toRendererIpcError } from '../main/ipc-manifest';
+import type { TradeTimeGateSetRequest, TradeTimeGateSetResult } from '../main/time-gate-ipc-contract';
 import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
 import type {
   TradeIntentCancelRequest,
@@ -49,6 +50,8 @@ export interface TradeKeelHostApi {
   closeTradePosition(request: TradePositionCloseRequest): Promise<TradeStateResult>;
   /** 策略 B 信号证据记录（只读；固定样本由主进程选择）。 */
   getSignalEvidence(): Promise<SignalEvidenceRecord>;
+  /** 写入时间禁入开关（写 `config.change` 审计；主进程按 `request_id` 幂等）。 */
+  setTradeTimeGate(request: TradeTimeGateSetRequest): Promise<TradeTimeGateSetResult>;
 }
 
 export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
@@ -76,6 +79,8 @@ export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
     closeTradePosition: (request: TradePositionCloseRequest) =>
       invoke<TradeStateResult>(bridge, IPC_CHANNELS.tradePositionClose, request),
     getSignalEvidence: () => invoke<SignalEvidenceRecord>(bridge, IPC_CHANNELS.signalEvidence),
+    setTradeTimeGate: (request: TradeTimeGateSetRequest) =>
+      invoke<TradeTimeGateSetResult>(bridge, IPC_CHANNELS.tradeTimeGateSet, request),
   };
 }
 
