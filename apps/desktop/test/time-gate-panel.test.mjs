@@ -752,6 +752,7 @@ test('D-02 / A-11：提交中两个按钮禁用、文案「提交中…」、对
     source: 'synthetic_fixture',
     observed_at: '2026-01-12T20:45:00.000Z',
     sync_healthy: true,
+    offset_ms: null,
   });
 
   resolveWrite(successResult(request));
@@ -905,6 +906,27 @@ test('D-04 / A-13：失败时对话框保持打开，内联错误含稳定码与
   assert.equal(calls[1].request_id, calls[0].request_id, '重试必须复用同一 request_id');
   assert.equal(dialogOf(document), undefined, '重试成功后对话框关闭');
   assert.ok(panelText(document).includes('审计结果'));
+});
+
+test('D-04：真实 preload 链路的错误只剩 message（无 code 字段），稳定码从冒号前缀解析', async () => {
+  // Electron 会把主进程错误序列化后只保留 message（形如「ipc_bad_args: 调用参数不合法」）。
+  const document = await renderGate(GATE.daily_window, {
+    setTradeTimeGate: async () => {
+      const error = new Error('ipc_bad_args: 调用参数不合法');
+      throw error;
+    },
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  const dialog = dialogOf(document);
+  assert.ok(dialog, '失败后对话框必须保持打开');
+  const alert = walk(dialog, new Set()).find(element => attr(element, 'role') === 'alert');
+  assert.ok(alert.textContent.includes('ipc_bad_args'), '必须从 message 前缀解析出稳定码');
+  assert.ok(alert.textContent.includes('请求参数不合法，操作未提交'));
+  assert.ok(alert.textContent.includes('时间禁入仍为启用状态'));
 });
 
 test('D-04：错误码文案表逐条固定（未知码显示原码 + 操作未提交）', async () => {

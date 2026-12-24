@@ -1,0 +1,32 @@
+{
+  "sample_id": "S188-05",
+  "state": "disabled",
+  "title": "时间禁入已关闭（显式配置）：不等于窗口判定为开放",
+  "action": {
+    "now": "2026-01-12T20:45:00.000Z"
+  },
+  "time_gate": {
+    "enabled": false,
+    "blocked": false,
+    "reason": "disabled",
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "clock_source": "synthetic_fixture",
+    "observed_at": "2026-01-12T20:45:00.000Z",
+    "domain_code": null
+  },
+  "expected": {
+    "blocked": false,
+    "reason": "disabled",
+    "domain_code": null,
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "render_unlock_row": false,
+    "disable_control": "hidden"
+  },
+  "invariants": [
+    "不显示「暂不可新增风险」",
+    "不显示「关闭时间禁入」按钮（首版不提供重新启用入口）",
+    "关闭是持久配置，直到显式重新启用；不冒充「开放」"
+  ]
+}

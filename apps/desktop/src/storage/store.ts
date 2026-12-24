@@ -13,6 +13,7 @@
 import { redact, redactFields } from '../host/redact';
 import {
   assertAuditEventIdentifiers,
+  assertAuditEventPayloadKeys,
   assertAuditEventRequired,
   sanitizeAuditEventJson,
 } from '../trade/audit-event-rules';
@@ -322,6 +323,11 @@ export class LocalStore {
     const beforeState = sanitize('audit_events.before_state', input.before_state);
     const afterState = sanitize('audit_events.after_state', input.after_state);
     const payloadText = sanitize('audit_events.payload', payload);
+    // payload 键白名单（#39 · G6）：`request_id_kind` 只能是
+    // `'request'` / `'intent_fallback'`，其它取值拒写（错误类型仍为 `storage_invalid_argument`）。
+    assertAuditEventPayloadKeys(payloadText, (message: string, field: string): never => {
+      throw new StorageError('storage_invalid_argument', message, { field });
+    });
     this.driver.run(
       `INSERT INTO audit_events
          (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,

@@ -13,6 +13,7 @@
 
 import {
   assertAuditEventIdentifiers,
+  assertAuditEventPayloadKeys,
   assertAuditEventRequired,
   sanitizeAuditEventJson,
 } from './audit-event-rules';
@@ -261,9 +262,17 @@ export class TradeRepository {
     const beforeState = sanitize(input.before_state);
     const afterState = sanitize(input.after_state);
     const payload = sanitize(input.payload);
+    // payload 键白名单（#39 · G6）：`request_id_kind` 只能是
+    // `'request'` / `'intent_fallback'`，其它取值拒写（错误类型仍为 `trade_invalid_argument`）。
+    assertAuditEventPayloadKeys(payload, (message: string, field: string): never => {
+      throw new TradeError('trade_invalid_argument', message, { field });
+    });
+    // `reason_code` 缺省（省略）时归一为 `null`（#39 · O1）：与存储层弱入口同结论，
+    // 显式 `null` 与有值形态行为不变。
+    const reasonCode = input.reason_code ?? null;
     this.db.run(
       `INSERT INTO audit_events (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id, request_id, before_state, after_state, reason_code, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)${options.idempotent ? ' ON CONFLICT (mode, account_id, event_id) DO NOTHING' : ''}`,
-      [this.boundScope.mode, this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action, input.entity_type, input.entity_id, input.request_id, beforeState, afterState, input.reason_code, payload],
+      [this.boundScope.mode, this.boundScope.account_id, input.event_id, input.occurred_at, input.actor, input.action, input.entity_type, input.entity_id, input.request_id, beforeState, afterState, reasonCode, payload],
     );
   }
 

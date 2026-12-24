@@ -48,6 +48,42 @@ test('preload 方法集合与 renderer 可调用集合双向一致', () => {
   assert.equal(RENDERER_CALLABLE_METHODS.length, RENDERER_CALLABLE_CHANNELS.length);
 });
 
+test('preload 暴露了时间禁入写通道 setTradeTimeGate，且与清单双向一致', async () => {
+  const { api, bridge } = setup({
+    [IPC_CHANNELS.tradeTimeGateSet]: {
+      action: 'config.change',
+      entity_type: 'time_gate',
+      entity_id: 'time_gate',
+      request_id: 'req_preload_001',
+      occurred_at: '2026-12-24T00:00:00Z',
+      actor: 'local_user',
+      before_state: { enabled: true },
+      after_state: { enabled: false },
+      payload: { source: null, observed_at: null, sync_healthy: null, offset_ms: null },
+    },
+  });
+
+  assert.ok(Object.keys(api).includes('setTradeTimeGate'), 'preload 必须暴露 setTradeTimeGate');
+  assert.ok(ALL_PRELOAD_METHODS.includes('setTradeTimeGate'));
+  assert.ok(RENDERER_CALLABLE_METHODS.includes('setTradeTimeGate'));
+
+  const request = {
+    enabled: false,
+    actor: 'local_user',
+    request_id: 'req_preload_001',
+    occurred_at: '2026-12-24T00:00:00Z',
+    evidence: null,
+  };
+  const result = await api.setTradeTimeGate(request);
+
+  assert.equal(result.action, 'config.change');
+  assert.equal(result.entity_type, 'time_gate');
+  assert.equal(result.after_state.enabled, false);
+  const call = bridge.calls.find(entry => entry.kind === 'invoke' && entry.channel === IPC_CHANNELS.tradeTimeGateSet);
+  assert.ok(call, 'setTradeTimeGate 必须走 trade:time-gate-set 通道');
+  assert.deepEqual(call.args, [request]);
+});
+
 test('preload 不暴露 ipcRenderer 本体，也没有通用 invoke/send 逃生口', () => {
   const { api } = setup();
   for (const name of FORBIDDEN_EXPOSED_NAMES) {

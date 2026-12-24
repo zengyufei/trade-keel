@@ -1115,7 +1115,7 @@ button[disabled] {
 .time-gate__row-value {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .time-gate__row-value--missing {
@@ -1128,13 +1128,25 @@ button[disabled] {
 .time-gate__row-meta {
   font-size: 12px;
   color: var(--text-secondary);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .time-gate__mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * 时间原串：宽窗口（≥900px）单行不折断；窄窗口（<900px，含应用最小窗口 720×520）
+ * 允许整行换行，不裁切、不产生横向滚动（设计契约 v1.3 §10.4 / DesignBot 窄窗样张）。
+ */
+@media (min-width: 900px) {
+  .time-gate__row-value,
+  .time-gate__row-meta,
+  .time-gate__mono {
+    white-space: nowrap;
+  }
 }
 
 .time-gate__notice {

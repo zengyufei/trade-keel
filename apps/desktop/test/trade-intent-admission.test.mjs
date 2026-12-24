@@ -555,11 +555,14 @@ test('拒绝路径：零订单 / 零连接器 / 零预算写入，脱敏拒绝�
     assert.deepEqual(Object.keys(payload).sort(), [
       'decision_id',
       'intent_class',
+      'request_id_kind',
       'risk_context_version',
       'safe_reason',
       'source',
     ]);
     assert.equal(payload.safe_reason, '目标产品未获准新增风险');
+    // #39 · G6：该意图带真实请求标识 `req-issue-60`，标注必须是 `request`。
+    assert.equal(payload.request_id_kind, 'request');
     // 不得回显余额、持仓数量、价格或原始异常。
     assert.ok(!row.payload.includes(BASE_BUDGET.capital_base.total.toString()));
     assert.ok(!row.payload.includes('0.5'));
@@ -883,6 +886,7 @@ test('B1：repository sink 防御性拒绝非法事件，不兜底写原文', ()
       intent_class: valid.intent_class,
       safe_reason: valid.safe_reason,
       risk_context_version: null,
+      request_id_kind: 'intent_fallback',
     }));
   });
 });

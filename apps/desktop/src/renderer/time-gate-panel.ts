@@ -92,20 +92,17 @@ function buildSummary(state: TimeGateState, gate: TimeGateSnapshot | null): stri
   return `${head} · 预计解锁时间不可用`;
 }
 
-/** 证据载荷：如实搬运快照里的时钟字段，界面不推断偏移量。 */
+/** 证据载荷：如实搬运快照里的时钟字段，界面不推断偏移量（缺项按 null 归一）。 */
 function buildEvidence(gate: TimeGateSnapshot | null): TimeGateSetRequest['evidence'] {
   if (gate === null) {
     return null;
   }
-  const evidence: { source?: string; observed_at?: string; sync_healthy?: boolean } = {};
-  if (gate.clock_source !== null && gate.clock_source !== '') {
-    evidence.source = gate.clock_source;
-  }
-  if (gate.observed_at !== null && gate.observed_at !== '') {
-    evidence.observed_at = gate.observed_at;
-  }
-  evidence.sync_healthy = gate.clock_status !== 'unavailable';
-  return evidence;
+  return {
+    source: gate.clock_source === null || gate.clock_source === '' ? null : gate.clock_source,
+    observed_at: gate.observed_at === null || gate.observed_at === '' ? null : gate.observed_at,
+    sync_healthy: gate.clock_status !== 'unavailable',
+    offset_ms: null,
+  };
 }
 
 /* -------------------------------------------------------------------------- */

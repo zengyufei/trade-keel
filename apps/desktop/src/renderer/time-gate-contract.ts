@@ -5,10 +5,17 @@
  * - 只消费快照下发的 8 个字段；界面不重算窗口、时区偏移、周末锁定、倒计时、相对时间。
  * - 界面只产生两种对外时间表达：`unlock_at_beijing` 原串 + 「北京时间 UTC+08:00」，
  *   `observed_at` UTC 原串 + 「UTC」。
- * - 写通道的请求 / 返回形状按实现契约 §2.2 / §2.3 在本地声明：切片 A 尚未合入 main，
- *   这里不 import 主进程类型，也不出现任何 IPC 通道字面量。
+ * - 写通道的请求 / 返回形状直接消费切片 A 冻结的跨进程类型
+ *   （`src/main/time-gate-ipc-contract.ts`，纯类型模块、不含 electron / node 依赖）：
+ *   切片 A 已合入 main，renderer 不再自带一份重复声明，避免两处定义漂移；
+ *   这里也不出现任何 IPC 通道字面量。
  * - 未知字段值（原因、时钟来源、领域码）一律原样显示或按「状态不可用」处理，不翻译、不丢弃。
  */
+
+import type {
+  TradeTimeGateSetRequest,
+  TradeTimeGateSetResult,
+} from '../main/time-gate-ipc-contract';
 
 /** 快照里的时间禁入只读视图（8 字段；字段名与后端下发一致）。 */
 export interface TimeGateSnapshot {
@@ -22,37 +29,11 @@ export interface TimeGateSnapshot {
   readonly domain_code: string | null;
 }
 
-/** 关闭时间禁入的请求载荷（实现契约 §2.2 白名单，未知字段一律 ipc_bad_args）。 */
-export interface TimeGateSetRequest {
-  readonly enabled: boolean;
-  readonly actor: string;
-  readonly request_id: string;
-  readonly occurred_at: string;
-  readonly evidence?: {
-    readonly source?: string;
-    readonly observed_at?: string;
-    readonly sync_healthy?: boolean;
-    readonly offset_ms?: number;
-  } | null;
-}
+/** 关闭时间禁入的请求载荷（切片 A 冻结的写通道白名单）。 */
+export type TimeGateSetRequest = TradeTimeGateSetRequest;
 
-/** 关闭时间禁入的返回（实现契约 §2.3；与 `config.change` 审计事件字段一一对应）。 */
-export interface TimeGateSetResult {
-  readonly action: string;
-  readonly entity_type: string;
-  readonly entity_id: string;
-  readonly request_id: string;
-  readonly occurred_at: string;
-  readonly actor: string;
-  readonly before_state: { readonly enabled: boolean };
-  readonly after_state: { readonly enabled: boolean };
-  readonly payload?: {
-    readonly source?: string | null;
-    readonly observed_at?: string | null;
-    readonly sync_healthy?: boolean | null;
-    readonly offset_ms?: number | null;
-  } | null;
-}
+/** 关闭时间禁入的返回（切片 A 冻结的 `TradeTimeGateSetResult`）。 */
+export type TimeGateSetResult = TradeTimeGateSetResult;
 
 /** 面板加载态。 */
 export type TimeGateLoadState = 'loading' | 'ready' | 'error';
@@ -150,12 +131,29 @@ export function describeTimeGateError(code: string): string {
   return known ?? `${code}，操作未提交`;
 }
 
-/** 从宿主错误里取稳定码（preload 归一后的错误带 code 字段）。 */
+/**
+ * 从宿主错误里取稳定码。
+ *
+ * 两条来源都要认：
+ * - 假桥 / 直接调用：错误对象带 `code` 字段；
+ * - 真实 preload 链路：错误经 Electron 序列化后**只剩 message**，
+ *   形如「ipc_bad_args: 调用参数不合法」，稳定码在冒号前缀上。
+ *
+ * 未知码（形如 `trade_xxx`）按原文照显；无法判定时回落到 `ipc_internal`。
+ */
 export function extractTimeGateErrorCode(error: unknown): string {
   if (error !== null && typeof error === 'object') {
     const code = (error as { code?: unknown }).code;
     if (typeof code === 'string' && code.length > 0) {
       return code;
+    }
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string') {
+      const separator = message.indexOf(':');
+      const head = (separator >= 0 ? message.slice(0, separator) : message).trim();
+      if (/^(ipc|trade)_[a-z0-9_]+$/.test(head)) {
+        return head;
+      }
     }
   }
   return 'ipc_internal';

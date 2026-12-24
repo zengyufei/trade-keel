@@ -191,3 +191,128 @@ unlock 原串 getClientRects=1；clock 元信息 getClientRects=1         不折
 3. **`output/issue-188/samples/` 夹具未新建**：属切片 A 范围，任务要求不新建。
 4. **截图脚本未入库**：`/tmp/tk188-shots/` 为临时离屏驱动，证据以截图与本节实测记录为准。
 5. **N-2 三入口完整性**：本票只有 `manual-submit` 一个新增风险入口；三入口完整性留切片 C 与后续票。
+
+---
+
+## 合并后复跑（切片 B 第 3 步，2026-12-24）
+
+### 1. 合并
+
+| 项 | 值 |
+| :--- | :--- |
+| 分支 | `zengyufei/trade-keel-188-slice-b`（未换分支、未换工作区、未变基） |
+| 合并方式 | `git merge --no-ff origin/main`（merge commit；**未** rebase / squash / 线性化，未改写 `257968f` 与 `a8d022d`） |
+| 最终 HEAD | **本文件所在的、两父的 merge commit**（`git rev-parse HEAD`；本文件位于该提交内，故其字面哈希随本文件内容变化，见下方折叠说明） |
+| 第一个父 | `257968f09a0949b20aff6a079f4b45acfb9cc1ea`（返工提交） |
+| 第二个父 | `a8d022da677be6e5ba75ecacf2a9b2995f4ffb56`（新 origin/main，Merge PR #214 / 切片 A） |
+| 冲突 | **无冲突**（`git merge` 直接成功，未触碰任何白名单外文件） |
+
+**折叠说明（避免误认为存在另一条历史线）**：本轮先以「`03f2d57`（两父 merge）+ `e80b394`（其上的单父提交，承载步骤 2 的最小 renderer 修正与证据）」两提交形态产出，随后按交付口径把 `e80b394` 的内容折叠进 merge commit，最终 HEAD 即为**单一两父 merge commit**（父：`257968f` + `a8d022d`）。折叠自检：`git rev-parse HEAD^{tree}` = `24e7e902c6ec9d47edb1aa962d0d8d66d80aa67b`，与折叠前 `e80b394` 的 tree **完全相同**（`git reset --soft HEAD^` + `git commit --amend --no-edit`，未改任何文件内容）；此后仅为记录本说明而更新了 `TEST-RESULTS.md` 与 `UI-CHECKS.md` 两份证据文档，并再次并入同一个 merge commit（因此最终 tree 与 `24e7e90` 的差异**仅这两份文档**，代码与测试产物零差异，可用 `git diff --stat 24e7e902c6ec9d47edb1aa962d0d8d66d80aa67b HEAD` 核对）。历史线只有一条：`257968f` → 两父 merge commit（+`a8d022d`）。
+
+### 2. 切片 A 合入后的代码核对与最小修正
+
+核对结论（只读核对，未改 `src/main/**` / `src/preload/**`）：
+
+| 真实声明 | 位置 | 与切片 B 既有调用的关系 |
+| :--- | :--- | :--- |
+| `setTradeTimeGate(request: TradeTimeGateSetRequest): Promise<TradeTimeGateSetResult>` | `apps/desktop/src/preload/host-api.ts:54`、实现 `:82-83` | 方法名与切片 B 调用点一致（`time-gate-panel.ts` 唯一调用点） |
+| `tradeTimeGateSet: 'trade:time-gate-set'` | `apps/desktop/src/main/ipc-manifest.ts:41`（返回类型映射 `:70`、`:81`、`:193`） | 通道由主进程注册，renderer 仍不出现通道字面量 |
+| `TradeTimeGateSetRequest` / `TradeTimeGateSetEvidence` / `TradeTimeGateSetResult` | `apps/desktop/src/main/time-gate-ipc-contract.ts`（纯类型模块） | 字段与切片 B 本地声明**逐项一致**（enabled / actor / request_id / occurred_at / evidence；action / entity_type / entity_id / request_id / occurred_at / actor / before_state / after_state / payload） |
+
+renderer 白名单内的最小处理（行为不变、typecheck 通过）：
+
+1. `time-gate-contract.ts`：**删除**切片 B 自带的重复请求 / 返回声明，改为引用切片 A 冻结的跨进程类型（`import type`，纯类型模块，产物中已确认被擦除：`dist/renderer/renderer.js` 零命中）。
+2. `time-gate-panel.ts`：`buildEvidence` 改为给出真实协议要求的**完整四字段**证据（`source` / `observed_at` / `sync_healthy` / `offset_ms`），缺项按 `null` 归一（主进程边界本就按缺项归一，语义不变）。
+3. `time-gate-audit-card.ts`：改用「缺项即未提供」的容错读取（`unknown` 收窄），适配真实返回的必填字段，界面文案与缺项呈现不变。
+4. `time-gate-api.ts`：注释改为「切片 A 已合入，宿主提供该方法」，**保留** `typeof candidate !== 'function'` 的可选方法判定 → 宿主确实没有该方法时仍按「写能力不可用」降级（关闭入口禁用 + 说明，不抛异常）。
+
+写能力探测实测：真实 preload 提供 `setTradeTimeGate` 时，关闭入口**从降级态变为可用**（真实宿主实测 `button.disabled === false`）；宿主缺失该方法时仍走降级（单测「宿主未提供 setTradeTimeGate：按不可用降级」通过）。
+
+### 3. 全量验证（合并结果上真实执行）
+
+| 命令 | 退出码 | 结果 |
+| :--- | :--- | :--- |
+| `npm run typecheck` | 0 | 无类型错误 |
+| `npm run build` | 0 | `tsc` + 打包 + 复制 renderer 产物均成功（`npm test` 内也含 build） |
+| `npm test` | 0 | build + 全量 `node --test` + 三扫描全绿 |
+| `npm run evidence:marker` | 0 | 合成标记 0 处泄露 |
+
+```text
+ℹ tests 880
+ℹ pass 880
+ℹ fail 0
+静态扫描结果：0 违规
+存储边界扫描结果：0 违规
+交易边界扫描结果：0 违规
+```
+
+**计数对比**：合并前（返工提交）857 → 合并后 **880**（+23 = 切片 A 引入 **22** + 本步骤新增 **1**）；相对原始基线 819 为 +61。
+切片 A 增量的落点：`test/trade-time-gate-set-ipc.test.mjs` + `test/trade-audit-request-id-kind.test.mjs` 两个新文件共 **21** 例，另 1 例来自既有 preload 契约测试新增断言。
+本切片自身：`test/time-gate-panel.test.mjs` **33** 例（27 + B-1/B-2 返工 5 + 真实错误码解析 1）、`test/time-gate-static.test.mjs` **6** 例。
+
+### 4. 离屏复跑结论（A-01…A-17 / V-01…V-06 / B-1 / B-2）
+
+离屏（Electron 45.6.1 离屏 + 假桥）960×720 与 720×520 两个视口复测：
+
+| 断言 | 结论 | 实测要点 |
+| :--- | :--- | :--- |
+| A-01…A-07（七态文案） | 通过 | 单测 33 例全绿；截图 `A-01`…`A-07`（假桥） |
+| A-08 / A-09（无倒计时、无行动措辞） | 通过 | 单测断言 |
+| A-10 / A-11（三条影响说明、默认焦点、提交计数 1） | 通过 | 提交中 Esc / 遮罩后对话框仍在且提交计数 1 |
+| A-12（成功后审计字段、焦点落面板标题） | 通过 | 真实宿主与假桥两路均落 `#time-gate-heading` |
+| A-13（失败态稳定码、「操作未提交」、焦点落「重试」、取消后回触发按钮） | 通过（假桥路径）；真实链路的**失败态 UI 未复现**，见 §6 | 失败态 `role="alert"` + 稳定码 + 固定中文 + 「时间禁入仍为启用状态」；Esc 取消后焦点回触发按钮 |
+| A-14 / A-15 / A-16（静态扫描） | 通过 | 时区 / 窗口字面量 0；无 IPC 通道字面量；写通道调用点仍只 1 处 |
+| A-17（可访问性、焦点） | 通过 | 三条退出路径（Esc / 遮罩 / 取消按钮）在非提交中阶段均生效；Tab / Shift+Tab 双向循环；提交中焦点留容器 |
+| V-01…V-04 / V-06 | 通过 | 位置、竖条 / 圆角 / 底色、字级、三态配色、对比度均不变 |
+| V-05（960×720） | 通过 | 面板 **308px**（≤340）、状态卡 **213px**（≤250）、`scrollWidth=clientWidth=945`、原串单行、信号面板标题 top=535 |
+
+### 5. 真实写通道复跑（真实 preload 路径）
+
+方式：真实启动应用（`electron . --remote-debugging-port=9222`，含真实主进程 IPC、真实 preload、真实 SQLite），用 CDP 在真实 renderer 里驱动点击与读取 DOM；**不走假桥**。
+
+| 项 | 真实 host 路径实测 |
+| :--- | :--- |
+| 写能力探测 | `typeof window.tradeKeelHost.setTradeTimeGate === 'function'` → `true`；关闭入口 `disabled=false`（不再是「宿主未提供关闭通道」的降级态） |
+| 关闭（成功） | 真实 IPC 往返成功：审计卡显示 `config.change`（实体 `time_gate` / `time_gate`）、`actor=desktop_ui`、`request_id=tg-disable-…-1`、`occurred_at=2026-12-24T02:36:53.124Z（UTC）`、`before_state.enabled=true → after_state.enabled=false`、payload `source=synthetic_fixture · observed_at=… · sync_healthy=true · offset_ms=未提供`；对话框关闭；焦点落 `#time-gate-heading`；关闭入口禁用 + 旁注「已提交关闭，等待下一次快照更新状态…」 |
+| 快照权威性 | 点「重新读取快照」后状态变为「已关闭（显式配置）」，关闭按钮不再渲染，改为说明「重新启用由后端配置流程处理，不在本票范围。」 |
+| 幂等重放 | 同 `request_id` 同结果重放 → 返回生效值（成功）；同 `request_id` 不同结果 → `trade_duplicate_id: 请求标识已用于不同的结果` |
+| 参数校验（真实） | 坏 `request_id` / 未知字段 / `enabled` 非布尔 / `occurred_at` 非法 → 均 `ipc_bad_args: 调用参数不合法` |
+
+**发现并修复的真实链路差异**：真实错误经 Electron 序列化后**只保留 `message`**（`error.code` 丢失、`Object.keys(error)` 为空），而切片 B 原实现只读 `error.code` → 真实失败会被误判为 `ipc_internal`。已在 renderer 内修正为「先读 `code`，再从 message 的冒号前缀取稳定码（匹配 `ipc_*` / `trade_*`）」，并新增单测「真实 preload 链路的错误只剩 message」。
+
+### 6. 真实 host 路径 vs 假桥路径差异对照
+
+| 维度 | 真实 host 路径 | 假桥路径（单测 / 离屏截图） |
+| :--- | :--- | :--- |
+| 写能力探测 | preload 提供方法 → 入口可用（`disabled=false`） | 假桥提供方法 → 入口可用；假桥不提供 → 入口禁用 + 「宿主未提供关闭通道，暂不可变更配置。」 |
+| 成功返回 | 真实 `TradeTimeGateSetResult`（8 字段齐全，`payload` 四字段非空/非 null 或 null） | 假桥返回同形对象（含缺项 → 界面写「未提供」） |
+| 错误形态 | 只有 `message`（如 `ipc_bad_args: 调用参数不合法`），无 `code` 属性 | 假桥可注入 `error.code`（走 `code` 分支）；单测另覆盖 message 前缀分支 |
+| 审计写入 | 主进程写 `config.change` 审计（`entity_type=time_gate`），幂等按 `request_id` | 假桥不落库，仅返回结构 |
+| 提交中态 | 真实链路毫秒级返回，**无法在真实 UI 中观察**到「提交中…」中间态 | 假桥挂起 promise → 可稳定复现提交中（两按钮禁用、Esc/遮罩被忽略、计数 1） |
+| 失败态 UI | **未复现**（真实宿主在 UI 正常路径下不产生失败；`contextBridge` 对象冻结，无法注入错误：实测 `Cannot redefine property: setTradeTimeGate`） | 假桥抛错 → 失败态 UI（`role="alert"` + 稳定码 + 「操作未提交；时间禁入仍为启用状态」+ 焦点「重试」） |
+| 快照回流 | 关闭后下一次真实快照显示「已关闭（显式配置）」，按钮消失 | 假桥可手动切快照复现同一形态（A-12 用例） |
+
+### 7. 720×520 窄窗口实测（设计契约 v1.3 §10.4 / DesignBot 窄窗样张）
+
+| 项 | 口径 | 实测 | 结论 |
+| :--- | :--- | :--- | :--- |
+| 视口 | 720×520（应用最小窗口） | 面板宽 657px、状态卡 619px | — |
+| `#time-gate-panel` 溢出 | 不得横向滚动 | `scrollWidth 655 = clientWidth 655` | 无溢出 |
+| 状态卡溢出 | 同上 | `scrollWidth 615 = clientWidth 615` | 无溢出 |
+| 文档横向滚动 | 不得出现 | `documentElement.scrollWidth 705 = clientWidth 705`（body 705），`horizontalScroll=false` | 无横向滚动 |
+| 原串是否被裁 | 不得裁切 | 解锁原串 `clipped=false`；时钟原串 `clipped=false`（`scrollWidth ≤ clientWidth`） | 未裁切 |
+| 换行形态 | 窄窗允许整行换行 | 解锁行与时钟行各 1 行放得下；边界说明句自然折行 | 符合样张形态 |
+| 960×720 回归 | 原串仍单行不折断 | `whiteSpace=nowrap`、`getClientRects().length=1`、面板 308px / 状态卡 213px、`scrollWidth=clientWidth=945` | 未回归 |
+
+**是否改代码**：**改了**（渲染样式，白名单内）。理由：切片 B 上一轮为满足「原串不折断」对 `.time-gate__row-value` / `__row-meta` / `__mono` 全局使用 `white-space: nowrap`；窄窗（应用最小窗口 720×520）下这会让超长原串（例如未登记的长 `clock_source`）溢出并触发横向滚动。按设计契约 v1.3 §10.4 与 DesignBot 窄窗样张改为：**≥900px 保持单行（`white-space: nowrap`），<900px 允许整行换行并用 `overflow-wrap: anywhere` 兜底**。修改仅在 `apps/desktop/src/renderer/renderer.css`，未新增色值 / 字体，未动 `src/main/**` / `src/preload/**`。
+
+补充实测（极端样本）：把 `clock_source` 换成 78 字符的未登记来源串后，720 宽下 `horizontalScroll=false`、`clipped=false`、面板高度 352px（内容自然增高），960 宽下仍单行、无横向滚动。
+
+### 8. 未验证项与已知缺口
+
+1. **真实链路「提交中…」中间态**：真实调用毫秒级返回，无法在真实 UI 中观察；该态由假桥路径覆盖（离屏 + 单测）。
+2. **真实链路失败态 UI**：真实宿主在 UI 正常路径下不产生失败，且 `contextBridge` 对象冻结无法注入错误（实测 `Cannot redefine property: setTradeTimeGate`）→ 真实链路的失败态渲染**未验证**；失败态 UI 由假桥路径 + 单测覆盖，且真实错误码格式（`ipc_bad_args: …` / `trade_duplicate_id: …`）已实测并由解析规则覆盖。
+3. **真实链路错误码 → 界面文案的端到端呈现**：仅验证到「错误对象形态 + 解析规则」，未在真实 UI 中出现 `role="alert"`。
+4. **本地数据库副作用**：本次真实复跑在沙盘命名空间 `sandbox/acct#18`（账户 `acct_sandbox_local`）的 `time_gate_config` 上真实写入过「关闭 → 重新启用 → 再关闭」，并产生对应 `config.change` 审计行；这只影响本机开发数据库，不涉及任何交易所或凭证。
+5. **切片 C 未做**：PMBot 指派 UIQABot 在真实 renderer 的整体验收仍待执行。
+6. **`output/issue-188/samples/`**：切片 A 已提供 7 个状态夹具（`S188-01…S188-07`），本切片未改写。

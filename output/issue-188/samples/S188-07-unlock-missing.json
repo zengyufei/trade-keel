@@ -1,0 +1,33 @@
+{
+  "sample_id": "S188-07",
+  "state": "unlock_missing",
+  "title": "blocked=true 但 unlock_at_beijing=null：保留阻断并写明解锁时间不可用",
+  "action": {
+    "now": "2026-01-12T20:45:00.000Z"
+  },
+  "time_gate": {
+    "enabled": true,
+    "blocked": true,
+    "reason": "daily_window",
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "clock_source": "synthetic_fixture",
+    "observed_at": "2026-01-12T20:45:00.000Z",
+    "domain_code": "time_window_blocked"
+  },
+  "expected": {
+    "blocked": true,
+    "reason": "daily_window",
+    "domain_code": "time_window_blocked",
+    "unlock_at_beijing": null,
+    "clock_status": "trusted",
+    "render_unlock_row": false,
+    "unlock_note": "预计解锁时间不可用（后端未给出）",
+    "disable_control": "available"
+  },
+  "invariants": [
+    "不显示 0 / -- / 空串冒充解锁时间",
+    "不显示倒计时或相对时间",
+    "关闭入口按 enabled 决定（此处可用）"
+  ]
+}

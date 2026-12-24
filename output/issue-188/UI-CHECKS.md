@@ -3,9 +3,9 @@
 - 记录人：FrontendBot（界面实现岗位，本 worker）
 - 日期：2026-12-24
 - 范围：`apps/desktop/src/renderer/time-gate-*.ts`（8 组件族）、`renderer.ts` 挂载与风险入口联动、`index.html` 面板位、`renderer.css` 时间禁入样式
-- 依据：实现契约 v1.2（§10 O8/O9）；设计契约 v1.2 §2 状态矩阵 / §3 字段映射 / §4 降级矩阵 / §5 二次确认 / §6 组件与布局 / §7.2 A-01…A-17 / §7.3 V-01…V-06 / §10.3 V-05 口径
+- 依据：实现契约 v1.2（§10 O8/O9）；设计契约 v1.3（§2 状态矩阵 / §3 字段映射 / §4 降级矩阵 / §5 二次确认 / §6 组件与布局 / §7.2 A-01…A-17 / §7.3 V-01…V-06 / §10.3 V-05 口径 / §10.4 窄窗口口径）
 - 自动化断言：
-  - `apps/desktop/test/time-gate-panel.test.mjs`：32 个用例（A-01…A-13、A-17、D-01…D-04、字段映射 / 矛盾 / 降级 / 风险入口联动、B-1 / B-2 返工 5 例）
+  - `apps/desktop/test/time-gate-panel.test.mjs`：33 个用例（A-01…A-13、A-17、D-01…D-04、字段映射 / 矛盾 / 降级 / 风险入口联动、B-1 / B-2 返工 5 例）
   - `apps/desktop/test/time-gate-static.test.mjs`：6 个用例（A-14 / A-15 / A-16 静态扫描）
 - 截图方式：Electron 45.6.1 离屏驱动加载 `dist/renderer/index.html`，preload 以本地假桥暴露 `tradeKeelHost`（`getTradeSnapshot` 返回固定样本快照、`setTradeTimeGate` 按用例返回挂起 / 成功 / `ipc_internal` 失败），窗口 960×720；**不连交易所、不连 K 线服务、无外部请求**。信号证据区喂的是既有只读样本 `output/issue-57/samples/sample-S57-OBS.json`（仅为让页面其余区域正常渲染），与时间禁入断言无关。截图脚本为临时文件（`/tmp/tk188-shots/`，未入库），不是产品代码。
 - 说明：本次截图为实现者自检 + 固定样本实拍，不替代 PMBot 指派 UIQABot 在真实 renderer 的实测验收（切片 C）。
@@ -26,6 +26,11 @@
 | `D-03-success.png` | D-03 / A-12 | 对话框关闭；审计结果卡 `config.change` / `desktop_ui` / `req_tg_0001` / `before_state.enabled=true → after_state.enabled=false` / payload 缺项「未提供」；「时间禁入已关闭，等待下一次快照更新状态。」「状态以服务端为准，下一次快照后刷新」；关闭入口在快照更新前禁用 + 旁注；状态区仍显示快照的「配置：启用 / 每日禁入窗口内」 |
 | `D-04-failure.png` | D-04 / A-13 | `role="alert"` 内联错误「`ipc_internal` 内部错误，操作未提交；时间禁入仍为启用状态。」；按钮为「重试」「取消」，焦点在「重试」；对话框保持打开；背景徽章仍为启用 |
 | `B-2-submitting-after-esc-backdrop.png` | B-2 / 返工 | 提交中先按 Esc、再点遮罩后，对话框仍保持 `submitting`、「提交中…」按钮仍禁用；用于证明两种关闭路径都被忽略 |
+| `M-01-real-host-panel.png` | 合并后 / 真实 host | **真实启动的桌面端**（真实主进程 + 真实 preload + 真实 SQLite）中的时间禁入面板：写能力可用，「关闭时间禁入」按钮为可用态（不再是降级态） |
+| `M-02-real-host-dialog.png` | 合并后 / 真实 host | 真实链路打开的二次确认对话框（默认焦点在「取消」） |
+| `M-03-real-host-audit-success.png` | 合并后 / 真实 host | 真实链路关闭成功后的审计结果卡（`config.change` / `desktop_ui` / `request_id` / `before_state.enabled=true → after_state.enabled=false` / payload） |
+| `M-04-real-host-disabled.png` | 合并后 / 真实 host | 真实链路下一次快照回流后的「已关闭（显式配置）」：关闭按钮不再渲染，改为说明 |
+| `N-01-narrow-720x520.png` | N-1 / v1.3 §10.4 | 720×520 最小窗口下的时间禁入面板：无横向滚动、原串不裁切、窄窗允许整行换行 |
 
 ## 返工（第 1 次打回）B-1 / B-2 / N-1 实测
 
@@ -109,3 +114,53 @@
 2. **未连接真实后端 / 交易所**：全部截图与自动化均为固定样本 + 假桥；真实切片 A 合入后的联调与 UIQABot 实测（切片 C）仍待执行。
 3. **未生成 7 个状态 JSON 夹具文件**：`output/issue-188/samples/` 属切片 A（BackendBot）范围，本切片按任务说明未新建；渲染测试内联同形夹具，截图脚本内联同值数据。
 4. **V-05 已按 v1.2 口径达标**（308px / 213px / 无横向滚动 / 原串不折行）；无剩余高度偏差。
+
+---
+
+## 合并后复跑（切片 B 第 3 步，2026-12-24）
+
+- 合并：`git merge --no-ff origin/main`（`a8d022d`，切片 A 已入 main）→ **最终 HEAD 即两父 merge commit**，父为 `257968f` + `a8d022d`；**无冲突**，未 rebase / squash / 线性化，未改任何白名单外文件。
+- 折叠说明：本轮曾以「`03f2d57`（两父 merge）+ `e80b394`（其上的单父提交）」两提交形态产出，随后把 `e80b394` 折叠进 merge commit，最终 tip 自身即两父 merge commit；折叠自检 tree = `24e7e902c6ec9d47edb1aa962d0d8d66d80aa67b`，与折叠前完全相同（`git reset --soft HEAD^` + `git commit --amend --no-edit`），此后仅这两份证据文档为记录本说明而更新。历史线只有一条。
+- 合并后最小修正（仅 renderer 白名单内）：删除切片 B 自带的写通道重复类型声明，改为引用切片 A 冻结的跨进程类型；证据载荷补齐四字段；审计卡改容错读取；保留「宿主无该方法即降级」的探测语义。
+- 全量：`npm run typecheck` 0、`npm run build` 0、`npm test` 0（**880 tests / 880 pass / 0 fail**；合并前 857 → +23 = 切片 A 22 + 本步 1）、三扫描各 0 违规、`npm run evidence:marker` 0。
+
+### A-01…A-17 复测（合并结果）
+
+| ID | 结论 | 备注 |
+| :--- | :--- | :--- |
+| A-01…A-07 | 通过 | 七态文案与结构不变（单测 33 例全绿） |
+| A-08 / A-09 | 通过 | 渲染区无倒计时 / 相对时间词、无行动与推荐措辞 |
+| A-10 | 通过 | 三条影响说明 + 审计说明 + 默认焦点在取消 |
+| A-11 | 通过 | 提交中 Esc / 遮罩后对话框仍在（`phase=submitting`），提交计数 = 1 |
+| A-12 | 通过 | 成功后审计字段齐全；**真实 host 与假桥两路焦点都落 `#time-gate-heading`** |
+| A-13 | 通过（假桥路径） | 失败态 `role="alert"` + 稳定码 + 「操作未提交」+「时间禁入仍为启用状态」+ 焦点「重试」+ 取消后回触发按钮；真实链路失败态 UI 未复现（见下） |
+| A-14 / A-15 / A-16 | 通过 | 静态扫描 0；写通道调用点仍只有 `time-gate-panel.ts` 一处；renderer 无 IPC 通道字面量 |
+| A-17 | 通过 | 非提交中阶段三条退出路径（Esc / 遮罩 / 取消按钮）均生效；Tab / Shift+Tab 双向循环；提交中焦点留容器 |
+
+### V-01…V-06 复测（合并结果，960×720）
+
+| ID | 结论 | 实测 |
+| :--- | :--- | :--- |
+| V-01…V-04 | 通过 | 位置 / 竖条 / 圆角 / 底色 / 字级 / 三态配色不变 |
+| V-05 | 通过 | 面板 **308px**（≤340）、状态卡 **213px**（≤250）、`scrollWidth=clientWidth=945`、原串 `nowrap` 单行、信号面板标题 top=535 首屏内 |
+| V-06 | 通过 | 沿用既有深色变量，对比度不变 |
+
+### 720×520 窄窗口（v1.3 §10.4 / DesignBot 窄窗样张）
+
+| 项 | 实测 | 结论 |
+| :--- | :--- | :--- |
+| `#time-gate-panel` | `scrollWidth 655 = clientWidth 655` | 无溢出 |
+| 状态卡 | `scrollWidth 615 = clientWidth 615` | 无溢出 |
+| 文档 | `scrollWidth 705 = clientWidth 705`（body 705），`horizontalScroll=false` | 无横向滚动 |
+| 原串裁切 | 解锁原串 `clipped=false`、时钟原串 `clipped=false` | 未裁切 |
+| 换行形态 | 解锁行 / 时钟行各 1 行放得下；边界说明句自然折行 | 符合样张形态 |
+| 960×720 回归 | 原串仍 `nowrap` 单行；面板 308px / 状态卡 213px | 未回归 |
+| 是否改代码 | **改了**：`renderer.css` 改为「≥900px 单行（nowrap）、<900px 整行换行 + `overflow-wrap: anywhere`」 | 见 `TEST-RESULTS.md` 合并后复跑 §7 的理由 |
+
+截图：`N-01-narrow-720x520.png`。
+
+### 真实 host 路径 vs 假桥路径（合并后）
+
+- **真实 host 路径**（真实启动桌面端，CDP 驱动）：写能力可用 → 关闭入口可用；真实 IPC 成功 → 审计卡 `config.change` / `desktop_ui` / `request_id=tg-disable-…-1` / `before_state.enabled=true → after_state.enabled=false` / payload 四项；焦点落 `#time-gate-heading`；下一次快照回流为「已关闭（显式配置）」且按钮消失；真实参数错误返回 `ipc_bad_args: 调用参数不合法`，同 id 不同结果返回 `trade_duplicate_id: 请求标识已用于不同的结果`，同 id 同结果幂等重放成功。截图 `M-01`…`M-04`。
+- **假桥路径**：单测与离屏截图覆盖的路径（提交中挂起可稳定复现、失败态可注入错误、快照切换可复现）。
+- **差异要点**：真实错误经 Electron 序列化后只剩 `message`（无 `code`）→ 已修正解析规则并加单测；真实链路的「提交中」中间态与失败态 UI **未验证**（毫秒级返回 + `contextBridge` 冻结无法注入错误，实测 `Cannot redefine property: setTradeTimeGate`）。

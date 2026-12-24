@@ -18,6 +18,7 @@ import type {
   TradeIntentRequest,
   TradePositionCloseRequest,
 } from '../trade/trade-ipc-contract';
+import type { TrustedClockEvidence } from '../trade/trusted-clock';
 import {
   IpcBoundaryError,
   TradeIpcBoundaryError,
@@ -31,7 +32,8 @@ import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { isTradeIpcErrorCode } from './ipc-manifest';
 import type { IpcArgSchema } from './ipc-manifest';
 import type { SignalEvidenceSessionPort } from './signal-evidence-session';
-import type { TradeSessionPort } from './trade-session';
+import type { TimeGateSetEnabledOutcome, TradeSessionPort } from './trade-session';
+import type { TradeTimeGateSetRequest, TradeTimeGateSetResult } from './time-gate-ipc-contract';
 
 export interface IpcMainLike {
   handle(channel: string, listener: (event: unknown, ...args: unknown[]) => unknown): void;
@@ -164,6 +166,80 @@ export function registerHostIpc(options: HostIpcOptions): void {
         requireSignalEvidenceSession(options).evidence(),
       ),
   );
+
+  ipcMain.handle(
+    IPC_CHANNELS.tradeTimeGateSet,
+    (event, ...args) =>
+      guard(
+        options,
+        IPC_CHANNELS.tradeTimeGateSet,
+        'trade_time_gate_set',
+        event,
+        args,
+        validated => {
+          const request = validated as TradeTimeGateSetRequest;
+          const session = requireTradeSession(options);
+          const outcome = session.setTimeGateEnabled(
+            session.scope,
+            request.enabled,
+            {
+              actor: request.actor,
+              request_id: request.request_id,
+              occurred_at: request.occurred_at,
+              evidence: toTimeGateEvidence(request.evidence, request.occurred_at),
+            },
+          );
+          return toTradeTimeGateSetResult(request, outcome);
+        },
+      ),
+  );
+}
+
+/**
+ * 协议证据（4 字段）→ 领域证据形状。
+ *
+ * 领域类型另有 `synced_at`（协议未开放，渲染进程无从证明同步时刻），
+ * 这里按观测时刻归一；`setEnabled` 只读 `source` / `observed_at` /
+ * `sync_healthy` / `offset_ms` 四个字段，缺项按 `null` 落审计。
+ */
+function toTimeGateEvidence(
+  evidence: TradeTimeGateSetRequest['evidence'],
+  occurredAt: string,
+): TrustedClockEvidence | null {
+  if (evidence === null) {
+    return null;
+  }
+  return {
+    source: evidence.source,
+    observed_at: evidence.observed_at,
+    synced_at: evidence.observed_at ?? occurredAt,
+    sync_healthy: evidence.sync_healthy,
+    offset_ms: evidence.offset_ms,
+  } as unknown as TrustedClockEvidence;
+}
+
+/** 组装 `TradeTimeGateSetResult`：字段与 `config.change` 审计事件一一对应。 */
+function toTradeTimeGateSetResult(
+  request: TradeTimeGateSetRequest,
+  outcome: TimeGateSetEnabledOutcome,
+): TradeTimeGateSetResult {
+  const evidence = request.evidence;
+  return {
+    action: 'config.change',
+    entity_type: 'time_gate',
+    entity_id: 'time_gate',
+    request_id: request.request_id,
+    occurred_at: request.occurred_at,
+    actor: request.actor,
+    before_state: { enabled: outcome.before_enabled },
+    after_state: { enabled: outcome.after_enabled },
+    payload: {
+      source: evidence?.source ?? null,
+      observed_at: evidence?.observed_at ?? null,
+      sync_healthy: evidence?.sync_healthy ?? null,
+      offset_ms: evidence?.offset_ms ?? null,
+    },
+  };
 }
 
 /**

@@ -1,0 +1,32 @@
+{
+  "sample_id": "S188-03",
+  "state": "weekend_lock",
+  "title": "周末锁定：阻断新增风险，解锁为北京时间周一 00:00",
+  "action": {
+    "now": "2026-01-17T04:00:00.000Z"
+  },
+  "time_gate": {
+    "enabled": true,
+    "blocked": true,
+    "reason": "weekend_lock",
+    "unlock_at_beijing": "2026-01-19 00:00 +08:00",
+    "clock_status": "trusted",
+    "clock_source": "synthetic_fixture",
+    "observed_at": "2026-01-17T04:00:00.000Z",
+    "domain_code": "time_window_blocked"
+  },
+  "expected": {
+    "blocked": true,
+    "reason": "weekend_lock",
+    "domain_code": "time_window_blocked",
+    "unlock_at_beijing": "2026-01-19 00:00 +08:00",
+    "clock_status": "trusted",
+    "render_unlock_row": true,
+    "disable_control": "available"
+  },
+  "invariants": [
+    "周末内不重复判定每日窗口（原因只写「周末锁定」）",
+    "解锁时间原串 + 「北京时间 UTC+08:00」",
+    "减仓 / 平仓 / 撤单不受影响"
+  ]
+}

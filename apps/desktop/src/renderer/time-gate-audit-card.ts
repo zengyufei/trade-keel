@@ -10,8 +10,18 @@ import type { TimeGateSetResult } from './time-gate-contract';
 import { TIME_GATE_AUDIT_CLOSED_NOTE, TIME_GATE_AUDIT_SERVER_AUTHORITY } from './time-gate-contract';
 import { append, create } from './time-gate-dom';
 
-function valueOrMissing(value: string | null | undefined): string {
-  return value === null || value === undefined || value === '' ? '未提供' : value;
+/** 缺项写「未提供」，不猜测；宿主返回缺字段时同样按缺项呈现。 */
+function valueOrMissing(value: unknown): string {
+  return value === null || value === undefined || value === '' ? '未提供' : String(value);
+}
+
+/** 前后状态：对象缺失或字段缺失都写「未提供」。 */
+function enabledOrMissing(state: unknown): string {
+  if (state === null || state === undefined) {
+    return '未提供';
+  }
+  const enabled = (state as { enabled?: unknown }).enabled;
+  return enabled === undefined ? '未提供' : String(enabled);
 }
 
 function row(label: string, value: string, mono = false): HTMLElement {
@@ -38,31 +48,32 @@ export function renderTimeGateAuditCard(result: TimeGateSetResult): HTMLElement 
     ),
   );
   append(rows, row('操作人 actor', valueOrMissing(result.actor), true));
+  const occurredAt = valueOrMissing(result.occurred_at);
   append(
     rows,
     row(
       '发生时间 occurred_at',
-      result.occurred_at === null || result.occurred_at === undefined || result.occurred_at === ''
-        ? '未提供'
-        : `${result.occurred_at}（UTC）`,
+      occurredAt === '未提供' ? occurredAt : `${occurredAt}（UTC）`,
       true,
     ),
   );
   append(rows, row('请求 ID request_id', valueOrMissing(result.request_id), true));
-  const before = result.before_state === undefined ? '未提供' : String(result.before_state.enabled);
-  const after = result.after_state === undefined ? '未提供' : String(result.after_state.enabled);
   append(
     rows,
-    row('前后状态', `before_state.enabled=${before} → after_state.enabled=${after}`, true),
+    row(
+      '前后状态',
+      `before_state.enabled=${enabledOrMissing(result.before_state)} → after_state.enabled=${enabledOrMissing(result.after_state)}`,
+      true,
+    ),
   );
   append(card, rows);
 
-  const payload = result.payload ?? null;
+  const payload = result.payload as unknown as Record<string, unknown> | null | undefined;
   const payloadText = [
-    `source=${valueOrMissing(payload?.source ?? null)}`,
-    `observed_at=${valueOrMissing(payload?.observed_at ?? null)}`,
-    `sync_healthy=${payload?.sync_healthy === null || payload?.sync_healthy === undefined ? '未提供' : String(payload.sync_healthy)}`,
-    `offset_ms=${payload?.offset_ms === null || payload?.offset_ms === undefined ? '未提供' : String(payload.offset_ms)}`,
+    `source=${valueOrMissing(payload?.['source'])}`,
+    `observed_at=${valueOrMissing(payload?.['observed_at'])}`,
+    `sync_healthy=${valueOrMissing(payload?.['sync_healthy'])}`,
+    `offset_ms=${valueOrMissing(payload?.['offset_ms'])}`,
   ].join(' · ');
   append(card, row('载荷 payload', payloadText, true));
 
