@@ -1,0 +1,607 @@
+{
+  "meta": {
+    "mode": "real desktop host + CDP",
+    "electron": "/Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-188-slice-b/apps/desktop/node_modules/.bin/electron",
+    "appDir": "/Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-188-slice-c/apps/desktop",
+    "database": "/tmp/tk188-slice-c/real-host.sqlite",
+    "cdpPort": 9477,
+    "started_at": "2026-12-24T05:22:05.248Z",
+    "env": {
+      "TRADEKEEL_SQLITE_PATH": "/tmp/tk188-slice-c/real-host.sqlite",
+      "TRADEKEEL_TRADE_MODE": "sandbox"
+    },
+    "targetUrl": "file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-188-slice-c/apps/desktop/dist/renderer/index.html",
+    "replay": {
+      "request_id": "tg-disable-my1477mk-1",
+      "occurred_at": "2026-12-24T05:22:10.652Z",
+      "actor": "desktop_ui"
+    },
+    "finished_at": "2026-12-24T05:22:13.480Z"
+  },
+  "steps": {
+    "initial": {
+      "viewport": {
+        "innerWidth": 960,
+        "innerHeight": 688,
+        "dpr": 2
+      },
+      "doc": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "panel": {
+        "rect": {
+          "x": 36.5,
+          "y": 163.24,
+          "top": 163.24,
+          "bottom": 423.92,
+          "left": 36.5,
+          "right": 908.5,
+          "w": 872,
+          "h": 260.68
+        },
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "card": {
+        "tone": "open",
+        "rect": {
+          "x": 55.5,
+          "y": 213.49,
+          "top": 213.49,
+          "bottom": 378.92,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 165.43
+        },
+        "text": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+        "h": 165.43
+      },
+      "hints": [],
+      "hintCount": 0,
+      "dialog": null,
+      "audit": null,
+      "disable": {
+        "exists": true,
+        "disabled": false,
+        "note": "需二次确认；变更会写入 config.change 审计。"
+      },
+      "manual": {
+        "disabled": false,
+        "noteHidden": true,
+        "note": ""
+      },
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "className": "",
+        "text": "沙盘（sandbox） 账户：本地沙盘账户 命名空间：沙盘/acct#18 连接：已连接 本地模拟执行入口可用 Trad",
+        "isBody": true,
+        "inPanel": false
+      },
+      "panelText": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+      "text": {
+        "panel": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+        "card": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+        "main": "TradeKeel Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008） 时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。 策略 B 信号证据（只读） 记录档案：S57-S16 方向：做多 样本标识：issue55-long-base 状态：已触发·入场已对账 回放：已执行（PASS） 标的：BTC-USDT · 周期：5m 一条确定性回放输出 = 一条信号记录；面板只排版证据、触发时效与原因分层，不提供任何交易动作。 研究快照 · 未冻结 研究快照 · 未冻结 — 仅用于研究核对，不构成入场依据。参数值未经 owner 冻结（Q3）。 未提供决定引用 满足入场条件：已触发 已触发·入场已对账 · 触发收盘 2026-01-02 01:50 UTC 只读记录 · 展示层不替代后端准入与冻结门 触发与时效 规则摘要：做多时 23.6% 触发阈值 = 锚点 B + 0.236 × range（原值照显，界面不复算）。 仅收盘价穿越，影线不算；确认后第 1–12 根 5m 可触发，第 13 根到期。 方向 做多 锚点 A 96.45000000 锚点 B 94.00000000 range 2.45000000 23.6% 触发阈值 94.57820000 38.2% 参考位 94.93590000 66.7% 参考位 95.63415000 38.2% 目标参考 94.94000000 66.7% 目标参考 95.64000000 规则参考位，非收益承诺 触发距离 已穿越阈值（触发收盘 94.6000） 已等待 / 剩余根数 第 12 根 / 共 12 根 · 剩余 0 根 到期 最后可触发根 2026-01-02 01:45 UTC 触发记录 setup 确认时点 2026-01-02 00:50 UTC 触发根 open_time 2026-01-02 01:45 UTC 触发根 close_time 2026-01-02 01:50 UTC 触发根序号 309 触发前已等待根数 12 提交时点 2026-01-02 01:50:01 UTC 成交时点 2026-01-02 01:50:01 UTC 回查 K 线 · 2026-01-02 01:45 UTC 条件清单 触及关键位 / 区域 ✓ 已满足 关键区内已确认极值 ✓ 已满足 MACD 背离（硬条件） ✓ 已满足 RSI 背离（辅助） ✓ 已满足 量能走弱（辅助） ✓ 已满足 等待触发（1–12 根） ✓ 已满足 收盘穿越 23.6% 阈值 ✓ 已满足 后端入场准入 ✓ 已满足 D1 关键位 / 区域 ✓ 已满足 关键位来源 前一 UTC 日低点（previous_utc_day_low） 周期 1d 来源时点 2026-01-01 00:00 UTC 确认时点 2026-01-02 00:00 UTC 可用时点 2026-01-02 00:00 UTC 中心价 94.50000000 ATR(14,1h) 2.00000000 区间 94.00000000 – 95.00000000 区间 = 中心价 ± 0.25 × ATR(14,1h)（冻结） 回查 K 线 · 2026-01-01 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC D2 价格极值与 MACD 背离 硬条件 ✓ 已满足 背离方向 底背离 价格条件 已满足 DIF 条件 已满足 结论 已满足（硬条件） 前极值 DIF（previous_dif） -0.8969 新极值 DIF（new_dif） -0.8094 前极值中心 K 线 open 2026-01-01 22:30 UTC 前极值中心 K 线 close 2026-01-01 22:35 UTC 前极值确认时点 2026-01-01 22:50 UTC 前极值价格 95.00000000 前极值 DIF -0.8969 前极值 RSI 14.3241 前极值成交量 1000.00000000 新极值中心 K 线 open 2026-01-02 00:30 UTC 新极值中心 K 线 close 2026-01-02 00:35 UTC 新极值确认时点 2026-01-02 00:50 UTC 新极值价格 94.00000000 新极值 DIF -0.8094 新极值 RSI 14.6480 新极值成交量 800.00000000 回查 K 线 · 2026-01-01 22:30 UTC 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:30 UTC 回查 K 线 · 2026-01-02 00:50 UTC D3 RSI 背离 辅助 ✓ 已满足 辅助 · 不单独构成入场条件 背离方向 底背离 前 RSI 14.3241 新 RSI 14.6480 结论 已满足（辅助） 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:50 UTC D4 量能走弱 辅助 ✓ 已满足 新成交量 < 0.9 × 20 根中位数（严格小于） 辅助 · 不单独构成入场条件 回看根数 20 前成交量 1000.00000000 新成交量 800.00000000 20 根中位数 1000.00000000 阈值比例 0.9 阈值 900.00000000 结论 已满足（辅助） D5 信号等级 · 仅陈列，不作强弱 等级：MACD + RSI 背离 + 量能走弱 硬条件：MACD 背离 RSI 背离（已满足） 量能走弱（已满足） 过程 / 决策原因（汇总 · 非拒单 · 非当前状态判定） 无 MACD 背离（硬条件） 等待触发 已触发 规则流水（只读原文 · 非拒单码） 规则流水（只读原文 · 非拒单码） · 9 条 同根结算顺序标记（非领域码） 同根结算顺序标记（非领域码） 规则版本 rule_version B-v0.1 语义版本 semantics_version B-v0.1-contract-v1 参数快照 snapshot_id B-v0.1-research-2040ff951dbca4d8 样本标识 sample_id issue55-long-base 记录档案 record_id S57-S16 研究快照 · 未冻结 持仓视图 沙盘/acct#18 · 2026-12-24T05:22:09.973Z 每笔持仓逐行显示来源、策略归属、自动管理开关与保护状态；归属未知会明确标注，未知保护不会显示为已确认安全。 当前命名空间没有持仓。 减仓 / 平仓不受时间禁入影响。 委托与账本 账本与持仓一致 资金占用：0.00000000 已实现盈亏：0.00000000 账本条目：0 未停机 当前命名空间没有委托。 撤单不受时间禁入影响。 手动模拟下单 沙盘：本地模拟撮合，不产生任何交易所写请求。 标的 方向 类型 限价 数量 提交委托 重新读取快照 宿主状态 host_state 快照 #12 · 2026-12-24T05:22:07.799Z ready 全部 host_service 就绪 宿主服务模块 service_state required / optional · 依赖 · 失败或跳过原因（已脱敏） 静态宿主上下文host_context required ready 就绪 依赖：无 本机状态库（SQLite / WAL）local_database required ready 就绪 依赖：host_context 本地状态存储（内存占位）state_store required ready 就绪 依赖：host_context 离线 fixture 清单fixture_registry optional ready 就绪 依赖：host_context 宿主诊断收集diagnostics_collector optional ready 就绪 依赖：state_store、fixture_registry 窗口与登录启动 登录时启动（launch_at_login，默认关闭） 开启后登录时静默启动到 Dock，不自动弹出主窗口；唯一例外是启动后 host_state=not_ready，此时显示窗口并标未就绪。 隐藏窗口 退出 TradeKeel（explicit_quit） 关闭窗口只隐藏窗口，宿主继续工作；只有 explicit_quit 才按启动的严格反向顺序停止宿主并结束窗口。"
+      },
+      "bridge": {
+        "hasSet": true,
+        "keys": [
+          "getSnapshot",
+          "onSnapshot",
+          "requestExplicitQuit",
+          "hideWindow",
+          "getLaunchAtLogin",
+          "setLaunchAtLogin",
+          "getTradeSnapshot",
+          "submitTradeIntent",
+          "cancelTradeIntent",
+          "closeTradePosition",
+          "getSignalEvidence",
+          "setTradeTimeGate"
+        ],
+        "frozen": true
+      }
+    },
+    "initialTradeSnapshot": {
+      "mode": "sandbox",
+      "account_id": "acct_sandbox_local",
+      "namespace": "沙盘/acct#18",
+      "executable": true,
+      "time_gate": {
+        "enabled": true,
+        "blocked": false,
+        "reason": "open",
+        "unlock_at_beijing": null,
+        "clock_status": "trusted",
+        "clock_source": "synthetic_fixture",
+        "observed_at": "2026-12-24T05:22:10.452Z",
+        "domain_code": null
+      }
+    },
+    "bridgeFreezeProbe": {
+      "descriptor": {
+        "writable": false,
+        "configurable": false,
+        "enumerable": true,
+        "hasValue": "function"
+      },
+      "frozen": true,
+      "redefine": {
+        "ok": false,
+        "message": "Cannot redefine property: setTradeTimeGate"
+      }
+    },
+    "dialogOpen": {
+      "viewport": {
+        "innerWidth": 960,
+        "innerHeight": 688,
+        "dpr": 2
+      },
+      "doc": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "panel": {
+        "rect": {
+          "x": 36.5,
+          "y": 156.24,
+          "top": 156.24,
+          "bottom": 416.92,
+          "left": 36.5,
+          "right": 908.5,
+          "w": 872,
+          "h": 260.68
+        },
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "card": {
+        "tone": "open",
+        "rect": {
+          "x": 55.5,
+          "y": 206.49,
+          "top": 206.49,
+          "bottom": 371.92,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 165.43
+        },
+        "text": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+        "h": 165.43
+      },
+      "hints": [],
+      "hintCount": 0,
+      "dialog": {
+        "phase": "idle",
+        "summary": "当前状态：开放 · 预计解锁：不适用（当前不在禁入窗口）",
+        "buttons": [
+          {
+            "text": "取消",
+            "disabled": false
+          },
+          {
+            "text": "确认关闭",
+            "disabled": false
+          }
+        ],
+        "errors": []
+      },
+      "audit": null,
+      "disable": {
+        "exists": true,
+        "disabled": false,
+        "note": "需二次确认；变更会写入 config.change 审计。"
+      },
+      "manual": {
+        "disabled": false,
+        "noteHidden": true,
+        "note": ""
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "className": "time-gate__cancel",
+        "text": "取消",
+        "isBody": false,
+        "inPanel": true
+      },
+      "panelText": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。 关闭时间禁入 当前状态：开放 · 预计解锁：不适用（当前不在禁入窗口） 关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。 关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。 关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。 本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。 取消 确认关闭",
+      "text": {
+        "panel": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。 关闭时间禁入 当前状态：开放 · 预计解锁：不适用（当前不在禁入窗口） 关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。 关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。 关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。 本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。 取消 确认关闭",
+        "card": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。",
+        "main": "TradeKeel Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008） 时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 需二次确认；变更会写入 config.change 审计。 关闭时间禁入 当前状态：开放 · 预计解锁：不适用（当前不在禁入窗口） 关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。 关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。 关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。 本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。 取消 确认关闭 策略 B 信号证据（只读） 记录档案：S57-S16 方向：做多 样本标识：issue55-long-base 状态：已触发·入场已对账 回放：已执行（PASS） 标的：BTC-USDT · 周期：5m 一条确定性回放输出 = 一条信号记录；面板只排版证据、触发时效与原因分层，不提供任何交易动作。 研究快照 · 未冻结 研究快照 · 未冻结 — 仅用于研究核对，不构成入场依据。参数值未经 owner 冻结（Q3）。 未提供决定引用 满足入场条件：已触发 已触发·入场已对账 · 触发收盘 2026-01-02 01:50 UTC 只读记录 · 展示层不替代后端准入与冻结门 触发与时效 规则摘要：做多时 23.6% 触发阈值 = 锚点 B + 0.236 × range（原值照显，界面不复算）。 仅收盘价穿越，影线不算；确认后第 1–12 根 5m 可触发，第 13 根到期。 方向 做多 锚点 A 96.45000000 锚点 B 94.00000000 range 2.45000000 23.6% 触发阈值 94.57820000 38.2% 参考位 94.93590000 66.7% 参考位 95.63415000 38.2% 目标参考 94.94000000 66.7% 目标参考 95.64000000 规则参考位，非收益承诺 触发距离 已穿越阈值（触发收盘 94.6000） 已等待 / 剩余根数 第 12 根 / 共 12 根 · 剩余 0 根 到期 最后可触发根 2026-01-02 01:45 UTC 触发记录 setup 确认时点 2026-01-02 00:50 UTC 触发根 open_time 2026-01-02 01:45 UTC 触发根 close_time 2026-01-02 01:50 UTC 触发根序号 309 触发前已等待根数 12 提交时点 2026-01-02 01:50:01 UTC 成交时点 2026-01-02 01:50:01 UTC 回查 K 线 · 2026-01-02 01:45 UTC 条件清单 触及关键位 / 区域 ✓ 已满足 关键区内已确认极值 ✓ 已满足 MACD 背离（硬条件） ✓ 已满足 RSI 背离（辅助） ✓ 已满足 量能走弱（辅助） ✓ 已满足 等待触发（1–12 根） ✓ 已满足 收盘穿越 23.6% 阈值 ✓ 已满足 后端入场准入 ✓ 已满足 D1 关键位 / 区域 ✓ 已满足 关键位来源 前一 UTC 日低点（previous_utc_day_low） 周期 1d 来源时点 2026-01-01 00:00 UTC 确认时点 2026-01-02 00:00 UTC 可用时点 2026-01-02 00:00 UTC 中心价 94.50000000 ATR(14,1h) 2.00000000 区间 94.00000000 – 95.00000000 区间 = 中心价 ± 0.25 × ATR(14,1h)（冻结） 回查 K 线 · 2026-01-01 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC D2 价格极值与 MACD 背离 硬条件 ✓ 已满足 背离方向 底背离 价格条件 已满足 DIF 条件 已满足 结论 已满足（硬条件） 前极值 DIF（previous_dif） -0.8969 新极值 DIF（new_dif） -0.8094 前极值中心 K 线 open 2026-01-01 22:30 UTC 前极值中心 K 线 close 2026-01-01 22:35 UTC 前极值确认时点 2026-01-01 22:50 UTC 前极值价格 95.00000000 前极值 DIF -0.8969 前极值 RSI 14.3241 前极值成交量 1000.00000000 新极值中心 K 线 open 2026-01-02 00:30 UTC 新极值中心 K 线 close 2026-01-02 00:35 UTC 新极值确认时点 2026-01-02 00:50 UTC 新极值价格 94.00000000 新极值 DIF -0.8094 新极值 RSI 14.6480 新极值成交量 800.00000000 回查 K 线 · 2026-01-01 22:30 UTC 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:30 UTC 回查 K 线 · 2026-01-02 00:50 UTC D3 RSI 背离 辅助 ✓ 已满足 辅助 · 不单独构成入场条件 背离方向 底背离 前 RSI 14.3241 新 RSI 14.6480 结论 已满足（辅助） 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:50 UTC D4 量能走弱 辅助 ✓ 已满足 新成交量 < 0.9 × 20 根中位数（严格小于） 辅助 · 不单独构成入场条件 回看根数 20 前成交量 1000.00000000 新成交量 800.00000000 20 根中位数 1000.00000000 阈值比例 0.9 阈值 900.00000000 结论 已满足（辅助） D5 信号等级 · 仅陈列，不作强弱 等级：MACD + RSI 背离 + 量能走弱 硬条件：MACD 背离 RSI 背离（已满足） 量能走弱（已满足） 过程 / 决策原因（汇总 · 非拒单 · 非当前状态判定） 无 MACD 背离（硬条件） 等待触发 已触发 规则流水（只读原文 · 非拒单码） 规则流水（只读原文 · 非拒单码） · 9 条 同根结算顺序标记（非领域码） 同根结算顺序标记（非领域码） 规则版本 rule_version B-v0.1 语义版本 semantics_version B-v0.1-contract-v1 参数快照 snapshot_id B-v0.1-research-2040ff951dbca4d8 样本标识 sample_id issue55-long-base 记录档案 record_id S57-S16 研究快照 · 未冻结 持仓视图 沙盘/acct#18 · 2026-12-24T05:22:09.973Z 每笔持仓逐行显示来源、策略归属、自动管理开关与保护状态；归属未知会明确标注，未知保护不会显示为已确认安全。 当前命名空间没有持仓。 减仓 / 平仓不受时间禁入影响。 委托与账本 账本与持仓一致 资金占用：0.00000000 已实现盈亏：0.00000000 账本条目：0 未停机 当前命名空间没有委托。 撤单不受时间禁入影响。 手动模拟下单 沙盘：本地模拟撮合，不产生任何交易所写请求。 标的 方向 类型 限价 数量 提交委托 重新读取快照 宿主状态 host_state 快照 #12 · 2026-12-24T05:22:07.799Z ready 全部 host_service 就绪 宿主服务模块 service_state required / optional · 依赖 · 失败或跳过原因（已脱敏） 静态宿主上下文host_context required ready 就绪 依赖：无 本机状态库（SQLite / WAL）local_database required ready 就绪 依赖：host_context 本地状态存储（内存占位）state_store required ready 就绪 依赖：host_context 离线 fixture 清单fixture_registry optional ready 就绪 依赖：host_context 宿主诊断收集diagnostics_collector optional ready 就绪 依赖：state_store、fixture_registry 窗口与登录启动 登录时启动（launch_at_login，默认关闭） 开启后登录时静默启动到 Dock，不自动弹出主窗口；唯一例外是启动后 host_state=not_ready，此时显示窗口并标未就绪。 隐藏窗口 退出 TradeKeel（explicit_quit） 关闭窗口只隐藏窗口，宿主继续工作；只有 explicit_quit 才按启动的严格反向顺序停止宿主并结束窗口。"
+      },
+      "bridge": {
+        "hasSet": true,
+        "keys": [
+          "getSnapshot",
+          "onSnapshot",
+          "requestExplicitQuit",
+          "hideWindow",
+          "getLaunchAtLogin",
+          "setLaunchAtLogin",
+          "getTradeSnapshot",
+          "submitTradeIntent",
+          "cancelTradeIntent",
+          "closeTradePosition",
+          "getSignalEvidence",
+          "setTradeTimeGate"
+        ],
+        "frozen": true
+      }
+    },
+    "dialogOpenClickInfo": {
+      "x": 124.5,
+      "y": 343.84765625,
+      "w": 104,
+      "h": 30.1484375,
+      "disabled": false,
+      "text": "关闭时间禁入"
+    },
+    "success": {
+      "viewport": {
+        "innerWidth": 960,
+        "innerHeight": 688,
+        "dpr": 2
+      },
+      "doc": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "panel": {
+        "rect": {
+          "x": 36.5,
+          "y": 156.24,
+          "top": 156.24,
+          "bottom": 692.46,
+          "left": 36.5,
+          "right": 908.5,
+          "w": 872,
+          "h": 536.22
+        },
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "card": {
+        "tone": "open",
+        "rect": {
+          "x": 55.5,
+          "y": 206.49,
+          "top": 206.49,
+          "bottom": 371.92,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 165.43
+        },
+        "text": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。",
+        "h": 165.43
+      },
+      "hints": [],
+      "hintCount": 0,
+      "dialog": null,
+      "audit": {
+        "rect": {
+          "x": 55.5,
+          "y": 383.92,
+          "top": 383.92,
+          "bottom": 647.46,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 263.54
+        },
+        "rows": [
+          {
+            "label": "审计动作",
+            "value": "config.change（实体 time_gate / time_gate）"
+          },
+          {
+            "label": "操作人 actor",
+            "value": "desktop_ui"
+          },
+          {
+            "label": "发生时间 occurred_at",
+            "value": "2026-12-24T05:22:10.652Z（UTC）"
+          },
+          {
+            "label": "请求 ID request_id",
+            "value": "tg-disable-my1477mk-1"
+          },
+          {
+            "label": "前后状态",
+            "value": "before_state.enabled=true → after_state.enabled=false"
+          },
+          {
+            "label": "载荷 payload",
+            "value": "source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供"
+          }
+        ],
+        "text": "审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。"
+      },
+      "disable": {
+        "exists": true,
+        "disabled": true,
+        "note": "已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。"
+      },
+      "manual": {
+        "disabled": false,
+        "noteHidden": true,
+        "note": ""
+      },
+      "active": {
+        "tag": "H2",
+        "id": "time-gate-heading",
+        "className": "",
+        "text": "时间禁入",
+        "isBody": false,
+        "inPanel": true
+      },
+      "panelText": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。",
+      "text": {
+        "panel": "时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。",
+        "card": "○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。",
+        "main": "TradeKeel Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008） 时间禁入 ○ 时间禁入：开放 ○ 开放 配置：启用 ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:09.953Z（UTC） 当前不在时间禁入窗口。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 关闭时间禁入 已提交关闭，等待下一次快照更新状态；快照未更新前不可再次变更配置。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。 策略 B 信号证据（只读） 记录档案：S57-S16 方向：做多 样本标识：issue55-long-base 状态：已触发·入场已对账 回放：已执行（PASS） 标的：BTC-USDT · 周期：5m 一条确定性回放输出 = 一条信号记录；面板只排版证据、触发时效与原因分层，不提供任何交易动作。 研究快照 · 未冻结 研究快照 · 未冻结 — 仅用于研究核对，不构成入场依据。参数值未经 owner 冻结（Q3）。 未提供决定引用 满足入场条件：已触发 已触发·入场已对账 · 触发收盘 2026-01-02 01:50 UTC 只读记录 · 展示层不替代后端准入与冻结门 触发与时效 规则摘要：做多时 23.6% 触发阈值 = 锚点 B + 0.236 × range（原值照显，界面不复算）。 仅收盘价穿越，影线不算；确认后第 1–12 根 5m 可触发，第 13 根到期。 方向 做多 锚点 A 96.45000000 锚点 B 94.00000000 range 2.45000000 23.6% 触发阈值 94.57820000 38.2% 参考位 94.93590000 66.7% 参考位 95.63415000 38.2% 目标参考 94.94000000 66.7% 目标参考 95.64000000 规则参考位，非收益承诺 触发距离 已穿越阈值（触发收盘 94.6000） 已等待 / 剩余根数 第 12 根 / 共 12 根 · 剩余 0 根 到期 最后可触发根 2026-01-02 01:45 UTC 触发记录 setup 确认时点 2026-01-02 00:50 UTC 触发根 open_time 2026-01-02 01:45 UTC 触发根 close_time 2026-01-02 01:50 UTC 触发根序号 309 触发前已等待根数 12 提交时点 2026-01-02 01:50:01 UTC 成交时点 2026-01-02 01:50:01 UTC 回查 K 线 · 2026-01-02 01:45 UTC 条件清单 触及关键位 / 区域 ✓ 已满足 关键区内已确认极值 ✓ 已满足 MACD 背离（硬条件） ✓ 已满足 RSI 背离（辅助） ✓ 已满足 量能走弱（辅助） ✓ 已满足 等待触发（1–12 根） ✓ 已满足 收盘穿越 23.6% 阈值 ✓ 已满足 后端入场准入 ✓ 已满足 D1 关键位 / 区域 ✓ 已满足 关键位来源 前一 UTC 日低点（previous_utc_day_low） 周期 1d 来源时点 2026-01-01 00:00 UTC 确认时点 2026-01-02 00:00 UTC 可用时点 2026-01-02 00:00 UTC 中心价 94.50000000 ATR(14,1h) 2.00000000 区间 94.00000000 – 95.00000000 区间 = 中心价 ± 0.25 × ATR(14,1h)（冻结） 回查 K 线 · 2026-01-01 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC D2 价格极值与 MACD 背离 硬条件 ✓ 已满足 背离方向 底背离 价格条件 已满足 DIF 条件 已满足 结论 已满足（硬条件） 前极值 DIF（previous_dif） -0.8969 新极值 DIF（new_dif） -0.8094 前极值中心 K 线 open 2026-01-01 22:30 UTC 前极值中心 K 线 close 2026-01-01 22:35 UTC 前极值确认时点 2026-01-01 22:50 UTC 前极值价格 95.00000000 前极值 DIF -0.8969 前极值 RSI 14.3241 前极值成交量 1000.00000000 新极值中心 K 线 open 2026-01-02 00:30 UTC 新极值中心 K 线 close 2026-01-02 00:35 UTC 新极值确认时点 2026-01-02 00:50 UTC 新极值价格 94.00000000 新极值 DIF -0.8094 新极值 RSI 14.6480 新极值成交量 800.00000000 回查 K 线 · 2026-01-01 22:30 UTC 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:30 UTC 回查 K 线 · 2026-01-02 00:50 UTC D3 RSI 背离 辅助 ✓ 已满足 辅助 · 不单独构成入场条件 背离方向 底背离 前 RSI 14.3241 新 RSI 14.6480 结论 已满足（辅助） 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:50 UTC D4 量能走弱 辅助 ✓ 已满足 新成交量 < 0.9 × 20 根中位数（严格小于） 辅助 · 不单独构成入场条件 回看根数 20 前成交量 1000.00000000 新成交量 800.00000000 20 根中位数 1000.00000000 阈值比例 0.9 阈值 900.00000000 结论 已满足（辅助） D5 信号等级 · 仅陈列，不作强弱 等级：MACD + RSI 背离 + 量能走弱 硬条件：MACD 背离 RSI 背离（已满足） 量能走弱（已满足） 过程 / 决策原因（汇总 · 非拒单 · 非当前状态判定） 无 MACD 背离（硬条件） 等待触发 已触发 规则流水（只读原文 · 非拒单码） 规则流水（只读原文 · 非拒单码） · 9 条 同根结算顺序标记（非领域码） 同根结算顺序标记（非领域码） 规则版本 rule_version B-v0.1 语义版本 semantics_version B-v0.1-contract-v1 参数快照 snapshot_id B-v0.1-research-2040ff951dbca4d8 样本标识 sample_id issue55-long-base 记录档案 record_id S57-S16 研究快照 · 未冻结 持仓视图 沙盘/acct#18 · 2026-12-24T05:22:09.973Z 每笔持仓逐行显示来源、策略归属、自动管理开关与保护状态；归属未知会明确标注，未知保护不会显示为已确认安全。 当前命名空间没有持仓。 减仓 / 平仓不受时间禁入影响。 委托与账本 账本与持仓一致 资金占用：0.00000000 已实现盈亏：0.00000000 账本条目：0 未停机 当前命名空间没有委托。 撤单不受时间禁入影响。 手动模拟下单 沙盘：本地模拟撮合，不产生任何交易所写请求。 标的 方向 类型 限价 数量 提交委托 重新读取快照 宿主状态 host_state 快照 #12 · 2026-12-24T05:22:07.799Z ready 全部 host_service 就绪 宿主服务模块 service_state required / optional · 依赖 · 失败或跳过原因（已脱敏） 静态宿主上下文host_context required ready 就绪 依赖：无 本机状态库（SQLite / WAL）local_database required ready 就绪 依赖：host_context 本地状态存储（内存占位）state_store required ready 就绪 依赖：host_context 离线 fixture 清单fixture_registry optional ready 就绪 依赖：host_context 宿主诊断收集diagnostics_collector optional ready 就绪 依赖：state_store、fixture_registry 窗口与登录启动 登录时启动（launch_at_login，默认关闭） 开启后登录时静默启动到 Dock，不自动弹出主窗口；唯一例外是启动后 host_state=not_ready，此时显示窗口并标未就绪。 隐藏窗口 退出 TradeKeel（explicit_quit） 关闭窗口只隐藏窗口，宿主继续工作；只有 explicit_quit 才按启动的严格反向顺序停止宿主并结束窗口。"
+      },
+      "bridge": {
+        "hasSet": true,
+        "keys": [
+          "getSnapshot",
+          "onSnapshot",
+          "requestExplicitQuit",
+          "hideWindow",
+          "getLaunchAtLogin",
+          "setLaunchAtLogin",
+          "getTradeSnapshot",
+          "submitTradeIntent",
+          "cancelTradeIntent",
+          "closeTradePosition",
+          "getSignalEvidence",
+          "setTradeTimeGate"
+        ],
+        "frozen": true
+      }
+    },
+    "successClickInfo": {
+      "x": 278.5,
+      "y": 434.43359375,
+      "w": 78,
+      "h": 32.1484375,
+      "disabled": false,
+      "text": "确认关闭"
+    },
+    "replaySameResult": {
+      "ok": true,
+      "result": {
+        "action": "config.change",
+        "entity_type": "time_gate",
+        "entity_id": "time_gate",
+        "request_id": "tg-disable-my1477mk-1",
+        "occurred_at": "2026-12-24T05:22:10.652Z",
+        "actor": "desktop_ui",
+        "before_state": {
+          "enabled": true
+        },
+        "after_state": {
+          "enabled": false
+        },
+        "payload": {
+          "source": null,
+          "observed_at": null,
+          "sync_healthy": null,
+          "offset_ms": null
+        }
+      }
+    },
+    "duplicateIdDifferentResult": {
+      "ok": false,
+      "name": "Error",
+      "message": "trade_duplicate_id: 请求标识已用于不同的结果",
+      "keys": []
+    },
+    "badArgs": {
+      "emptyRequestId": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      },
+      "extraField": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      },
+      "nonBooleanEnabled": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      },
+      "invalidOccurredAt": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      },
+      "badEvidenceShape": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      },
+      "noArgs": {
+        "ok": false,
+        "name": "Error",
+        "message": "ipc_bad_args: 调用参数不合法",
+        "keys": []
+      }
+    },
+    "afterRefreshDisabled": {
+      "viewport": {
+        "innerWidth": 960,
+        "innerHeight": 688,
+        "dpr": 2
+      },
+      "doc": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "panel": {
+        "rect": {
+          "x": 36.5,
+          "y": -3925.26,
+          "top": -3925.26,
+          "bottom": -3400.59,
+          "left": 36.5,
+          "right": 908.5,
+          "w": 872,
+          "h": 524.66
+        },
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "card": {
+        "tone": "disabled",
+        "rect": {
+          "x": 55.5,
+          "y": -3875.01,
+          "top": -3875.01,
+          "bottom": -3721.13,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 153.88
+        },
+        "text": "○ 时间禁入：已关闭 ○ 已关闭（显式配置） ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:12.275Z（UTC） 关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+        "h": 153.88
+      },
+      "hints": [],
+      "hintCount": 0,
+      "dialog": null,
+      "audit": {
+        "rect": {
+          "x": 55.5,
+          "y": -3709.13,
+          "top": -3709.13,
+          "bottom": -3445.59,
+          "left": 55.5,
+          "right": 889.5,
+          "w": 834,
+          "h": 263.54
+        },
+        "rows": [
+          {
+            "label": "审计动作",
+            "value": "config.change（实体 time_gate / time_gate）"
+          },
+          {
+            "label": "操作人 actor",
+            "value": "desktop_ui"
+          },
+          {
+            "label": "发生时间 occurred_at",
+            "value": "2026-12-24T05:22:10.652Z（UTC）"
+          },
+          {
+            "label": "请求 ID request_id",
+            "value": "tg-disable-my1477mk-1"
+          },
+          {
+            "label": "前后状态",
+            "value": "before_state.enabled=true → after_state.enabled=false"
+          },
+          {
+            "label": "载荷 payload",
+            "value": "source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供"
+          }
+        ],
+        "text": "审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。"
+      },
+      "disable": {
+        "exists": false,
+        "disabled": null,
+        "note": null
+      },
+      "manual": {
+        "disabled": false,
+        "noteHidden": true,
+        "note": ""
+      },
+      "active": {
+        "tag": "BUTTON",
+        "id": "trade-refresh",
+        "className": "",
+        "text": "重新读取快照",
+        "isBody": false,
+        "inPanel": false
+      },
+      "panelText": "时间禁入 ○ 时间禁入：已关闭 ○ 已关闭（显式配置） ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:12.275Z（UTC） 关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。",
+      "text": {
+        "panel": "时间禁入 ○ 时间禁入：已关闭 ○ 已关闭（显式配置） ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:12.275Z（UTC） 关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。",
+        "card": "○ 时间禁入：已关闭 ○ 已关闭（显式配置） ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:12.275Z（UTC） 关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+        "main": "TradeKeel Trade 0.1 桌面离线骨架 · 主进程内静态宿主（ADR-0008） 时间禁入 ○ 时间禁入：已关闭 ○ 已关闭（显式配置） ✓ 时钟：可信 · 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-12-24T05:22:12.275Z（UTC） 关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。 时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。 审计结果 审计动作 config.change（实体 time_gate / time_gate） 操作人 actor desktop_ui 发生时间 occurred_at 2026-12-24T05:22:10.652Z（UTC） 请求 ID request_id tg-disable-my1477mk-1 前后状态 before_state.enabled=true → after_state.enabled=false 载荷 payload source=synthetic_fixture · observed_at=2026-12-24T05:22:09.953Z · sync_healthy=true · offset_ms=未提供 时间禁入已关闭，等待下一次快照更新状态。 状态以服务端为准，下一次快照后刷新。 策略 B 信号证据（只读） 记录档案：S57-S16 方向：做多 样本标识：issue55-long-base 状态：已触发·入场已对账 回放：已执行（PASS） 标的：BTC-USDT · 周期：5m 一条确定性回放输出 = 一条信号记录；面板只排版证据、触发时效与原因分层，不提供任何交易动作。 研究快照 · 未冻结 研究快照 · 未冻结 — 仅用于研究核对，不构成入场依据。参数值未经 owner 冻结（Q3）。 未提供决定引用 满足入场条件：已触发 已触发·入场已对账 · 触发收盘 2026-01-02 01:50 UTC 只读记录 · 展示层不替代后端准入与冻结门 触发与时效 规则摘要：做多时 23.6% 触发阈值 = 锚点 B + 0.236 × range（原值照显，界面不复算）。 仅收盘价穿越，影线不算；确认后第 1–12 根 5m 可触发，第 13 根到期。 方向 做多 锚点 A 96.45000000 锚点 B 94.00000000 range 2.45000000 23.6% 触发阈值 94.57820000 38.2% 参考位 94.93590000 66.7% 参考位 95.63415000 38.2% 目标参考 94.94000000 66.7% 目标参考 95.64000000 规则参考位，非收益承诺 触发距离 已穿越阈值（触发收盘 94.6000） 已等待 / 剩余根数 第 12 根 / 共 12 根 · 剩余 0 根 到期 最后可触发根 2026-01-02 01:45 UTC 触发记录 setup 确认时点 2026-01-02 00:50 UTC 触发根 open_time 2026-01-02 01:45 UTC 触发根 close_time 2026-01-02 01:50 UTC 触发根序号 309 触发前已等待根数 12 提交时点 2026-01-02 01:50:01 UTC 成交时点 2026-01-02 01:50:01 UTC 回查 K 线 · 2026-01-02 01:45 UTC 条件清单 触及关键位 / 区域 ✓ 已满足 关键区内已确认极值 ✓ 已满足 MACD 背离（硬条件） ✓ 已满足 RSI 背离（辅助） ✓ 已满足 量能走弱（辅助） ✓ 已满足 等待触发（1–12 根） ✓ 已满足 收盘穿越 23.6% 阈值 ✓ 已满足 后端入场准入 ✓ 已满足 D1 关键位 / 区域 ✓ 已满足 关键位来源 前一 UTC 日低点（previous_utc_day_low） 周期 1d 来源时点 2026-01-01 00:00 UTC 确认时点 2026-01-02 00:00 UTC 可用时点 2026-01-02 00:00 UTC 中心价 94.50000000 ATR(14,1h) 2.00000000 区间 94.00000000 – 95.00000000 区间 = 中心价 ± 0.25 × ATR(14,1h)（冻结） 回查 K 线 · 2026-01-01 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC 回查 K 线 · 2026-01-02 00:00 UTC D2 价格极值与 MACD 背离 硬条件 ✓ 已满足 背离方向 底背离 价格条件 已满足 DIF 条件 已满足 结论 已满足（硬条件） 前极值 DIF（previous_dif） -0.8969 新极值 DIF（new_dif） -0.8094 前极值中心 K 线 open 2026-01-01 22:30 UTC 前极值中心 K 线 close 2026-01-01 22:35 UTC 前极值确认时点 2026-01-01 22:50 UTC 前极值价格 95.00000000 前极值 DIF -0.8969 前极值 RSI 14.3241 前极值成交量 1000.00000000 新极值中心 K 线 open 2026-01-02 00:30 UTC 新极值中心 K 线 close 2026-01-02 00:35 UTC 新极值确认时点 2026-01-02 00:50 UTC 新极值价格 94.00000000 新极值 DIF -0.8094 新极值 RSI 14.6480 新极值成交量 800.00000000 回查 K 线 · 2026-01-01 22:30 UTC 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:30 UTC 回查 K 线 · 2026-01-02 00:50 UTC D3 RSI 背离 辅助 ✓ 已满足 辅助 · 不单独构成入场条件 背离方向 底背离 前 RSI 14.3241 新 RSI 14.6480 结论 已满足（辅助） 回查 K 线 · 2026-01-01 22:50 UTC 回查 K 线 · 2026-01-02 00:50 UTC D4 量能走弱 辅助 ✓ 已满足 新成交量 < 0.9 × 20 根中位数（严格小于） 辅助 · 不单独构成入场条件 回看根数 20 前成交量 1000.00000000 新成交量 800.00000000 20 根中位数 1000.00000000 阈值比例 0.9 阈值 900.00000000 结论 已满足（辅助） D5 信号等级 · 仅陈列，不作强弱 等级：MACD + RSI 背离 + 量能走弱 硬条件：MACD 背离 RSI 背离（已满足） 量能走弱（已满足） 过程 / 决策原因（汇总 · 非拒单 · 非当前状态判定） 无 MACD 背离（硬条件） 等待触发 已触发 规则流水（只读原文 · 非拒单码） 规则流水（只读原文 · 非拒单码） · 9 条 同根结算顺序标记（非领域码） 同根结算顺序标记（非领域码） 规则版本 rule_version B-v0.1 语义版本 semantics_version B-v0.1-contract-v1 参数快照 snapshot_id B-v0.1-research-2040ff951dbca4d8 样本标识 sample_id issue55-long-base 记录档案 record_id S57-S16 研究快照 · 未冻结 持仓视图 沙盘/acct#18 · 2026-12-24T05:22:12.275Z 每笔持仓逐行显示来源、策略归属、自动管理开关与保护状态；归属未知会明确标注，未知保护不会显示为已确认安全。 当前命名空间没有持仓。 减仓 / 平仓不受时间禁入影响。 委托与账本 账本与持仓一致 资金占用：0.00000000 已实现盈亏：0.00000000 账本条目：0 未停机 当前命名空间没有委托。 撤单不受时间禁入影响。 手动模拟下单 沙盘：本地模拟撮合，不产生任何交易所写请求。 标的 方向 类型 限价 数量 提交委托 重新读取快照 宿主状态 host_state 快照 #12 · 2026-12-24T05:22:07.799Z ready 全部 host_service 就绪 宿主服务模块 service_state required / optional · 依赖 · 失败或跳过原因（已脱敏） 静态宿主上下文host_context required ready 就绪 依赖：无 本机状态库（SQLite / WAL）local_database required ready 就绪 依赖：host_context 本地状态存储（内存占位）state_store required ready 就绪 依赖：host_context 离线 fixture 清单fixture_registry optional ready 就绪 依赖：host_context 宿主诊断收集diagnostics_collector optional ready 就绪 依赖：state_store、fixture_registry 窗口与登录启动 登录时启动（launch_at_login，默认关闭） 开启后登录时静默启动到 Dock，不自动弹出主窗口；唯一例外是启动后 host_state=not_ready，此时显示窗口并标未就绪。 隐藏窗口 退出 TradeKeel（explicit_quit） 关闭窗口只隐藏窗口，宿主继续工作；只有 explicit_quit 才按启动的严格反向顺序停止宿主并结束窗口。"
+      },
+      "bridge": {
+        "hasSet": true,
+        "keys": [
+          "getSnapshot",
+          "onSnapshot",
+          "requestExplicitQuit",
+          "hideWindow",
+          "getLaunchAtLogin",
+          "setLaunchAtLogin",
+          "getTradeSnapshot",
+          "submitTradeIntent",
+          "cancelTradeIntent",
+          "closeTradePosition",
+          "getSignalEvidence",
+          "setTradeTimeGate"
+        ],
+        "frozen": true
+      }
+    },
+    "snapshotAfterDisable": {
+      "time_gate": {
+        "enabled": false,
+        "blocked": false,
+        "reason": "disabled",
+        "unlock_at_beijing": null,
+        "clock_status": "trusted",
+        "clock_source": "synthetic_fixture",
+        "observed_at": "2026-12-24T05:22:13.187Z",
+        "domain_code": null
+      }
+    }
+  },
+  "shots": [
+    {
+      "file": "C-M-02-real-host-dialog.png",
+      "pixelWidth": 1920,
+      "pixelHeight": 1376
+    },
+    {
+      "file": "C-M-03-real-host-success-audit.png",
+      "pixelWidth": 1920,
+      "pixelHeight": 1376
+    },
+    {
+      "file": "C-M-04-real-host-next-snapshot-disabled.png",
+      "pixelWidth": 1920,
+      "pixelHeight": 1376
+    },
+    {
+      "file": "C-M-05-real-host-next-snapshot-top.png",
+      "pixelWidth": 1920,
+      "pixelHeight": 1376
+    }
+  ]
+}
