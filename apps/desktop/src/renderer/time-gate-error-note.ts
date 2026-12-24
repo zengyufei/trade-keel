@@ -27,7 +27,11 @@ export const TIME_GATE_ERROR_BAR_ID = 'time-gate-error-bar';
 export const TIME_GATE_SUPERSEDED_NOTE_ID = 'time-gate-superseded-note';
 
 export function renderTimeGateErrorNote(options: TimeGateErrorNoteOptions): HTMLElement {
-  const note = create('div', 'time-gate__error');
+  // 面板级提示行（卡外）用 --hint 形态：无四周边框与圆角，仅中性 3px 左竖条（§10.5 F-2）。
+  const note = create(
+    'div',
+    options.standalone === true ? 'time-gate__error time-gate__error--hint' : 'time-gate__error',
+  );
   setAttr(note, 'role', 'alert');
   // 可编程聚焦：刷新后焦点必须落在错误条上，不允许掉到 body。
   setAttr(note, 'tabindex', '-1');

@@ -31,5 +31,10 @@ export function renderTimeGateClockRow(state: TimeGateState): HTMLElement {
   );
   append(row, meta);
 
+  // 「已关闭 + 时钟不可信」：如实给出不可信事实与「不适用」注解（不做窗口/解锁判定）。
+  if (state.clockNote !== null) {
+    append(row, create('span', 'time-gate__row-note', state.clockNote));
+  }
+
   return row;
 }

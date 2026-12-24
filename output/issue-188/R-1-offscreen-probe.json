@@ -1,0 +1,842 @@
+{
+  "fail_dialog-960": {
+    "case": "fail_dialog",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 308.36,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 499.73
+      },
+      "card": {
+        "h": 213.11,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 454.73
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "inlineAlertCss": {
+        "border-top-color": "rgb(124, 133, 152)",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "8px",
+        "color": "rgb(230, 233, 239)",
+        "font-size": "12.5px"
+      },
+      "alertBarPresent": true,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": "failed",
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。关闭时间禁入ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。当前状态：每日禁入窗口内 · 预计解锁 2026-01-13 05:15（北京时间 UTC+08:00）关闭后时间禁入不再阻止新增风险，直到显式重新启用；这是持久配置，不是本次会话开关。关闭不改变其他风险约束：额度、预算、白名单、停机、策略规则仍照常生效，本操作不提供绕过它们的入口。关闭不阻止减仓 / 平仓 / 撤单，也不影响已有持仓的保护与退出。本次变更会写入一条 config.change 审计（操作人、时间、请求 ID、前后状态）。重试取消",
+      "active": {
+        "tag": "BUTTON",
+        "id": "",
+        "text": "重试",
+        "isBody": false
+      }
+    }
+  },
+  "fail_panel_bar-720": {
+    "case": "fail_panel_bar",
+    "viewport": {
+      "w": 720,
+      "h": 520
+    },
+    "state": {
+      "viewport": {
+        "w": 720,
+        "h": 520
+      },
+      "panel": {
+        "h": 375.34,
+        "w": 657,
+        "top": 189.38,
+        "bottom": 564.72
+      },
+      "card": {
+        "h": 237.7,
+        "w": 619,
+        "top": 239.63,
+        "bottom": 477.33
+      },
+      "hint": {
+        "h": 34.39,
+        "w": 619,
+        "top": 485.33,
+        "bottom": 519.72
+      },
+      "hintIsSiblingOfCard": true,
+      "hintInCard": false,
+      "hintText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "hintRole": "alert",
+      "hintTabindex": "-1",
+      "hintCss": {
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "3px",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "0px",
+        "font-size": "12.5px",
+        "color": "rgb(230, 233, 239)",
+        "padding-top": "8px",
+        "padding-bottom": "8px",
+        "padding-left": "8px"
+      },
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": true,
+      "panelLevelBar": true,
+      "supersededPresent": false,
+      "hintCount": 1,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 655,
+        "clientWidth": 655
+      },
+      "docScroll": {
+        "scrollWidth": 705,
+        "clientWidth": 705,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 615,
+        "clientWidth": 615
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "active": {
+        "tag": "DIV",
+        "id": "time-gate-error-bar",
+        "text": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+        "isBody": false
+      }
+    }
+  },
+  "fail_panel_bar-960": {
+    "case": "fail_panel_bar",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 350.75,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 542.13
+      },
+      "card": {
+        "h": 213.11,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 454.73
+      },
+      "hint": {
+        "h": 34.39,
+        "w": 834,
+        "top": 462.73,
+        "bottom": 497.13
+      },
+      "hintIsSiblingOfCard": true,
+      "hintInCard": false,
+      "hintText": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "hintRole": "alert",
+      "hintTabindex": "-1",
+      "hintCss": {
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "3px",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "0px",
+        "font-size": "12.5px",
+        "color": "rgb(230, 233, 239)",
+        "padding-top": "8px",
+        "padding-bottom": "8px",
+        "padding-left": "8px"
+      },
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": true,
+      "panelLevelBar": true,
+      "supersededPresent": false,
+      "hintCount": 1,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+      "active": {
+        "tag": "DIV",
+        "id": "time-gate-error-bar",
+        "text": "ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。",
+        "isBody": false
+      }
+    }
+  },
+  "fail_superseded-720": {
+    "case": "fail_superseded",
+    "viewport": {
+      "w": 720,
+      "h": 520
+    },
+    "state": {
+      "viewport": {
+        "w": 720,
+        "h": 520
+      },
+      "panel": {
+        "h": 335.2,
+        "w": 657,
+        "top": 191.38,
+        "bottom": 526.58
+      },
+      "card": {
+        "h": 197.56,
+        "w": 619,
+        "top": 241.63,
+        "bottom": 439.19
+      },
+      "hint": {
+        "h": 34.39,
+        "w": 619,
+        "top": 447.19,
+        "bottom": 481.58
+      },
+      "hintIsSiblingOfCard": true,
+      "hintInCard": false,
+      "hintText": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "hintRole": "status",
+      "hintTabindex": "-1",
+      "hintCss": {
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "3px",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "0px",
+        "font-size": "12.5px",
+        "color": "rgb(230, 233, 239)",
+        "padding-top": "8px",
+        "padding-bottom": "8px",
+        "padding-left": "8px"
+      },
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": true,
+      "hintCount": 1,
+      "dialogPhase": null,
+      "tone": "disabled",
+      "panelScroll": {
+        "scrollWidth": 655,
+        "clientWidth": 655
+      },
+      "docScroll": {
+        "scrollWidth": 705,
+        "clientWidth": 705,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 615,
+        "clientWidth": 615
+      },
+      "unlockClipped": null,
+      "manualSubmitDisabled": false,
+      "manualNoteHidden": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "active": {
+        "tag": "P",
+        "id": "time-gate-superseded-note",
+        "text": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+        "isBody": false
+      }
+    }
+  },
+  "fail_superseded-960": {
+    "case": "fail_superseded",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 292.02,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 483.39
+      },
+      "card": {
+        "h": 154.38,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 396
+      },
+      "hint": {
+        "h": 34.39,
+        "w": 834,
+        "top": 404,
+        "bottom": 438.39
+      },
+      "hintIsSiblingOfCard": true,
+      "hintInCard": false,
+      "hintText": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "hintRole": "status",
+      "hintTabindex": "-1",
+      "hintCss": {
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "3px",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "0px",
+        "font-size": "12.5px",
+        "color": "rgb(230, 233, 239)",
+        "padding-top": "8px",
+        "padding-bottom": "8px",
+        "padding-left": "8px"
+      },
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": true,
+      "hintCount": 1,
+      "dialogPhase": null,
+      "tone": "disabled",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": null,
+      "manualSubmitDisabled": false,
+      "manualNoteHidden": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✓ 时钟：可信· 来源：宿主同步时钟（host_synced） · 观测时刻：2026-01-12T22:00:00.000Z（UTC）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "active": {
+        "tag": "P",
+        "id": "time-gate-superseded-note",
+        "text": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+        "isBody": false
+      }
+    }
+  },
+  "fail_superseded_s08-960": {
+    "case": "fail_superseded_s08",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 316.61,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 507.98
+      },
+      "card": {
+        "h": 178.97,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 420.59
+      },
+      "hint": {
+        "h": 34.39,
+        "w": 834,
+        "top": 428.59,
+        "bottom": 462.98
+      },
+      "hintIsSiblingOfCard": true,
+      "hintInCard": false,
+      "hintText": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "hintRole": "status",
+      "hintTabindex": "-1",
+      "hintCss": {
+        "border-top-width": "0px",
+        "border-right-width": "0px",
+        "border-bottom-width": "0px",
+        "border-left-width": "3px",
+        "border-left-color": "rgb(124, 133, 152)",
+        "border-top-left-radius": "0px",
+        "font-size": "12.5px",
+        "color": "rgb(230, 233, 239)",
+        "padding-top": "8px",
+        "padding-bottom": "8px",
+        "padding-left": "8px"
+      },
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": true,
+      "hintCount": 1,
+      "dialogPhase": null,
+      "tone": "disabled",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": null,
+      "manualSubmitDisabled": false,
+      "manualNoteHidden": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✕ 时钟：不可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+      "active": {
+        "tag": "P",
+        "id": "time-gate-superseded-note",
+        "text": "上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭",
+        "isBody": false
+      }
+    }
+  },
+  "focus_outside-960": {
+    "case": "focus_outside",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "beforeRefresh": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 308.36,
+        "w": 872,
+        "top": -893.62,
+        "bottom": -585.27
+      },
+      "card": {
+        "h": 213.11,
+        "w": 834,
+        "top": -843.37,
+        "bottom": -630.27
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。",
+      "active": {
+        "tag": "BUTTON",
+        "id": "trade-refresh",
+        "text": "重新读取快照",
+        "isBody": false
+      }
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 308.36,
+        "w": 872,
+        "top": -893.62,
+        "bottom": -585.27
+      },
+      "card": {
+        "h": 213.11,
+        "w": 834,
+        "top": -843.37,
+        "bottom": -630.27
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。",
+      "active": {
+        "tag": "BUTTON",
+        "id": "trade-refresh",
+        "text": "重新读取快照",
+        "isBody": false
+      }
+    }
+  },
+  "normal-720": {
+    "case": "normal",
+    "viewport": {
+      "w": 720,
+      "h": 520
+    },
+    "state": {
+      "viewport": {
+        "w": 720,
+        "h": 520
+      },
+      "panel": {
+        "h": 332.95,
+        "w": 657,
+        "top": 191.38,
+        "bottom": 524.33
+      },
+      "card": {
+        "h": 237.7,
+        "w": 619,
+        "top": 241.63,
+        "bottom": 479.33
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 655,
+        "clientWidth": 655
+      },
+      "docScroll": {
+        "scrollWidth": 705,
+        "clientWidth": 705,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 615,
+        "clientWidth": 615
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "沙盘（sandbox）\n      账户：时间禁入样本账户\n      命名空间",
+        "isBody": true
+      }
+    }
+  },
+  "normal-960": {
+    "case": "normal",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 308.36,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 499.73
+      },
+      "card": {
+        "h": 213.11,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 454.73
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "blocked",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": false,
+      "manualSubmitDisabled": true,
+      "manualNoteHidden": false,
+      "panelText": "■时间禁入：每日禁入窗口内■ 暂不可新增风险配置：启用预计解锁：2026-01-13 05:15（北京时间 UTC+08:00）✓ 时钟：可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）原因码time_window_blocked§9.2 领域码 · 时间/数据提交委托、手动模拟下单与策略入场入口当前禁用。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。关闭时间禁入需二次确认；变更会写入 config.change 审计。",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "沙盘（sandbox）\n      账户：时间禁入样本账户\n      命名空间",
+        "isBody": true
+      }
+    }
+  },
+  "s08-720": {
+    "case": "s08",
+    "viewport": {
+      "w": 720,
+      "h": 520
+    },
+    "state": {
+      "viewport": {
+        "w": 720,
+        "h": 520
+      },
+      "panel": {
+        "h": 317.41,
+        "w": 657,
+        "top": 191.38,
+        "bottom": 508.78
+      },
+      "card": {
+        "h": 222.16,
+        "w": 619,
+        "top": 241.63,
+        "bottom": 463.78
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "disabled",
+      "panelScroll": {
+        "scrollWidth": 655,
+        "clientWidth": 655
+      },
+      "docScroll": {
+        "scrollWidth": 705,
+        "clientWidth": 705,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 615,
+        "clientWidth": 615
+      },
+      "unlockClipped": null,
+      "manualSubmitDisabled": false,
+      "manualNoteHidden": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✕ 时钟：不可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "沙盘（sandbox）\n      账户：时间禁入样本账户\n      命名空间",
+        "isBody": true
+      }
+    }
+  },
+  "s08-960": {
+    "case": "s08",
+    "viewport": {
+      "w": 960,
+      "h": 720
+    },
+    "state": {
+      "viewport": {
+        "w": 960,
+        "h": 720
+      },
+      "panel": {
+        "h": 274.22,
+        "w": 872,
+        "top": 191.38,
+        "bottom": 465.59
+      },
+      "card": {
+        "h": 178.97,
+        "w": 834,
+        "top": 241.63,
+        "bottom": 420.59
+      },
+      "hint": null,
+      "hintIsSiblingOfCard": false,
+      "hintInCard": false,
+      "hintText": null,
+      "hintRole": null,
+      "hintTabindex": null,
+      "hintCss": null,
+      "inlineAlertText": null,
+      "inlineAlertCss": null,
+      "alertBarPresent": false,
+      "panelLevelBar": false,
+      "supersededPresent": false,
+      "hintCount": 0,
+      "dialogPhase": null,
+      "tone": "disabled",
+      "panelScroll": {
+        "scrollWidth": 870,
+        "clientWidth": 870
+      },
+      "docScroll": {
+        "scrollWidth": 945,
+        "clientWidth": 945,
+        "horizontalScroll": false
+      },
+      "cardScroll": {
+        "scrollWidth": 830,
+        "clientWidth": 830
+      },
+      "unlockClipped": null,
+      "manualSubmitDisabled": false,
+      "manualNoteHidden": true,
+      "panelText": "○时间禁入：已关闭○ 已关闭（显式配置）✕ 时钟：不可信· 来源：固定样本时钟（synthetic_fixture） · 观测时刻：2026-01-12T20:45:00.000Z（UTC）时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。禁入只阻断新增风险；减仓 / 平仓 / 撤单不受影响。时间禁入已关闭（显式配置）。重新启用由后端配置流程处理，不在本票范围。",
+      "active": {
+        "tag": "BODY",
+        "id": "",
+        "text": "沙盘（sandbox）\n      账户：时间禁入样本账户\n      命名空间",
+        "isBody": true
+      }
+    }
+  }
+}

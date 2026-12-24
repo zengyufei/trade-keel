@@ -63,6 +63,8 @@ export interface TimeGateState {
   readonly showClock: boolean;
   readonly clockTrusted: boolean;
   readonly clockSourceText: string;
+  /** 时钟行的补充注解（仅「已关闭 + 时钟不可信」时给出「不适用」说明）。 */
+  readonly clockNote: string | null;
   readonly observedAt: string | null;
   readonly domainCode: string | null;
   readonly domainGroupText: string | null;
@@ -237,6 +239,7 @@ function unknownState(
     showClock: true,
     clockTrusted: false,
     clockSourceText: '未提供',
+    clockNote: null,
     observedAt: null,
     domainCode: null,
     domainGroupText: null,
@@ -301,6 +304,37 @@ export function deriveTimeGateState(gate: TimeGateSnapshot | null | undefined): 
     );
   }
 
+  // 已关闭（enabled === false）一律按「已关闭」呈现：时钟不可信不构成例外
+  // （设计契约 v1.5 §10.5 F-1 / A-18）。fail closed 呈现只适用于 enabled === true；
+  // 这里只如实保留「时钟不可信」的事实与「不适用」注解，不判定窗口与解锁时间，
+  // 也不显示解锁时间；新增风险入口只消费 blocked。
+  if (!gate.enabled) {
+    return {
+      tone: 'disabled',
+      headline: '时间禁入：已关闭',
+      headlineIcon: '○',
+      badgeText: '○ 已关闭（显式配置）',
+      badgeState: 'unmet',
+      configBadgeText: null,
+      frozen: gate.blocked,
+      degraded: false,
+      showUnlock: false,
+      unlockValue: null,
+      unlockMissingText: null,
+      showClock: true,
+      clockTrusted,
+      clockSourceText: sourceText,
+      clockNote: clockTrusted
+        ? null
+        : '时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）',
+      observedAt: gate.observed_at,
+      domainCode: gate.domain_code,
+      domainGroupText: groupText,
+      noticeText: '关闭是持久配置，直到显式重新启用；它不代表窗口判定为开放。',
+      reasonLabel: label,
+    };
+  }
+
   // 时钟不可信：一律按「状态未知 · fail closed」，不显示解锁时间。
   if (!clockTrusted) {
     return {
@@ -318,6 +352,7 @@ export function deriveTimeGateState(gate: TimeGateSnapshot | null | undefined): 
       showClock: true,
       clockTrusted: false,
       clockSourceText: sourceText,
+      clockNote: null,
       observedAt: gate.observed_at,
       domainCode: gate.domain_code,
       domainGroupText: groupText,
@@ -357,6 +392,7 @@ export function deriveTimeGateState(gate: TimeGateSnapshot | null | undefined): 
     showClock: true,
     clockTrusted: true,
     clockSourceText: sourceText,
+    clockNote: null,
     observedAt: gate.observed_at,
     domainCode: gate.domain_code,
     domainGroupText: groupText,

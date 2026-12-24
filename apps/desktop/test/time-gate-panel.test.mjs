@@ -1311,3 +1311,176 @@ test('§10.5-④：未提交的对话框遇新快照保留并更新摘要；快�
   assert.ok(text.includes('已关闭（显式配置）'), '状态区必须表达「已关闭」');
   assert.ok(text.includes('重新启用由后端配置流程处理，不在本票范围。'));
 });
+
+/* -------------------------------------------------------------------------- */
+/* v1.5 一次性返工：F-1 / F-2 / N-5·N-6·N-7 / A-18                             */
+/* -------------------------------------------------------------------------- */
+
+/** S-08：已关闭 × 时钟不可信（enabled=false + clock_status=unavailable）。 */
+const S08_GATE = {
+  enabled: false,
+  blocked: false,
+  reason: 'disabled',
+  unlock_at_beijing: null,
+  clock_status: 'unavailable',
+  clock_source: 'synthetic_fixture',
+  observed_at: '2026-01-12T20:45:00.000Z',
+  domain_code: null,
+};
+
+const S08_CLOCK_NOTE = '时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）';
+
+function cardOf(document) {
+  return panelElements(document).find(element => element.dataset?.tone !== undefined);
+}
+
+function hostChildren(document) {
+  return [...(document.getElementById('time-gate-host').childNodes ?? [])];
+}
+
+test('A-18：S-08（已关闭 × 时钟不可信）按「已关闭」呈现，不做 fail closed 呈现', async () => {
+  const document = await renderGate(S08_GATE);
+  const text = panelText(document);
+
+  // 按「已关闭」呈现。
+  assert.ok(text.includes('时间禁入：已关闭'), 'A-18 主句必须是「已关闭」');
+  assert.ok(text.includes('○ 已关闭（显式配置）'));
+  assert.equal(cardOf(document).dataset.tone, 'disabled');
+  assert.ok(text.includes('重新启用由后端配置流程处理，不在本票范围。'), '已关闭入口改为说明');
+
+  // 时钟如实不可信 + 「不适用」注解；不判定窗口与解锁时间。
+  assert.ok(text.includes('✕ 时钟：不可信'), 'A-18 时钟行必须如实显示不可信');
+  assert.ok(text.includes(S08_CLOCK_NOTE), 'A-18 必须注明「不适用：时间禁入已关闭」');
+  assert.ok(!text.includes('预计解锁'), 'A-18 不得出现解锁时间');
+  assert.ok(!text.includes('2026-01-13'), 'A-18 不得出现解锁时间原串');
+
+  // 不做 fail closed 呈现。
+  assert.ok(!text.includes('▲ 状态未知'), 'A-18 不得出现「▲ 状态未知」');
+  assert.ok(!text.includes('暂不可新增风险'), 'A-18 不得出现「暂不可新增风险」');
+  assert.ok(!text.includes('按 fail closed'), 'A-18 不得出现 fail closed 呈现');
+
+  // 新增风险入口只消费 blocked（该组合 blocked=false）。
+  assert.equal(document.getElementById('manual-submit').disabled, false, 'A-18 提交委托入口不得禁用');
+});
+
+test('A-13 F-1：enabled=false + 时钟不可信也构成证伪（失败态改显示替代说明）', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  assert.equal(dialogOf(document)?.dataset.phase, 'failed');
+
+  await refresh(S08_GATE);
+
+  // 证伪只看 enabled：时钟不可信不构成例外。
+  assert.equal(dialogOf(document), undefined, '快照 enabled=false 时对话框必须关闭');
+  const text = panelText(document);
+  assert.ok(text.includes(`上次关闭操作未提交（ipc_internal）；当前快照显示时间禁入已关闭`));
+  assert.ok(!text.includes('仍为启用状态'), '同屏不得出现「仍为启用状态」');
+  assert.ok(!text.includes('暂不可新增风险'), '同屏不得出现「暂不可新增风险」');
+  assert.equal(elementById(document, 'time-gate-error-bar'), undefined, '错误条不得与替代说明并存');
+
+  // 已关闭呈现 + 时钟如实不可信 + 不适用注解。
+  assert.equal(cardOf(document).dataset.tone, 'disabled');
+  assert.ok(text.includes('✕ 时钟：不可信'));
+  assert.ok(text.includes(S08_CLOCK_NOTE));
+  assert.ok(!text.includes('预计解锁'));
+  assert.equal(document.getElementById('manual-submit').disabled, false, 'A-18 提交委托入口不得禁用');
+
+  const note = elementById(document, 'time-gate-superseded-note');
+  assert.equal(note.dataset.timeGateFocus, 'true', '焦点必须落替代说明，不得落 body');
+});
+
+test('A-13 F-1：enabled=true + 时钟不可信仍是保留路径（错误条保留、fail closed 呈现）', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  await refresh(GATE.clock_unavailable);
+
+  const dialog = dialogOf(document);
+  assert.ok(dialog, 'enabled=true 时失败对话框必须保留');
+  assert.equal(dialog.dataset.phase, 'failed');
+  const alert = walk(dialog, new Set()).find(element => attr(element, 'role') === 'alert');
+  assert.ok(alert.textContent.includes('ipc_internal'));
+  assert.ok(alert.textContent.includes('时间禁入仍为启用状态'));
+
+  // fail closed 呈现只适用于 enabled === true。
+  assert.equal(cardOf(document).dataset.tone, 'unknown');
+  const text = panelText(document);
+  assert.ok(text.includes('按 fail closed'));
+  assert.ok(text.includes('暂不可新增风险'));
+  assert.equal(document.getElementById('manual-submit').disabled, true, 'enabled=true 的降级仍 fail closed');
+  assert.equal(buttonByText(document, '重试').dataset.timeGateFocus, 'true');
+});
+
+test('G-09 F-2：提示行是状态卡容器的兄弟节点（卡外），且错误条与替代说明至多其一', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  // 对话框打开时：错误文案内联在对话框体，面板级不重复渲染。
+  const dialog = dialogOf(document);
+  const inlineAlert = walk(dialog, new Set()).find(element => attr(element, 'role') === 'alert');
+  assert.ok(inlineAlert, '对话框内联错误必须存在');
+  assert.equal(elementById(document, 'time-gate-error-bar'), undefined, '对话框打开时面板级不重复渲染');
+
+  // 失败对话框因证伪关闭后（失败事实未到期）再遇 enabled=true：错误条落到面板级提示行。
+  await refresh(GATE.disabled);
+  assert.equal(dialogOf(document), undefined);
+  assert.ok(elementById(document, 'time-gate-superseded-note'), '证伪后先显示替代说明');
+  await refresh(GATE.daily_window);
+
+  const card = cardOf(document);
+  const bar = elementById(document, 'time-gate-error-bar');
+  assert.ok(bar, '无对话框时错误条必须落到面板级提示行');
+  assert.equal(attr(bar, 'role'), 'alert');
+  assert.equal(attr(bar, 'tabindex'), '-1');
+  assert.ok(
+    bar.textContent.includes('ipc_internal') && bar.textContent.includes('操作未提交'),
+    '面板级错误条必须含稳定码与「操作未提交」',
+  );
+  assert.ok(hostChildren(document).includes(card), '状态卡容器是面板容器的子节点');
+  assert.ok(hostChildren(document).includes(bar), '提示行必须是状态卡容器的兄弟节点');
+  assert.ok(!walk(card, new Set()).includes(bar), '提示行不得在状态卡内');
+
+  // 至多一条：错误条与替代说明不并存。
+  assert.equal(elementById(document, 'time-gate-superseded-note'), undefined);
+  const hints = panelElements(document).filter(
+    element =>
+      element.id === 'time-gate-error-bar' || element.id === 'time-gate-superseded-note',
+  );
+  assert.equal(hints.length, 1, '同一时刻至多一条提示行');
+});
+
+test('G-09：替代说明 role=status、可聚焦，且位于状态卡外（卡下）', async () => {
+  const { document, refresh } = await renderRefreshable(GATE.daily_window, {
+    setTradeTimeGate: failingWriter(),
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  await refresh(GATE.disabled);
+
+  const card = cardOf(document);
+  const note = elementById(document, 'time-gate-superseded-note');
+  assert.ok(note, '替代说明必须存在');
+  assert.equal(attr(note, 'role'), 'status');
+  assert.equal(attr(note, 'tabindex'), '-1');
+  assert.ok(hostChildren(document).includes(note), '替代说明必须是状态卡容器的兄弟节点');
+  assert.ok(!walk(card, new Set()).includes(note), '替代说明不得在状态卡内');
+});

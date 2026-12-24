@@ -388,3 +388,138 @@ renderer 白名单内的最小处理（行为不变、typecheck 通过）：
 1. **真实宿主的失败态**：真实 preload 链路仍无法注入失败（`contextBridge` 对象冻结），失败注入路径与上一轮一致由假桥覆盖；真实错误码格式（`ipc_bad_args: …`）的解析规则未变，仍由既有单测覆盖。
 2. **替代说明的视觉规范**：DesignBot 未给出替代说明的视觉稿，本次沿用既有语义别名自拟（12px、`--text-secondary`、左侧 3px `--state-rejected` 竖条），若设计侧给出样张需按样张微调。
 3. **证伪后再次变回启用**：快照先 `enabled=false`（显示替代说明）再变回 `enabled=true` 时，面板级错误条会重新出现（失败事实未到期）；该路径只有单测逻辑覆盖，未做离屏截图。
+
+## v1.5 一次性返工（F-1 / F-2 / N-5·N-6·N-7 / A-18，2026-12-24）
+
+- 依据：设计契约 v1.5 §10.5（F-1 证伪判据、F-2 提示行位置与高度分档、N-5/N-7 视觉与颜色语义、N-6 焦点），设计样张 v1.4 同步版 `http://127.0.0.1:3425/a/mglshnyivqunbhnrxte3ianepe/`（version 2，地址不变）
+- 基线：`HEAD = 2cfcef4`（父为两父 merge commit `2349066`）；本提交为**追加单父提交**，父即 `2cfcef4`
+- 未 push / 未建 PR / 未合入 main / 未删分支 / 未联系 ReviewBot
+
+### 1. 裁定条款 → 实现映射
+
+| 条款 | 实现 |
+| :--- | :--- |
+| F-1 证伪只看 `enabled` | `time-gate-panel.ts` 的 `isFalsifiedBySnapshot(gate)` 改为 `gate !== null && gate.enabled === false`；**删除** `!state.degraded` 限定与「只有可信快照才算证伪」的注释。`clock_status === 'unavailable'`、派生的 degraded、字段组合异常一律不构成例外；只有快照缺失 / 读取失败 / 无法判断 enabled 落到「保留」 |
+| F-1 连带：`enabled=false + clock_status=unavailable` 按「已关闭」呈现 | `time-gate-contract.ts` 在「原因未登记 → 字段矛盾」之后、时钟不可信分支之前新增 `if (!gate.enabled)` 分支：`tone=disabled`、`headline=时间禁入：已关闭`、`badge=○ 已关闭（显式配置）`、`frozen=gate.blocked`、`degraded=false`、`showUnlock=false`、`noticeText=关闭是持久配置…` |
+| 时钟行如实不可信 + 「不适用」注 | `TimeGateState` 新增 `clockNote`；该分支在 `!clockTrusted` 时给「时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）」；`time-gate-clock-row.ts` 在时钟行追加该注（`✕ 时钟：不可信` 徽章与来源 / 观测时刻照旧） |
+| 新增风险入口只消费 `blocked` | 该组合 `frozen=gate.blocked=false` → `renderer.ts` 既有 `riskBlocked = state.frozen` 得到 false → 提交委托入口不禁用、不显示「暂不可新增风险」。**未改 `renderer.ts` 的判定结构**（N-9 口径差不在本次范围） |
+| F-2 提示行移出状态卡 | 面板级提示行（错误条 / 替代说明同槽位）改由 `#time-gate-host` 直接持有，`append(hostElement, container)` 之后追加：DOM 上是状态卡容器 `.time-gate` 的**兄弟节点**，与审计结果卡同槽位 |
+| F-2 对话框打开时不重复渲染 | `renderFailureNotice(gate, dialogRendered)`：`dialogRendered && !falsified` 时返回 null（错误文案只内联在对话框体）；对话框关闭后落到面板级提示行 |
+| F-2 至多一条 | 错误条与替代说明由同一函数按「已证伪 / 未证伪」二选一返回，DOM 中不会并存（离屏 `hintCount=1`） |
+| F-2 / V-07 形态 | `.time-gate__error--hint` 与 `.time-gate__superseded-note` 共用提示行形态：无四周边框、无圆角，仅 3px 中性 `--idle` 左竖条 + 左内边距 8px + 上/下内边距 8px；正文 12.5px `--text`，错误码等宽 |
+| N-5 / N-7 颜色语义 | 提示行竖条 `--idle`（`rgb(124,133,152)`）、正文 `--text`；面板级错误条、替代说明、**对话框内联错误条**一律中性（`--state-rejected` / `#f2685f` 只留给「状态未知 / 不可用 ▲」与 #57 拒单） |
+| N-6 焦点 | 保留既有实现（焦点在面板外→原位；面板内→错误条 / 对话框「重试」/ 替代说明；原控件随状态消失→状态区主句 `#time-gate-state-line`），任何刷新后不落 body |
+
+**实现中的口径取舍（如实登记，供设计侧确认）**：本仓库里 `degraded` 正是 fail closed 呈现的触发位（`time-gate-disable-control.ts` 用它决定渲染禁用按钮、「状态不可用，暂不可变更配置。」）。设计裁定要求 S-08「不得触发 fail closed 呈现」，同时又要求 `degraded` 如实反映时钟不可信——两者在本实现中互斥。本次按「不得触发 fail closed 呈现」执行：该分支 `degraded=false`，时钟不可信改由 `clockTrusted=false` + 时钟行「✕ 时钟：不可信」徽章 + 「不适用」注解如实表达；若设计侧要求 `degraded` 保持 true，需要同时改写禁用入口的降级判据，属另一处裁定，未在本次自行扩围。
+
+### 2. 变更文件（全部在白名单内）
+
+| 文件 | 改动 |
+| :--- | :--- |
+| `apps/desktop/src/renderer/time-gate-panel.ts` | F-1 判据改造（去掉 degraded 限定）；提示行移到状态卡外（`#time-gate-host` 直接持有） |
+| `apps/desktop/src/renderer/time-gate-contract.ts` | `enabled === false` 按「已关闭」呈现的分支；`TimeGateState` 新增 `clockNote`（四处构造同步） |
+| `apps/desktop/src/renderer/time-gate-clock-row.ts` | 时钟行渲染 `clockNote`（「不适用」注解） |
+| `apps/desktop/src/renderer/time-gate-error-note.ts` | 面板级错误条加 `--hint` 形态类（对话框内联保持盒形，颜色转中性） |
+| `apps/desktop/src/renderer/renderer.css` | 错误条 / 替代说明统一提示行形态与中性色；新增 `.time-gate__row-note` |
+| `apps/desktop/test/time-gate-panel.test.mjs` | 新增 5 例（A-18 / A-13 F-1 两条路径 / G-09 两条） |
+| `output/issue-188/**` | 本节证据、离屏探针 `R-1-offscreen-probe.json`、8 张新截图 `R-0x-*.png`（追加，未覆盖既有证据） |
+
+未改：`src/main/**`、`src/preload/**`、`src/trade/**`、`docs/**`、`contracts/**`、`package.json`、`scripts/**`、`test/fake-dom.mjs`、`test/ipc-helpers.mjs`、`ipc-manifest.ts`。
+
+### 3. 命令与退出码（apps/desktop 下真实执行）
+
+| 命令 | 退出码 | 结果 |
+| :--- | :--- | :--- |
+| `npm run typecheck` | 0 | 无类型错误 |
+| `npm test` | 0 | tests **889** / pass **889** / fail **0**（上轮 884 → +5）；静态扫描 0 违规、存储边界 0 违规、交易边界 0 违规 |
+| `npm run evidence:marker` | 0 | 合成标记 0 处泄露 |
+| `npm run build` | 0 | 重新生成 `dist/renderer/renderer.js` |
+
+产物核对：`dist/renderer/renderer.js` 中 `time-gate-ipc-contract` 命中 **0**、`require(` 命中 **0**。
+
+### 4. 新增单测（5 例，`test/time-gate-panel.test.mjs`）
+
+| 用例 | 断言要点 |
+| :--- | :--- |
+| A-18：S-08（已关闭 × 时钟不可信） | `tone=disabled`、「时间禁入：已关闭」、`○ 已关闭（显式配置）」、`✕ 时钟：不可信`、「不适用：时间禁入已关闭」注、无解锁时间、无「▲ 状态未知」「暂不可新增风险」「按 fail closed」、`#manual-submit` 未禁用 |
+| A-13 F-1：`enabled=false` + 时钟不可信也构成证伪 | 对话框关闭、替代说明逐字出现、同屏无「仍为启用状态」「暂不可新增风险」、错误条不与替代说明并存、S-08 呈现成立、入口未禁用、焦点落替代说明 |
+| A-13 F-1：`enabled=true` + 时钟不可信仍是保留路径 | 对话框保留（`phase=failed`）、内联错误条仍在、面板 `tone=unknown`、「按 fail closed」+「暂不可新增风险」、入口仍禁用（fail closed 只适用 enabled=true）、焦点「重试」 |
+| G-09 / F-2：提示行位置与互斥 | 对话框打开时无面板级错误条（内联于对话框体）；证伪关闭对话框后先出替代说明；再遇 `enabled=true` 时错误条落面板级；提示行是状态卡容器的兄弟节点、不在卡内；`role=alert` + `tabindex="-1"`；同一时刻至多一条提示行 |
+| G-09：替代说明属性 | `role=status`、`tabindex="-1"`、位于状态卡外（卡下） |
+
+既有 §10.5-①…④ 四例与 A-01…A-17 / D-01…D-04 / B-1 / B-2 全部无回归（889 全绿）。
+
+### 5. 离屏 Electron 实测（45.6.1，真实 `dist/renderer/renderer.js` + 假桥）
+
+离屏探针原始数据：`output/issue-188/R-1-offscreen-probe.json`。每次操作后读几何（`getBoundingClientRect`）、计算样式（`getComputedStyle`）、`document.activeElement` 与按钮 `disabled`。
+
+**高度（960×720，设计契约 v1.5 §10.3 分档）**
+
+| 场景 | 面板 | 状态卡 | 提示行 | 口径 | 结论 |
+| :--- | ---: | ---: | ---: | :--- | :--- |
+| 常态（无提示行） | **308.36** | **213.11** | — | 面板 ≤340 / 状态卡 ≤250 | 通过 |
+| 提示行可见（错误条，daily_window） | **350.75** | **213.11** | 34.39 | 面板 ≤380 / 状态卡 ≤250 / 行 ≤60 | 通过 |
+| 提示行可见（替代说明，disabled） | **292.02** | **154.38** | 34.39 | 同上 | 通过 |
+| 提示行可见（替代说明，S-08） | **316.61** | **178.97** | 34.39 | 同上 | 通过 |
+| 对话框打开（错误内联在对话框体） | **308.36** | **213.11** | 0 条 | 面板级不重复渲染 | 通过 |
+
+**几何 / DOM（960×720）**
+
+| 项 | 实测 | 结论 |
+| :--- | :--- | :--- |
+| 提示行是否状态卡兄弟节点 | `hint.parentElement === card.parentElement` = **true**；`card.contains(hint)` = **false** | 通过（F-2 / G-09） |
+| 同一时刻提示行条数 | `hintCount` = **1**（错误条或替代说明） | 通过 |
+| 提示行语义 | 错误条 `role=alert` + `tabindex="-1"`；替代说明 `role=status` + `tabindex="-1"` | 通过（G-09） |
+
+**提示行计算样式（960×720）**
+
+| 项 | 错误条（面板级） | 替代说明 | 对话框内联错误条 | 口径 |
+| :--- | :--- | :--- | :--- | :--- |
+| 上/右/下边框 | `0px / 0px / 0px` | `0px / 0px / 0px` | 盒形（保留 1px，`rgb(124,133,152)`） | 面板级无四周边框 |
+| 左竖条 | `3px`，`rgb(124,133,152)` | `3px`，`rgb(124,133,152)` | — | 3px 中性 `--idle` |
+| 圆角 | `0px` | `0px` | `8px` | 面板级无圆角 |
+| 字号 / 颜色 | `12.5px` / `rgb(230,233,239)` | `12.5px` / `rgb(230,233,239)` | `12.5px` / `rgb(230,233,239)` | 12–12.5px `--text` |
+| 内边距 | `8px / 8px / 8px` | 同上 | — | 上/下 ≤10、左 8 |
+| 含 `--state-rejected`（`rgb(242,104,95)`） | 否 | 否 | 否（边框 / 正文均中性） | N-7 |
+
+**焦点（960×720）**
+
+| 场景 | 刷新前焦点 | 刷新后 `document.activeElement` | 结论 |
+| :--- | :--- | :--- | :--- |
+| 失败 + 刷新（仍为启用） | 对话框「重试」 | `BUTTON「重试」`（`isBody=false`） | 通过 |
+| 失败 + 刷新（`enabled=false`） | 对话框「重试」 | `P#time-gate-superseded-note`（`isBody=false`） | 通过 |
+| 失败 → 证伪 → 再启用（面板级错误条） | 替代说明 | `DIV#time-gate-error-bar`（`isBody=false`） | 通过 |
+| 焦点在面板外（`#trade-refresh`）+ 刷新 | `BUTTON#trade-refresh` | `BUTTON#trade-refresh`（**保持原位**，`isBody=false`） | 通过（N-6） |
+
+**S-08（`enabled=false` × `clock_status=unavailable`）实测**
+
+| 项 | 实测 | 结论 |
+| :--- | :--- | :--- |
+| 状态卡 tone | `disabled` | 按「已关闭」呈现 |
+| 主句 / 徽章 | 「时间禁入：已关闭」+「○ 已关闭（显式配置）」 | 通过 |
+| 时钟行 | 「✕ 时钟：不可信」+「时钟不可信，窗口与解锁时间不做判定（不适用：时间禁入已关闭）」 | 通过 |
+| 解锁时间 | 无「预计解锁」、无 `05:15` 串 | 无解锁时间 |
+| fail closed 措辞 | 无「▲ 状态未知」「暂不可新增风险」「按 fail closed」 | 通过 |
+| `#manual-submit` | `disabled=false`，`#manual-time-gate-note` `hidden=true` | 通过（A-18） |
+| 失败态遇 S-08 刷新 | 对话框清除、替代说明出现、焦点落替代说明、同屏无「仍为启用状态」 | 通过（A-13 / F-1） |
+
+**720×520（应用最小窗口，不设高度上限，仍须无横向滚动 / 原串裁切）**
+
+| 场景 | 面板 | 状态卡 | 横向滚动 | 原串裁切 | 结论 |
+| :--- | ---: | ---: | :--- | :--- | :--- |
+| 常态 | 332.95 | 237.70 | `doc 705 = 705`，`horizontalScroll=false` | `clipped=false` | 通过 |
+| 提示行（错误条） | 375.34 | 237.70 | 同上 | `clipped=false` | 通过 |
+| 提示行（替代说明） | 335.20 | 197.56 | 同上 | — | 通过 |
+| S-08 | 317.41 | 222.16 | 同上 | — | 通过 |
+
+### 6. 证据等级与未验证项
+
+**直接证据**：上表全部数值来自真实 Electron 45.6.1 离屏渲染（真实 `dist/renderer/renderer.js`、真实 CSS、真实几何与计算样式）；单测为真实产物在 fake DOM 上执行。
+
+**推断**：真实宿主（真实 preload / 主进程）下的失败态仍不可注入，故「真实链路失败态」相关结论沿用假桥路径的推断，未升级为直接证据。
+
+**未知 / 未验证**：
+1. 真实宿主失败注入仍受 `contextBridge` 冻结限制（`Cannot redefine property: setTradeTimeGate`），未在真实链路复现失败态 UI。
+2. 设计样张为静态图，提示行的 12.5px / 8px / 3px 取值按裁定文字实现，未与样张做逐像素比对。
+3. `degraded` 取舍（见 §1 末段）待设计侧确认。
+4. S-08 的样张值由前端按裁定文字构造（`enabled=false, blocked=false, reason=disabled, clock_status=unavailable`），未与切片 A 的 `samples/` 夹具核对（该目录属切片 A 范围）。
