@@ -26,6 +26,15 @@ export interface TimeGateConfirmDialogOptions {
 }
 
 export const TIME_GATE_DIALOG_TITLE_ID = 'time-gate-dialog-title';
+export const TIME_GATE_DIALOG_BOX_ID = 'time-gate-dialog-box';
+
+/** fake DOM 的事件对象没有 preventDefault，真实浏览器有。 */
+function preventDefault(event: unknown): void {
+  const fn = (event as { preventDefault?: unknown }).preventDefault;
+  if (typeof fn === 'function') {
+    fn.call(event);
+  }
+}
 
 export function renderTimeGateConfirmDialog(options: TimeGateConfirmDialogOptions): HTMLElement {
   const dialog = create('div', 'time-gate__dialog');
@@ -35,13 +44,21 @@ export function renderTimeGateConfirmDialog(options: TimeGateConfirmDialogOption
   setAttr(dialog, 'aria-modal', 'true');
   setAttr(dialog, 'aria-labelledby', TIME_GATE_DIALOG_TITLE_ID);
 
+  const submitting = options.phase === 'submitting';
+
   const backdrop = create('div', 'time-gate__backdrop');
   backdrop.addEventListener('click', () => {
+    // 提交中不得通过遮罩关闭（A-11 / 设计契约 §5.4）。
+    if (submitting) {
+      return;
+    }
     options.onCancel();
   });
   append(dialog, backdrop);
 
   const box = create('div', 'time-gate__box');
+  setAttr(box, 'id', TIME_GATE_DIALOG_BOX_ID);
+  setAttr(box, 'tabindex', '-1');
   append(dialog, box);
 
   const title = create('h3', 'time-gate__dialog-title', '关闭时间禁入');
@@ -72,6 +89,7 @@ export function renderTimeGateConfirmDialog(options: TimeGateConfirmDialogOption
   const foot = create('div', 'time-gate__foot');
   append(box, foot);
 
+  // 只有未被禁用的按钮参与焦点循环；提交中两按钮都禁用 → 焦点落在对话框容器。
   const focusables: HTMLElement[] = [];
 
   if (options.phase === 'failed') {
@@ -97,19 +115,30 @@ export function renderTimeGateConfirmDialog(options: TimeGateConfirmDialogOption
       options.onCancel();
     });
     append(foot, cancel);
-    focusables.push(cancel);
 
-    const confirm = create('button', 'time-gate__confirm', options.phase === 'submitting' ? '提交中…' : '确认关闭');
+    const confirm = create('button', 'time-gate__confirm', submitting ? '提交中…' : '确认关闭');
     setButtonType(confirm);
     confirm.addEventListener('click', () => {
       options.onConfirm();
     });
     append(foot, confirm);
-    focusables.push(confirm);
 
-    if (options.phase === 'submitting') {
+    if (submitting) {
       setDisabled(cancel, true);
       setDisabled(confirm, true);
+    } else {
+      focusables.push(cancel);
+      focusables.push(confirm);
+    }
+  }
+
+  let focusIndex = options.focus === 'confirm' ? 1 : 0;
+
+  function focusSlot(index: number): void {
+    const target = focusables[index];
+    if (target !== undefined) {
+      focusIndex = index;
+      markFocus(target);
     }
   }
 
@@ -117,28 +146,49 @@ export function renderTimeGateConfirmDialog(options: TimeGateConfirmDialogOption
   dialog.addEventListener('keydown', event => {
     const key = (event as { key?: string }).key;
     if (key === 'Escape') {
+      preventDefault(event);
+      if (submitting) {
+        return;
+      }
       options.onCancel();
       return;
     }
     if (key !== 'Tab') {
       return;
     }
-    const current = focusables.findIndex(
-      element => element.dataset.timeGateFocus === 'true',
-    );
-    const next = current < 0 ? 0 : (current + 1) % focusables.length;
-    const target = focusables[next];
-    if (target !== undefined) {
-      markFocus(target);
+
+    // 焦点陷阱：无论是否有可聚焦按钮，都阻止浏览器默认 Tab 逃出对话框。
+    preventDefault(event);
+    if (focusables.length === 0) {
+      focusIndex = -1;
+      markFocus(box);
+      return;
     }
+
+    const active = (document as { activeElement?: unknown }).activeElement;
+    const current = focusables.findIndex(element => element === active);
+    const base = current >= 0 ? current : focusIndex;
+    const shift = (event as { shiftKey?: boolean }).shiftKey === true;
+    let next: number;
+    if (base < 0) {
+      next = shift ? focusables.length - 1 : 0;
+    } else {
+      const delta = shift ? -1 : 1;
+      next = (base + delta + focusables.length) % focusables.length;
+    }
+    focusSlot(next);
   });
 
-  if (options.focus === 'cancel') {
-    markFocus(focusables[0] ?? null);
+  if (submitting) {
+    markFocus(box);
+  } else if (options.focus === 'confirm' && focusables.length > 1) {
+    focusSlot(1);
   } else if (options.focus === 'retry') {
-    markFocus(focusables[0] ?? null);
-  } else if (options.focus === 'confirm') {
-    markFocus(focusables[1] ?? null);
+    focusSlot(0);
+  } else if (focusables.length > 0) {
+    focusSlot(0);
+  } else {
+    markFocus(box);
   }
 
   return dialog;

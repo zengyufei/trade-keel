@@ -55,9 +55,16 @@ export function markFocus(element: HTMLElement | null): void {
     return;
   }
   clearFocus(lastFocused);
-  const focusable = element as unknown as { focus?: () => void };
+  const focusable = element as unknown as { focus?: () => void; isConnected?: boolean };
   if (typeof focusable.focus === 'function') {
-    focusable.focus();
+    if (focusable.isConnected === false) {
+      // 对话框先渲染后挂载：真实 DOM 里对游离节点 focus() 无效，挂载后补一次。
+      queueMicrotask(() => {
+        focusable.focus?.();
+      });
+    } else {
+      focusable.focus();
+    }
   }
   element.dataset.timeGateFocus = 'true';
   lastFocused = element;

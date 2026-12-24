@@ -282,6 +282,10 @@ function dialogOf(document) {
   return panelElements(document).find(element => element.dataset?.timeGateDialog === 'true');
 }
 
+function dialogBoxOf(document) {
+  return walk(dialogOf(document), new Set()).find(element => element.id === 'time-gate-dialog-box');
+}
+
 function attr(element, name) {
   if (element === null || element === undefined) {
     return undefined;
@@ -936,8 +940,175 @@ test('D-04：错误码文案表逐条固定（未知码显示原码 + 操作未�
 });
 
 /* -------------------------------------------------------------------------- */
-/* A-17：可访问性                                                              */
+/* B-1 / B-2 返工：焦点陷阱与提交中不可关闭                                     */
 /* -------------------------------------------------------------------------- */
+
+test('B-1：Tab / Shift+Tab 都必须 preventDefault，且按方向循环焦点', async () => {
+  const document = await renderGate(GATE.daily_window, {
+    setTradeTimeGate: async (request) => successResult(request),
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  const dialog = dialogOf(document);
+  const cancel = buttonByText(document, '取消');
+  const confirm = buttonByText(document, '确认关闭');
+  assert.equal(cancel.dataset.timeGateFocus, 'true');
+
+  let prevented = 0;
+  const preventDefault = () => {
+    prevented += 1;
+  };
+
+  // 正向：取消 → 确认关闭 → 取消。
+  dialog.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault });
+  assert.equal(prevented, 1, 'Tab 必须调用 preventDefault');
+  assert.equal(buttonByText(document, '确认关闭').dataset.timeGateFocus, 'true');
+  dialog.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault });
+  assert.equal(prevented, 2);
+  assert.equal(buttonByText(document, '取消').dataset.timeGateFocus, 'true');
+
+  // 反向：Shift+Tab 从取消回到确认关闭。
+  dialog.dispatch('keydown', { key: 'Tab', shiftKey: true, preventDefault });
+  assert.equal(prevented, 3, 'Shift+Tab 必须调用 preventDefault');
+  assert.equal(buttonByText(document, '确认关闭').dataset.timeGateFocus, 'true');
+  dialog.dispatch('keydown', { key: 'Tab', shiftKey: true, preventDefault });
+  assert.equal(prevented, 4);
+  assert.equal(buttonByText(document, '取消').dataset.timeGateFocus, 'true');
+  assert.notEqual(confirm.dataset.timeGateFocus, 'true');
+});
+
+test('B-1 / B-2：提交中焦点落在对话框容器，Tab 仍被拦截，Esc / 遮罩不关闭', async () => {
+  const calls = [];
+  const pending = new Promise(() => {});
+  const document = await renderGate(GATE.daily_window, {
+    setTradeTimeGate: (request) => {
+      calls.push(request);
+      return pending;
+    },
+  });
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  const dialog = dialogOf(document);
+  assert.equal(dialog.dataset.phase, 'submitting');
+  const box = dialogBoxOf(document);
+  assert.ok(box, '对话框容器必须存在');
+  assert.equal(attr(box, 'tabindex'), '-1');
+  assert.equal(box.dataset.timeGateFocus, 'true', '提交中焦点必须落在对话框容器');
+
+  let prevented = 0;
+  const preventDefault = () => {
+    prevented += 1;
+  };
+  dialog.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault });
+  assert.equal(prevented, 1, '提交中 Tab 仍必须 preventDefault');
+  assert.equal(dialogBoxOf(document).dataset.timeGateFocus, 'true', '无可聚焦按钮时焦点停在容器');
+
+  const escapePrevented = [];
+  dialog.dispatch('keydown', {
+    key: 'Escape',
+    preventDefault: () => escapePrevented.push(1),
+  });
+  await settle();
+  assert.equal(escapePrevented.length, 1, '提交中 Esc 也应 preventDefault');
+  assert.equal(dialogOf(document)?.dataset.phase, 'submitting', '提交中 Esc 不得关闭对话框');
+  assert.equal(calls.length, 1);
+
+  const backdrop = walk(dialogOf(document), new Set()).find(
+    element => element.className === 'time-gate__backdrop',
+  );
+  assert.ok(backdrop);
+  backdrop.dispatch('click');
+  await settle();
+  assert.equal(dialogOf(document)?.dataset.phase, 'submitting', '提交中遮罩点击不得关闭对话框');
+  assert.equal(calls.length, 1, '提交计数必须保持 1');
+});
+
+test('B-1 / N-3：失败后焦点落在「重试」，Esc 可取消并回到触发按钮', async () => {
+  const document = await renderGate(GATE.daily_window, {
+    setTradeTimeGate: async () => {
+      const error = new Error('ipc_internal');
+      error.code = 'ipc_internal';
+      throw error;
+    },
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  const dialog = dialogOf(document);
+  assert.equal(dialog.dataset.phase, 'failed');
+  assert.equal(buttonByText(document, '重试').dataset.timeGateFocus, 'true', '失败后焦点必须落在「重试」');
+  assert.notEqual(buttonByText(document, '取消').dataset.timeGateFocus, 'true');
+
+  let prevented = 0;
+  dialog.dispatch('keydown', { key: 'Escape', preventDefault: () => { prevented += 1; } });
+  await settle();
+  assert.equal(prevented, 1);
+  assert.equal(dialogOf(document), undefined, '失败态 Esc 必须取消');
+  assert.equal(buttonByText(document, '关闭时间禁入').dataset.timeGateFocus, 'true');
+});
+
+test('B-1 / N-3：成功后触发按钮已禁用，焦点落到面板标题而不是 body', async () => {
+  const document = await renderGate(GATE.daily_window, {
+    setTradeTimeGate: async (request) => successResult(request),
+  });
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+
+  assert.equal(dialogOf(document), undefined);
+  assert.equal(buttonByText(document, '关闭时间禁入').disabled, true);
+  const heading = document.getElementById('time-gate-heading');
+  assert.equal(heading.dataset.timeGateFocus, 'true', '成功后焦点必须落到面板标题');
+});
+
+test('B-2：提交中收到新快照不得清掉对话框', async () => {
+  const calls = [];
+  let current = tradeSnapshot(GATE.daily_window);
+  const html = readProjectFile('src/renderer/index.html');
+  const bundle = readProjectFile('dist/renderer/renderer.js');
+  const { document } = createFakeDom(html);
+  const api = createHostApi({
+    tradeSnapshot: current,
+    setTradeTimeGate: (request) => {
+      calls.push(request);
+      return new Promise(() => {});
+    },
+  });
+  api.getTradeSnapshot = async () => current;
+  const context = vm.createContext({
+    window: { tradeKeelHost: api },
+    document,
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    URL,
+  });
+  vm.runInContext(bundle, context, { filename: 'renderer.js' });
+  await settle();
+
+  buttonByText(document, '关闭时间禁入').dispatch('click');
+  await settle();
+  buttonByText(document, '确认关闭').dispatch('click');
+  await settle();
+  assert.equal(dialogOf(document)?.dataset.phase, 'submitting');
+  assert.equal(calls.length, 1);
+
+  // 提交中刷新快照：对话框仍必须保持，且不得出现审计结果。
+  current = tradeSnapshot(GATE.open);
+  document.getElementById('trade-refresh').dispatch('click');
+  await settle();
+  assert.equal(dialogOf(document)?.dataset.phase, 'submitting', '快照刷新不得清掉提交中的对话框');
+  assert.equal(calls.length, 1, '提交计数必须保持 1');
+  assert.ok(!panelText(document).includes('审计结果'));
+});
 
 test('A-17：面板 role=region + aria-labelledby；主状态行 role=status；徽章为图标 + 文字', async () => {
   const document = await renderGate(GATE.daily_window);
@@ -946,8 +1117,10 @@ test('A-17：面板 role=region + aria-labelledby；主状态行 role=status；�
   const html = readProjectFile('src/renderer/index.html');
   const panelTag = html.match(/<section[^>]*id="time-gate-panel"[^>]*>/s)?.[0] ?? '';
   assert.ok(panelTag.includes('role="region"'), '面板必须是 role="region"');
-  assert.ok(panelTag.includes('aria-labelledby="time-gate-heading"'), '面板必须 aria-labelledby 指向标题');
-  assert.ok(html.includes('<h2 id="time-gate-heading">时间禁入</h2>'));
+  assert.ok(html.includes('aria-labelledby="time-gate-heading"'), '面板必须 aria-labelledby 指向标题');
+  const headingTag = html.match(/<h2[^>]*id="time-gate-heading"[^>]*>/s)?.[0] ?? '';
+  assert.ok(headingTag.includes('tabindex="-1"'), '面板标题必须可编程聚焦（tabindex="-1"）');
+  assert.ok(html.includes('>时间禁入</h2>'));
 
   const statusLine = panelElements(document).find(element => attr(element, 'role') === 'status');
   assert.ok(statusLine, '主状态行必须有 role="status"');

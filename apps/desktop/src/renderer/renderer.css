@@ -1095,14 +1095,8 @@ button[disabled] {
 .time-gate__rows {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 6px 18px;
-  margin-top: 10px;
-}
-
-@media (min-width: 860px) {
-  .time-gate__rows {
-    grid-template-columns: repeat(2, minmax(260px, 1fr));
-  }
+  gap: 4px;
+  margin-top: 8px;
 }
 
 .time-gate__row {
@@ -1121,7 +1115,7 @@ button[disabled] {
 .time-gate__row-value {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .time-gate__row-value--missing {
@@ -1134,13 +1128,13 @@ button[disabled] {
 .time-gate__row-meta {
   font-size: 12px;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .time-gate__mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .time-gate__notice {

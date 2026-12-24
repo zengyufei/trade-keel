@@ -98,3 +98,96 @@
 4. **未做真实后端 / 交易所联调**：本切片只覆盖 renderer 侧渲染与交互；不涉及网络、不读取凭证。
 5. **未执行 `npm ci`**：工作区依赖已由任务方预装，本次直接使用既有 `node_modules`。
 6. **人工 / UIQABot 验收未执行**：本次仅为实现者自检与自动化 + 离屏截图；最终 A-01…A-17 / V-01…V-06 实测结论以切片 C 为准。
+
+---
+
+## 返工（第 1 次打回，2026-12-24）
+
+- 触发：ReviewBot 第 1 次复核 msg_d5b7e1a6f9b1 判 AUDIT_INVALID；ArchBot 契约 v1.2 §10 O8/O9。
+- 父提交：`14b6db31c554212111d3341ee6b7862c4efdaaa3`（本次返工父）；基线 `origin/main = 8c8c2ed` 未前进，无需 merge。
+
+### 1. 修复点逐条
+
+| 项 | 修复 | 落点 |
+| :--- | :--- | :--- |
+| B-1 焦点陷阱 | Tab / Shift+Tab 一律 `preventDefault`，按 `shiftKey` 正反向循环；只有未禁用按钮参与循环 | `time-gate-confirm-dialog.ts` |
+| B-1 提交中焦点 | 对话框 `box` 加 `tabindex="-1"` + `id="time-gate-dialog-box"`，`submitting` 时 focus 容器；无可聚焦按钮时 Tab 停在容器 | `time-gate-confirm-dialog.ts` / `renderer.css` 无新增 |
+| B-1 失败焦点 | 失败态 `focus:'retry'`，焦点落「重试」；Esc 可取消并回焦触发按钮 | `time-gate-panel.ts` / `time-gate-confirm-dialog.ts` |
+| B-1 成功焦点 | 成功后焦点落 `#time-gate-heading`（`tabindex="-1"`），不回焦已禁用触发按钮、不丢 body | `index.html` / `time-gate-panel.ts` |
+| B-1 真实 DOM 焦点 | `markFocus` 对游离节点（`isConnected === false`）延后到 `queueMicrotask` 补 `focus()`，解决「先渲染后挂载」导致真实 Electron 焦点落 body | `time-gate-dom.ts` |
+| B-2 提交中不可关闭 | `phase==='submitting'` 时遮罩 click 与 Esc 都忽略（Esc 仍 `preventDefault`）；`closeDialog` 在 submitting 统一拒绝取消 | `time-gate-confirm-dialog.ts` / `time-gate-panel.ts` |
+| B-2 快照刷新 | `renderTimeGatePanel` 的 ready 分支只清「已提交等待态」（`submitted`），不再清 `submitting` 对话框 | `time-gate-panel.ts` |
+| B-2 失败不静默 | 删除 catch 中 `dialog === null` 的静默 return；失败一律重建 `failed` 对话框（顶部 `role="alert"` + 「重试」「取消」+「操作未提交；时间禁入仍为启用状态」） | `time-gate-panel.ts` |
+| N-1 高度 | 删除面板外层说明行；撤销 `.time-gate__rows` 的 ≥860px 两列规则；行值/元信息 `white-space: nowrap`；压缩行距 6→4px、行上边距 10→8px | `index.html` / `renderer.css` |
+| N-2 | 未新增任何入口；只沿用 `manual-submit`，减仓 / 平仓 / 撤单不禁用 | 未改 |
+
+### 2. 真实命令与数字
+
+| 命令 | 退出码 | 结果 |
+| :--- | :--- | :--- |
+| `npm run typecheck` | 0 | 无类型错误 |
+| `npm test` | 0 | build + 全量 `node --test` + 三扫描全绿 |
+| `npm run evidence:marker` | 0 | 合成标记 0 处泄露 |
+
+`npm test` 汇总：`ℹ tests 857 / ℹ pass 857 / ℹ fail 0`；`静态扫描结果：0 违规`、`存储边界扫描结果：0 违规`、`交易边界扫描结果：0 违规`。
+
+**计数对比**：上一提交 852 → 本次 **857**（+5，全为 B-1/B-2 返工用例）；相对原始基线 819 为 +38。`time-gate-panel.test.mjs` 由 27 → **32** 用例；`time-gate-static.test.mjs` 保持 6 用例。
+
+### 3. B-1 / B-2 真实 Electron 实测（45.6.1，离屏 960×720，`sendInputEvent` 真按键）
+
+```text
+打开对话框            active=取消             inDialog=true
+Tab                   active=确认关闭         inDialog=true
+Shift+Tab             active=取消             inDialog=true
+提交中                active=#time-gate-dialog-box  inDialog=true  writeCount=1
+提交中 Tab            active=#time-gate-dialog-box  inDialog=true  writeCount=1
+提交中 Esc            phase=submitting       inDialog=true  writeCount=1
+提交中点击遮罩        phase=submitting       writeCount=1
+提交中点击重新读取快照 phase=submitting       writeCount=1
+失败                  active=重试  alert="ipc_internal 内部错误，操作未提交；时间禁入仍为启用状态。"  closedText=false
+失败后 Esc            dialog 关闭，active=#time-gate-disable-button  writeCount=1
+成功                  dialog 关闭，active=#time-gate-heading  closedText=true
+```
+
+结论：B-1 焦点始终在对话框内（提交中在容器、失败在重试、成功在面板标题）；Tab / Shift+Tab 正向反向均成立；B-2 提交中 Esc / 遮罩 / 快照刷新均不清对话框且提交计数保持 1；失败可见、无「已关闭」文案。截图 `B-2-submitting-after-esc-backdrop.png` 为 Esc + 遮罩后仍 `提交中…` 的界面证据。
+
+### 4. N-1 高度与布局实测（960×720）
+
+```text
+#time-gate-panel  h=308px（top 191 / bottom 500）   口径 ≤ 340px  通过
+状态卡 .time-gate  h=213px                          口径 ≤ 250px  通过
+scrollWidth=945  clientWidth=945  bodyScrollWidth=945              无横向滚动
+unlock 原串 getClientRects=1；clock 元信息 getClientRects=1         不折行
+「策略 B 信号证据（只读）」标题 top=535 bottom=558                   首屏内
+主句 15px/600；行标签 12px、行值 13px、元信息 12px muted             层级不变
+```
+
+### 5. 变更清单与白名单核对
+
+```text
+ apps/desktop/src/renderer/index.html                     |   5 +-
+ apps/desktop/src/renderer/renderer.css                   |  16 +-
+ apps/desktop/src/renderer/time-gate-confirm-dialog.ts    |  82 ++++++--
+ apps/desktop/src/renderer/time-gate-dom.ts               |  11 +-
+ apps/desktop/src/renderer/time-gate-panel.ts             |  22 ++-
+ apps/desktop/test/time-gate-panel.test.mjs               | 179 ++++++++++++++++-
+ output/issue-188/screenshots/*.png（11 张重拍 + 1 张新增）
+ output/issue-188/UI-CHECKS.md、TEST-RESULTS.md
+```
+
+白名单核对：**通过**。仅改 `apps/desktop/src/renderer/time-gate-*.ts`（confirm-dialog / dom / panel）、`renderer.ts`（未改，本次无需）、`renderer.css`、`index.html`、`apps/desktop/test/time-gate-*.test.mjs`、`output/issue-188/**`；未改 `src/main/**`、`src/preload/**`、`src/trade/**`、`src/host/**`、`signal-evidence.ts`、`docs/**`、`contracts/**`、`scripts/**`、`package.json`、`test/fake-dom.mjs`、`test/ipc-helpers.mjs`。
+
+### 6. 返工后 A-01…A-17 / V-01…V-06 复测结论
+
+- A-01…A-16：全部仍通过（`npm test` 857/857；静态扫描 0 违规）。
+- A-17：通过；新增 Tab/Shift+Tab `preventDefault`、提交中容器焦点、失败/成功焦点归属与真实 Electron 按键实测（见 §3）。
+- V-01…V-04 / V-06：不变，仍通过。
+- V-05：按 v1.2 口径通过（308px / 213px / 无横向滚动 / 原串不折行 / 策略 B 标题首屏 / 字级层级不变）。
+
+### 7. 返工未验证项与已知缺口
+
+1. **切片 A 写通道仍未入本分支**：真实宿主下关闭入口仍走「写能力不可用」降级；成功 / 失败 / 提交中三态由假桥与单测覆盖，待切片 A 合入后由切片 C 在真实 renderer 复测。
+2. **未连接真实后端 / 交易所**：全部实测为固定样本 + 本地假桥。
+3. **`output/issue-188/samples/` 夹具未新建**：属切片 A 范围，任务要求不新建。
+4. **截图脚本未入库**：`/tmp/tk188-shots/` 为临时离屏驱动，证据以截图与本节实测记录为准。
+5. **N-2 三入口完整性**：本票只有 `manual-submit` 一个新增风险入口；三入口完整性留切片 C 与后续票。

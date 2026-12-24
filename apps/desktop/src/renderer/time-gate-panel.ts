@@ -218,6 +218,13 @@ function focusTrigger(): void {
   markFocus(findById(hostElement, TIME_GATE_DISABLE_BUTTON_ID));
 }
 
+/** 成功后触发按钮已禁用：焦点落到面板标题，禁止丢到 body（B-1 第 4 条）。 */
+function focusPanelHeading(): void {
+  const heading =
+    findById(panelElement, 'time-gate-heading') ?? document.getElementById('time-gate-heading');
+  markFocus(heading);
+}
+
 /** 只有「快照可用 + 启用 + 状态未降级 + 写通道可用 + 未提交」才允许打开确认对话框。 */
 function canOperate(): boolean {
   const input = lastInput;
@@ -246,6 +253,10 @@ function openDialog(): void {
 }
 
 function closeDialog(): void {
+  // 提交中不得关闭：Esc / 遮罩 / 取消按钮都走这里，统一忽略（B-2 第 1 条）。
+  if (dialog !== null && dialog.phase === 'submitting') {
+    return;
+  }
   dialog = null;
   render();
   focusTrigger();
@@ -275,17 +286,15 @@ async function submitDisable(): Promise<void> {
     submitted = true;
     dialog = null;
     render();
-    focusTrigger();
+    focusPanelHeading();
   } catch (error) {
     const code = extractTimeGateErrorCode(error);
-    if (dialog === null) {
-      return;
-    }
+    // 失败不得静默：即使对话框状态被意外清空，也重建为可见的失败态内联错误（B-2 第 3 条）。
     dialog = {
       ...current,
       phase: 'failed',
       error: { code, message: describeTimeGateError(code) },
-      focus: 'none',
+      focus: 'retry',
     };
     render();
   }
@@ -306,7 +315,8 @@ export function renderTimeGatePanel(input: TimeGatePanelInput): void {
   lastInput = input;
   if (isSnapshot) {
     submitted = false;
-    if (dialog !== null) {
+    // 新快照只清「已提交等待态」；提交中的对话框必须保持打开（B-2 第 2 条）。
+    if (dialog !== null && dialog.phase !== 'submitting') {
       dialog = null;
     }
   }
