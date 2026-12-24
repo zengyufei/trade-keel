@@ -1,7 +1,7 @@
 # #209 验证命令输出摘要
 
 运行环境：apps/desktop 目录，sandbox-exec（`(version 1) (deny network*) (allow default)`）；
-采集时间：2026-12-24。
+采集时间：2026-12-24（返工提交，契约 v1.3 序号口径）。
 
 ## 1. npm run typecheck（退出码 0）
 ```
@@ -13,9 +13,9 @@
 
 ## 2. npm test（退出码 0）
 ```
-ℹ tests 918
+ℹ tests 919
 ℹ suites 0
-ℹ pass 918
+ℹ pass 919
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
@@ -25,6 +25,8 @@
 存储边界扫描结果：0 违规
 交易边界扫描结果：0 违规
 ```
+
+新增用例：trade-protection-audit.test.mjs 的「序号回归：作用域内审计事件超过 1000 条后 seq 仍按 max(rowid)+1 递增，不产生重复 event_id」（15 条用例全部通过）。
 
 ## 3. npm run evidence:marker（退出码 0）
 ```

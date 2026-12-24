@@ -1,14 +1,13 @@
 # #209 验收证据包（REQ-G-06）
 
 - 事项：trade-keel #209《[T2] 保护管理操作入口与调用级追溯要素（REQ-T2-14 遗留 G2）》
-- 实现契约：`/tmp/archbot-209-implementation-contract.md` **v1.2**（sha256 `675546a09db29a233e4ab36af4dee37e61fafb11a7995c59500d826cdd7f2898`，239 行，2026-12-24 冻结）
+- 实现契约：`/tmp/archbot-209-implementation-contract.md` **v1.3**（sha256 `9056064ed04404c0fff0fe8c65295277bf896e9654725fff5635b328d6927dcb`，269 行，2026-12-24 冻结；v1.3 补强 §3.4 序号口径与 §4 仓储只读能力）
 - 基线 / 父提交：`7e4a16ed43ba9e04bad234ed9a32d6c436aa2430`（= `origin/main`，#208 已由 PR #222 合入）
 - 分支：`zengyufei/trade-keel-209-protection-audit`（单父链，未 rebase / squash / 折叠）
 
-> 提交身份回填：父提交 `7e4a16ed43ba9e04bad234ed9a32d6c436aa2430`；工作分支
-> `zengyufei/trade-keel-209-protection-audit`；本实现提交的 **head / tree** 实测值记在交付回报里
-> （提交无法自含自身哈希，故不在本文件内回填）；文件清单与逐文件行数变化见第 10 节，
-> 均为 `git diff --numstat` 实测。
+> 提交链：`7e4a16ed`（基线）→ `ebc5e506`（实现提交）→ **返工提交（v1.3 序号口径）**。
+> 返工提交父为 `ebc5e5064eff9e0ee6f7598663fc30ad117bdde1`；本次返工的 head / tree 实测值记在交付回报里
+> （提交无法自含自身哈希）。文件清单与逐文件行数变化见第 10 节，均为 `git diff --numstat` 实测。
 
 ---
 
@@ -19,10 +18,11 @@
 | 命令 | 退出码 | 实测结果 |
 | :--- | :--- | :--- |
 | `npm run typecheck` | 0 | `tsc -p tsconfig.json --noEmit` 无输出（0 错误） |
-| `npm test` | 0 | build + `node --test test/*.test.mjs`：**tests 918 / pass 918 / fail 0 / skipped 0**；`scan:ipc` 0 违规；`scan:storage` 0 违规；`scan:trade` 0 违规 |
+| `npm test` | 0 | build + `node --test test/*.test.mjs`：**tests 919 / pass 919 / fail 0 / skipped 0**；`scan:ipc` 0 违规；`scan:storage` 0 违规；`scan:trade` 0 违规 |
 | `npm run evidence:marker` | 0 | 合成标记未出现在快照、IPC 错误、主进程日志与渲染进程 DOM 文本中 |
 
-- 基线（#208 收口后）为 904/904；本票新增 14 条用例（`test/trade-protection-audit.test.mjs`），总数 **918 ≥ 904**，新增用例只增不减。
+- 基线（#208 收口后）为 904/904；本票新增 **15** 条用例（`test/trade-protection-audit.test.mjs`：
+  A-01…A-14 + v1.3 序号回归 1 条），总数 **919 ≥ 918 ≥ 904**，新增用例只增不减。
 - 详细输出摘要见 `test-summary.txt`（同目录）。
 
 ## 2. 配置与迁移（**无迁移**）
@@ -42,7 +42,7 @@ npm run build
 node --test test/trade-protection-audit.test.mjs
 ```
 
-输出：`tests 14 / pass 14 / fail 0`（A-01…A-14 各一条用例，见第 5 节）。
+输出：`tests 15 / pass 15 / fail 0`（A-01…A-14 各一条用例 + 序号回归 1 条，见第 5 节）。
 
 ### 3.2 策略回放里的真实审计事件（生产路径）
 
@@ -88,8 +88,8 @@ repository.listAuditEvents(scope, { request_id: '<标识>' })   # ORDER BY julia
 
 ## 4. 测试摘要（真实数字）
 
-- `npm test`：**918 / 918 通过，0 失败，0 跳过**（基线 904 → 本票 +14）。
-- 新增用例文件：`apps/desktop/test/trade-protection-audit.test.mjs`（14 条：A-01…A-14）。
+- `npm test`：**919 / 919 通过，0 失败，0 跳过**（918 → 本次返工 +1 条序号回归用例）。
+- 新增用例文件：`apps/desktop/test/trade-protection-audit.test.mjs`（15 条：A-01…A-14 + 序号回归 1 条）。
 - 既有测试文件机械适配：`trade-protection.test.mjs`（17 处调用点）、`trade-issue-62.test.mjs`（20 处）、
   `trade-recovery.test.mjs`（8 处）、`trade-strategy-a-v01.test.mjs`（6 处）——见第 6 节清单。
 - 三条静态扫描各 **0 违规**；`evidence:marker` 退出码 **0**；`typecheck` 退出码 **0**。
@@ -111,7 +111,8 @@ repository.listAuditEvents(scope, { request_id: '<标识>' })   # ORDER BY julia
 | A-11 检索与重放 / 模式账户隔离 | 通过 | A-11：同一标识 3 条事件按 ensure→tighten→retire 顺序返回且 `before_state` 与上一条 `after_state` 逐条相接；跨账户、跨模式检索为空；跨域写抛 `trade_scope_violation` | 直接 |
 | A-12 无绕过 | 通过 | A-12：`protection.ts` 无审计表字面量、无插入 / 删除 / 更新语句；审计表仍 13 列；`reason_code` 恒 `null` | 直接 |
 | A-13 actor 归属 | 通过 | A-13：三个策略回放模块实测产出 `strategy_a` / `strategy_b`（见 3.2）；静态检查三个模块无 `system` / `user` actor；本票未新增 `system` / `user` 事件 | 直接 |
-| A-14 回归与门禁 | 通过 | A-14：只收紧不放宽、数量不超已对清成交量、终态不复活、字段未变不重复记事件；`typecheck` 0；`npm test` 918/918 fail 0（≥904）；三扫描各 0；`evidence:marker` 0 | 直接 |
+| A-14 回归与门禁 | 通过 | A-14：只收紧不放宽、数量不超已对清成交量、终态不复活、字段未变不重复记事件；`typecheck` 0；`npm test` 919/919 fail 0（≥918 ≥904）；三扫描各 0；`evidence:marker` 0 | 直接 |
+| 序号回归（v1.3 §3.4 补强） | 通过 | `trade-protection-audit.test.mjs`「序号回归」：同作用域审计事件 1200 条 + 另一作用域 5 条（制造 `rowid` 间隙）后，`ensure` 事件 id 为 `protection.update:<pid>:1206`、`tighten` 事件 id 为 `protection.update:<pid>:1207`（= 该作用域 `max(rowid)+1`，**未被 1000 条分页上限截断**），两条 id 互不相同，保护行已收紧到 `97.00000000`（后续变更成功落库）；用旧的「条数 + 1」实现复跑该用例**报错失败**（实测），确认其为真回归用例 | 直接 |
 | E-01 证据包 | 通过 | 本文件 `output/issue-209/verification.md`（六项齐全：运行命令、配置迁移、演示步骤、测试摘要、已知问题、本版不做清单） | 直接 |
 
 ## 6. 14 处生产保护调用点（actor 与标识来源）
@@ -168,15 +169,20 @@ actor 由**调用方**显式给出（`ProtectionManager` 不推断）；三个�
 
 1. **策略回放库内会出现保护审计事件**：策略回放是既有回放路径的副作用，回放库（临时 SQLite）里现在会多出
    `action='protection.update'` 的行。属预期行为（契约 §10 待定项④要求在「已知问题」中列明），不影响回放结论。
-2. **审计事件序号 `seq` 的取数方式**：契约 §3.4 要求 `seq = 该作用域内审计事件表的 max(rowid)+1`，
-   但 §4 又限定 `repository.ts` 只允许新增只读 `inTransaction()`，且 A-12 禁止 `protection.ts` 出现裸 SQL 与
-   审计表字面量——因此实现改为**在该事务内读取该作用域的审计事件条数 + 1**。该表只追加、不删除，
-   `rowid` 单调递增且回滚不消耗，故二者等价；代价是读取受既有 `listAuditEvents` 分页上限（1000 条）约束，
-   单作用域事件数超过 1000 时序号可能重复（此时事件 id 冲突会**抛错暴露**，不会静默丢事件）。
+2. **审计事件序号 `seq` 的取数方式（v1.3 补强后已闭合）**：契约 §3.4 要求 `seq = 该作用域内 max(rowid)+1`，
+   且**不得受列表分页上限截断**。v1.1 之前的实现用「作用域内条数 + 1」（经 `listAuditEvents` 读取，
+   上限 1000）近似，v1.3 复核**不认可**该近似（`rowid` 全表单调递增、跨作用域有间隙，两者不等价；
+   且计数触顶即截断 → 序号停滞 → 同一保护第二次变更生成相同 `event_id` → 主键冲突 → 保护写入整体失败）。
+   现按 v1.3 在 `TradeRepository` 新增**只读**方法 `maxAuditEventRowId(scope)`（SQL 留在仓储层，
+   `protection.ts` 内仍无审计表字面量 / 裸 SQL），`nextAuditSeq` 改用该取数源 + 1，
+   并由一条专门的回归用例直接证据化（见第 5 节「序号回归」行）。
+   说明：回归用例的造数**全部经仓储强写入口 `TradeRepository.appendAuditEvent`**（未直插审计表、
+   未 mock 仓储写路径），只用于制造「同作用域 > 1000 条」与「跨作用域 `rowid` 间隙」两个前置条件，
+   不构成生产绕过。
 3. **Electron 真机打包 / GUI 演示不在本票验证面**：本票无界面与 preload 改动（契约 §10 待定项④）。
 4. **两个测试文件曾不在契约白名单**：契约 v1.1 §4 只列了两个测试文件，v1.2 §12.2 已把
    `test/trade-recovery.test.mjs` 与 `test/trade-strategy-a-v01.test.mjs` 补入白名单并授权机械适配；
-   本票按 v1.2 执行。
+   v1.3 沿用。本票按 v1.2 / v1.3 执行。
 5. **`protectionIntentId` 依赖开仓订单**：若某持仓**没有**任何开仓订单（只由外部直接写入持仓行），
    标识解析返回 `null`，保护写入将因缺标识而 fail closed（`trade_invalid_argument`）。当前三个策略回放模块
    的持仓均来自执行器建单（有外键保证意图已建立），实测未触发该分支。
@@ -190,26 +196,45 @@ actor 由**调用方**显式给出（`ProtectionManager` 不推断）；三个�
 - 不接实盘 / 交易所写请求；不写真实凭证、真实账户数据；证据包内不含 DB 绝对路径。
 - 不新增用户侧入口相关的预埋字段、不顺手加通道。
 
+## 9.1 v1.3 返工说明（序号口径）
+
+复核裁定：①（`trade-protection.test.mjs` 断言语义变更）认可、③（`trade-recovery` 实为 8 处）认可，
+均**不需再改**；②（`seq` 取数口径）**不认可，需最小返工**。本次返工只做 ②：
+
+| 项 | 返工前（v1.2 实现） | 返工后（v1.3） |
+| :--- | :--- | :--- |
+| 取数方式 | `listAuditEvents(scope, { limit: 1000 }).length + 1`（**分页上限会截断**） | `repository.maxAuditEventRowId(scope) + 1`（`MAX(rowid)`，**不受分页上限影响**） |
+| 仓储层改动 | — | 新增**只读** `maxAuditEventRowId(scope)`（`SELECT MAX(rowid) … WHERE mode/account_id`，SQL 留在仓储层） |
+| `protection.ts` 改动 | — | 仅 `nextAuditSeq` 换取数源 + 注释；**仍无审计表字面量、无裸 SQL** |
+| 事件字段语义 | — | **完全不变**（`action` / `entity_type` / `entity_id` / payload 键位 / `reason_code=null` / 不带 `idempotent`） |
+| 回归用例 | 无 | 新增 1 条（见第 5 节「序号回归」行）：同作用域 1200 条 + 跨作用域 5 条间隙 → seq = 1206 / 1207，不重复、后续变更成功落库；用旧实现复跑该用例**失败**（实测），确认为真回归用例 |
+
 ## 10. 白名单与禁区自证
 
-- 改动文件（全部在契约 §4 白名单内）：
+- 改动文件（全部在契约 §4 白名单内），行数变化为**累计**口径（`git diff --numstat 7e4a16ed HEAD`）：
 
-  | 文件 | 行数变化（`git diff --numstat`） |
-  | :--- | :--- |
-  | `apps/desktop/src/trade/protection.ts` | +285 / -4 |
-  | `apps/desktop/src/trade/repository.ts` | +12 / -0（**仅**新增只读 `inTransaction()`） |
-  | `apps/desktop/src/trade/strategy-a-v01.ts` | +29 / -0 |
-  | `apps/desktop/src/trade/strategy-a-v02.ts` | +26 / -0 |
-  | `apps/desktop/src/trade/strategy-b-v01.ts` | +29 / -0 |
-  | `apps/desktop/src/trade/index.ts` | +5 / -0（仅导出新增类型与两个新增函数） |
-  | `apps/desktop/test/trade-protection.test.mjs` | +29 / -2（含第 7 节那一处断言更新） |
-  | `apps/desktop/test/trade-issue-62.test.mjs` | +20 / -0 |
-  | `apps/desktop/test/trade-recovery.test.mjs` | +8 / -0 |
-  | `apps/desktop/test/trade-strategy-a-v01.test.mjs` | +6 / -0 |
-  | `apps/desktop/test/trade-protection-audit.test.mjs` | 新增 875 行（A-01…A-14） |
-  | `output/issue-209/verification.md`、`output/issue-209/test-summary.txt` | 新增（本证据包） |
+  | 文件 | 累计行数变化 | 其中本次返工（v1.3） |
+  | :--- | :--- | :--- |
+  | `apps/desktop/src/trade/protection.ts` | +285 / -4 | +5 / -5（`nextAuditSeq` 改取数源 + 注释） |
+  | `apps/desktop/src/trade/repository.ts` | +39 / -0（**仅**新增两个只读方法：`inTransaction()`、`maxAuditEventRowId()`） | +27 / -0（新增 `maxAuditEventRowId()`） |
+  | `apps/desktop/src/trade/strategy-a-v01.ts` | +29 / -0 | 0 |
+  | `apps/desktop/src/trade/strategy-a-v02.ts` | +26 / -0 | 0 |
+  | `apps/desktop/src/trade/strategy-b-v01.ts` | +29 / -0 | 0 |
+  | `apps/desktop/src/trade/index.ts` | +5 / -0（仅导出新增类型与两个新增函数） | 0 |
+  | `apps/desktop/test/trade-protection.test.mjs` | +29 / -2（含第 7 节那一处断言更新） | 0 |
+  | `apps/desktop/test/trade-issue-62.test.mjs` | +20 / -0 | 0 |
+  | `apps/desktop/test/trade-recovery.test.mjs` | +8 / -0 | 0 |
+  | `apps/desktop/test/trade-strategy-a-v01.test.mjs` | +6 / -0 | 0 |
+  | `apps/desktop/test/trade-protection-audit.test.mjs` | 新增 979 行（A-01…A-14 + 序号回归） | +104 / -0（序号回归用例） |
+  | `output/issue-209/verification.md`、`output/issue-209/test-summary.txt` | 本证据包 | 证据更新 |
 
+- 本次返工的改动**仅限**契约 §4 白名单内的三个文件 + 证据包：
+  `apps/desktop/src/trade/repository.ts`、`apps/desktop/src/trade/protection.ts`、
+  `apps/desktop/test/trade-protection-audit.test.mjs`、`output/issue-209/**`；
+  未改接口签名、未改事件字段语义（`action` / `entity_type` / `entity_id` / payload 键位 /
+  `reason_code=null` / 不带 `idempotent` 均不变）、未改 `appendAuditEvent` 语义与既有 SQL、
+  未改 `writeTransaction`。
 - 禁区（`renderer/**`、`preload/**`、`main/**`、`trade/trade-ipc-contract.ts`、`storage/**`、`migrations.ts`、
   `docs/**`、`AGENTS.md`、`strategy-a-entry.ts` / `strategy-b-entry.ts`、其它 `trade/` 模块、其它策略文件）
-  **零改动**：`git diff --stat` 输出中不含上述任何路径。
+  **零改动**：`git diff --stat 7e4a16ed HEAD -- <禁区路径>` 实测为 0 行（见交付回报的实测命令与输出）。
 - 无新增 IPC 通道、无新增领域码、无迁移、无表结构变更。

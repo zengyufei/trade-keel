@@ -873,3 +873,107 @@ test('A-14 回归：只收紧不放宽、数量不超已对清成交量、终态
   assert.equal(revived.state, 'canceled', '终态保护不得复活');
   assert.equal(eventsByRequest(repository, 'test:trade-protection-audit:a14_revive').length, 0);
 });
+
+// ------------------------------------------- 序号回归（契约 v1.3 §3.4 补强）
+
+/**
+ * 审计事件序号必须取「该作用域内 `max(rowid)+1`」，**不得**用「作用域内条数 + 1」。
+ *
+ * 造数全部经仓储的强写入口 `TradeRepository.appendAuditEvent`（不直插审计表、
+ * 不 mock 仓储写路径）：
+ *
+ * - 另一个作用域先写 5 条 → 在**全表** `rowid` 上制造间隙（`rowid` 跨作用域有间隙，
+ *   因此「条数 + 1」与「`max(rowid)` + 1」在多作用域下本就不相等）；
+ * - 本作用域再写 1200 条 → **超过** `listAuditEvents` 的分页上限
+ *   （`DEFAULT_LIST_LIMIT=200` / `MAX_LIST_LIMIT=1000`），若按「条数 + 1」取值，
+ *   计数会被截断在 1000，序号停滞 → 同一保护的第二次变更生成相同 `event_id`
+ *   → 主键冲突 → 保护写入整体失败。
+ */
+test('序号回归：作用域内审计事件超过 1000 条后 seq 仍按 max(rowid)+1 递增，不产生重复 event_id', () => {
+  const { driver, repository } = openScope();
+  const otherAccount = new TradeRepository(driver, OTHER_ACCOUNT_SCOPE);
+
+  const bulkEvent = (scope, eventId, entityId) => ({
+    event_id: eventId,
+    occurred_at: '2026-12-24T00:00:00Z',
+    actor: 'strategy_a',
+    action: 'test.bulk',
+    entity_type: 'test_bulk',
+    entity_id: entityId,
+    request_id: 'test:trade-protection-audit:a15-bulk',
+    before_state: null,
+    after_state: null,
+    reason_code: null,
+    payload: null,
+  });
+
+  // (1) 另一个作用域 5 条：制造 rowid 间隙。
+  for (let index = 1; index <= 5; index += 1) {
+    otherAccount.appendAuditEvent(
+      OTHER_ACCOUNT_SCOPE,
+      bulkEvent(OTHER_ACCOUNT_SCOPE, `test.bulk.other:${index}`, `other-${index}`),
+    );
+  }
+  // (2) 本作用域 1200 条：超过列表分页上限。
+  repository.writeTransaction(() => {
+    for (let index = 1; index <= 1200; index += 1) {
+      repository.appendAuditEvent(
+        SCOPE,
+        bulkEvent(SCOPE, `test.bulk.same:${index}`, `same-${index}`),
+      );
+    }
+  });
+
+  const scopeEventCount = driver.get(
+    'SELECT COUNT(*) AS count FROM audit_events WHERE mode = ? AND account_id = ?',
+    [SCOPE.mode, SCOPE.account_id],
+  ).count;
+  assert.ok(scopeEventCount > 1000, '前置条件：同作用域审计事件数已超过 1000');
+  assert.equal(
+    repository.listAuditEvents(SCOPE, { limit: 1000 }).length,
+    1000,
+    '列表读取确实被分页上限截断（这正是序号不得由条数推导的原因）',
+  );
+
+  seedEntry(repository, { clientOrderId: 'ord-a15', intent_id: 'intent_a15' });
+  const manager = new ProtectionManager(repository, createSqlProtectionEvidence(driver));
+  const position = positionOf(repository);
+
+  const created = manager.ensure({
+    scope: SCOPE,
+    position,
+    kind: 'stop_loss',
+    trigger_price: '95',
+    now: '2026-12-24T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection-audit:a15-ensure' },
+  });
+  // 同一保护的第二次变更：必须仍然成功落库（不得因 event_id 重复而失败）。
+  const tightened = manager.tighten({
+    scope: SCOPE,
+    position_id: position.position_id,
+    kind: 'stop_loss',
+    direction: 'long',
+    candidate_trigger_price: '97',
+    now: '2026-12-24T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection-audit:a15-tighten' },
+  });
+  assert.equal(tightened.applied, true);
+
+  // 序号 = 该作用域内 max(rowid)+1 = 5（其它作用域）+ 1200（本作用域）+ 1 = 1206。
+  const ensureEvent = eventsByRequest(repository, 'test:trade-protection-audit:a15-ensure')[0];
+  const tightenEvent = eventsByRequest(repository, 'test:trade-protection-audit:a15-tighten')[0];
+  assert.equal(ensureEvent.event_id, `protection.update:${created.protection_id}:1206`);
+  assert.equal(tightenEvent.event_id, `protection.update:${created.protection_id}:1207`);
+  assert.notEqual(ensureEvent.event_id, tightenEvent.event_id, '不得产生重复 event_id');
+  assert.equal(
+    repository
+      .listAuditEvents(SCOPE, { entity_type: 'protection', entity_id: created.protection_id })
+      .length,
+    2,
+  );
+  assert.equal(
+    repository.getProtection(SCOPE, created.protection_id).trigger_price,
+    '97.00000000',
+    '后续变更必须成功落库',
+  );
+});

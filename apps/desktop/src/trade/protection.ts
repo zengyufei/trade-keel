@@ -1501,14 +1501,14 @@ export class ProtectionManager {
   }
 
   /**
-   * 下一个审计事件序号：该作用域内审计事件数 + 1（**在写事务内读取**）。
+   * 下一个审计事件序号：该作用域内审计事件的 `max(rowid) + 1`（**在写事务内读取**）。
    *
-   * 审计事件表只追加、不删除，`rowid` 单调递增且回滚不消耗，
-   * 因此「作用域内事件数 + 1」等价于契约 §3.4 的 `max(rowid) + 1`。
+   * 取数源是仓储层的只读方法 `maxAuditEventRowId`：**不受任何列表分页上限影响**，
+   * 且与契约 §3.4 的口径逐字一致（不能用「作用域内条数 + 1」替代——条数会被分页上限
+   * 截断导致序号停滞，也会因 `rowid` 跨作用域有间隙而不等价）。
    */
   private nextAuditSeq(scope: TradeScope): string {
-    const events = this.repository.listAuditEvents(scope, { limit: 1000 });
-    return String(events.length + 1);
+    return String(this.repository.maxAuditEventRowId(scope) + 1);
   }
 
   private readEvidence(

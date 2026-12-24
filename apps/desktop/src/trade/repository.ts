@@ -254,6 +254,33 @@ export class TradeRepository {
     return port.inTransaction === true;
   }
 
+  /**
+   * 该作用域内审计事件的**最大 `rowid`**（只读；无行时返回 0）。
+   *
+   * 用途：审计事件序号（`seq`）必须取「该作用域内 `max(rowid)+1`」
+   * （契约 §3.4）。**不能用「作用域内条数 + 1」替代**：
+   *
+   * - `rowid` 是**全表**单调递增的，跨作用域之间存在间隙，因此
+   *   「条数 + 1」与「`max(rowid)` + 1」在多作用域下并不相等；
+   * - 条数读取受列表分页上限约束（`DEFAULT_LIST_LIMIT` / `MAX_LIST_LIMIT`），
+   *   一旦触顶即被截断，序号会停滞 → 同一实体的第二次变更生成相同 `event_id`
+   *   → 主键冲突 → 业务写入整体失败。
+   *
+   * 本方法按作用域过滤并直接取 `MAX(rowid)`，**不受任何分页上限影响**，
+   * 且只读、不改 `appendAuditEvent` 语义与既有 SQL。
+   */
+  maxAuditEventRowId(scope: TradeScope): number {
+    this.assertScope(scope);
+    const row = this.db.get<{ readonly rowid: number | null }>(
+      `SELECT MAX(rowid) AS rowid FROM audit_events WHERE mode = ? AND account_id = ?`,
+      [this.boundScope.mode, this.boundScope.account_id],
+    );
+    if (row === undefined || row.rowid === null) {
+      return 0;
+    }
+    return Number(row.rowid);
+  }
+
   appendAuditEvent(scope: TradeScope, input: Omit<AuditEventRow, keyof TradeScope>,
     options: { readonly idempotent?: boolean } = {}): void {
     this.assertScope(scope);
