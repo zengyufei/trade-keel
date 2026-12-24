@@ -272,3 +272,13 @@ node --test test/trade-audit-paths.test.mjs test/trade-audit-entry-parity.test.m
 - 禁区（`migrations.ts` / `manual-desk.ts` / `protection.ts` / `capital-budget.ts` / `strategy-a-entry.ts` / `strategy-b-entry.ts` / `auto-open-owner.ts` / `instrument-authorization.ts` / `account-risk-state.ts` / `time-gate-service.ts` / `src/main/**` / `renderer/**` / `preload/**` / `docs/architecture/**` / `contracts/**`）：零改动。
 - `src/trade/audit-event-rules.ts`：零 import（含零类型 import），无 `node:` / `electron` / `fs` / `fetch(` / `process.` / `WebSocket` 等 `scan-trade-boundary` 禁止项。
 - 工作树干净（无未跟踪改动、无临时依赖链接残留）。
+
+## 提交身份回填（G6）
+
+实现提交 head / tree / 父提交（本地提交，不 push、不建 PR、不关票）：
+
+- 实现提交 head：`6aa0df43be688ff0117884f0f1ef4caf3954b60c`
+- 实现提交 tree：`fab059ec6955fde72ad5dd003ebabab5dbf7a1cb`
+- 实现提交父提交：`8c8c2ed010ab9b67cfc506a755949dab6d88ead5`（= 基线 `origin/main`）
+
+本回填提交只改证据包的身份行，不改代码内容。
