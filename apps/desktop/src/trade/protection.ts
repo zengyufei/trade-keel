@@ -28,6 +28,7 @@ import { TradeError } from './errors';
 import { parseInstrument } from './instrument-authorization';
 import { assertScope, type TradeScope } from './modes';
 import type {
+  AuditEventRow,
   FillRow,
   OrderRow,
   PositionRow,
@@ -562,6 +563,8 @@ export interface ProtectionTightenRequest {
   /** `trailing_stop` 必填：最新成交价，用于「候选仍在正确一侧」判定。 */
   readonly last_fill_price?: string;
   readonly now: string;
+  /** 必填审计上下文（操作者 + 关联请求标识）。 */
+  readonly audit: ProtectionAuditContext;
 }
 
 export interface ProtectionTightenOutcome {
@@ -779,6 +782,175 @@ export function createSqlProtectionEvidence(port: TradeSqlPort): ProtectionEvide
   };
 }
 
+// ------------------------------------------------------------------ 审计上下文
+
+/**
+ * 保护写入的**必填**审计上下文（#209 契约 §3.1 / §5.1）。
+ *
+ * - `actor`：操作者。**由调用方显式给出**，管理器不推断（策略 A 回放给
+ *   `'strategy_a'`，策略 B 回放给 `'strategy_b'`；`'system'` / `'user'` 本票无调用点）。
+ * - `request_id` / `intent_id`：至少给一个。真实请求标识优先（`'request'`）；
+ *   缺失时按 G6 用**已建立且可回查**的客户端意图标识兜底（`'intent_fallback'`）。
+ *
+ * 两个标识都缺或都为空白 → `trade_invalid_argument { field: 'request_id' }`，
+ * 且失败**先于任何仓储写**（fail closed）。
+ */
+export interface ProtectionAuditContext {
+  readonly actor: 'user' | 'system' | 'strategy_a' | 'strategy_b';
+  /** 真实请求标识；与 `intent_id` 至少给一个。 */
+  readonly request_id?: string;
+  /** G6 兜底：真实请求标识缺失时，用已建立且可回查的客户端意图标识。 */
+  readonly intent_id?: string;
+}
+
+/** 保护写入的四种操作（`payload.operation` 取值）。 */
+export type ProtectionAuditOperation = 'ensure' | 'tighten' | 'transition' | 'retire';
+
+/**
+ * 标识来源（`payload.request_id_kind` 取值）。
+ *
+ * 取值集合与 `audit-event-rules.ts` 的白名单一致：`'request'`（真实请求标识）
+ * / `'intent_fallback'`（意图标识兜底）。
+ */
+export type ProtectionRequestIdKind = 'request' | 'intent_fallback';
+
+/** 归一后的审计要素（内部用）。 */
+interface ResolvedProtectionAudit {
+  readonly actor: 'user' | 'system' | 'strategy_a' | 'strategy_b';
+  readonly request_id: string;
+  readonly request_id_kind: ProtectionRequestIdKind;
+}
+
+function invalidProtectionAudit(message: string): TradeError {
+  // 错误类型与字段名按契约 §5.1 / §6 冻结：参数层码，`{ field: 'request_id' }`。
+  return new TradeError('trade_invalid_argument', message, { field: 'request_id' });
+}
+
+/**
+ * 归一审计上下文（纯函数）。
+ *
+ * - 上下文缺失 / 非对象 / 两个标识都缺或都为空白 / `actor` 非法 →
+ *   `trade_invalid_argument { field: 'request_id' }`；
+ * - 两者都给 → 取 `request_id`，`request_id_kind='request'`；
+ * - 只给 `request_id` → `'request'`；只给 `intent_id` → `'intent_fallback'`。
+ *
+ * 不得臆造标识，也不得用实体标识（`protection_id` / `position_id` /
+ * `client_order_id`）顶替——那由调用方负责，本函数只做校验与归一。
+ */
+export function resolveProtectionAudit(
+  context: ProtectionAuditContext | null | undefined,
+): ResolvedProtectionAudit {
+  if (context === null || context === undefined || typeof context !== 'object') {
+    throw invalidProtectionAudit('保护写入缺少审计上下文');
+  }
+  const requestId = typeof context.request_id === 'string' ? context.request_id.trim() : '';
+  const intentId = typeof context.intent_id === 'string' ? context.intent_id.trim() : '';
+  if (requestId === '' && intentId === '') {
+    throw invalidProtectionAudit('保护写入缺少可回查的请求标识');
+  }
+  const actor = context.actor;
+  if (actor !== 'user' && actor !== 'system' && actor !== 'strategy_a' && actor !== 'strategy_b') {
+    throw invalidProtectionAudit('保护写入的审计操作者非法');
+  }
+  return requestId !== ''
+    ? { actor, request_id: requestId, request_id_kind: 'request' }
+    : { actor, request_id: intentId, request_id_kind: 'intent_fallback' };
+}
+
+/**
+ * 解析该持仓所属的**已建立且可回查**客户端意图标识（G6 兜底来源）。
+ *
+ * 取该持仓**开仓订单**的 `intent_id`：`orders.intent_id` 是指向
+ * `order_intents (mode, account_id, client_intent_id)` 的外键，建单与建意图同事务，
+ * 因此该标识必然已建立且可回查（可经 `orders` / `order_intents` 回查）。
+ *
+ * 找不到开仓订单时返回 `null`：**调用方不得臆造标识**，也不得用 `protection_id` /
+ * `position_id` / `client_order_id` 顶替（契约 §3.1 / §5.2）。
+ */
+export function protectionIntentId(
+  repository: TradeRepository,
+  scope: TradeScope,
+  position_id: string,
+): string | null {
+  const position = repository.getPosition(scope, position_id);
+  if (position === undefined) {
+    return null;
+  }
+  const entrySide =
+    position.direction === 'long' ? 'buy' : position.direction === 'short' ? 'sell' : null;
+  const orders = repository
+    .listAllOrders(scope)
+    .filter(order => order.instId === position.instId);
+  const opening =
+    entrySide === null ? orders[0] : orders.find(order => order.side === entrySide);
+  return opening === undefined ? null : opening.intent_id;
+}
+
+/** 保护行的业务字段快照（`before_state` / `after_state`）。 */
+function protectionStateSnapshot(row: ProtectionRow): string {
+  return JSON.stringify({
+    state: row.state,
+    trigger_price: row.trigger_price,
+    quantity: row.quantity,
+    kind: row.kind,
+    position_id: row.position_id,
+  });
+}
+
+/**
+ * 业务字段是否真的变了。
+ *
+ * 只比较五个业务字段（`state` / `trigger_price` / `quantity` / `kind` /
+ * `position_id`）；**仅 `updated_at` 变化不算变更**，因此重复 `ensure`（字段未变）
+ * 不产生重复事件（契约 §3.3 的幂等性质）。
+ */
+function protectionBusinessFieldsChanged(
+  before: ProtectionRow | null,
+  after: ProtectionRow,
+): boolean {
+  if (before === null) {
+    return true;
+  }
+  return (
+    before.state !== after.state ||
+    before.trigger_price !== after.trigger_price ||
+    before.quantity !== after.quantity ||
+    before.kind !== after.kind ||
+    before.position_id !== after.position_id
+  );
+}
+
+/** `protection.update` 事件（写入口唯一：`TradeRepository.appendAuditEvent`）。 */
+function buildProtectionUpdateAuditEvent(input: {
+  readonly operation: ProtectionAuditOperation;
+  readonly protection_id: string;
+  readonly seq: string;
+  readonly occurred_at: string;
+  readonly audit: ResolvedProtectionAudit;
+  readonly before: ProtectionRow | null;
+  readonly after: ProtectionRow;
+}): Omit<AuditEventRow, keyof TradeScope> {
+  return {
+    event_id: `protection.update:${input.protection_id}:${input.seq}`,
+    occurred_at: input.occurred_at,
+    actor: input.audit.actor,
+    action: 'protection.update',
+    entity_type: 'protection',
+    entity_id: input.protection_id,
+    request_id: input.audit.request_id,
+    before_state: input.before === null ? null : protectionStateSnapshot(input.before),
+    after_state: protectionStateSnapshot(input.after),
+    reason_code: null,
+    payload: JSON.stringify({
+      operation: input.operation,
+      request_id_kind: input.audit.request_id_kind,
+      kind: input.after.kind,
+      position_id: input.after.position_id,
+      applied: true,
+    }),
+  };
+}
+
 // ------------------------------------------------------------------ 保护管理
 
 export interface ProtectionEnsureRequest {
@@ -788,6 +960,8 @@ export interface ProtectionEnsureRequest {
   /** 新建时的触发价；已存在的保护**不会**被改触发价（那是 `tighten` 的职责）。 */
   readonly trigger_price: string;
   readonly now: string;
+  /** 必填审计上下文（操作者 + 关联请求标识）。 */
+  readonly audit: ProtectionAuditContext;
 }
 
 export interface ProtectionEnsureOutcome {
@@ -813,6 +987,8 @@ export interface ProtectionTransitionRequest {
   readonly protection_id: string;
   readonly to: ProtectionState;
   readonly now: string;
+  /** 必填审计上下文（操作者 + 关联请求标识）。 */
+  readonly audit: ProtectionAuditContext;
 }
 
 export interface ProtectionRetireRequest {
@@ -822,6 +998,8 @@ export interface ProtectionRetireRequest {
   /** 风险退出用 `triggered`；普通全平/撤单用 `canceled`。 */
   readonly to: 'triggered' | 'canceled';
   readonly now: string;
+  /** 必填审计上下文（操作者 + 关联请求标识）。 */
+  readonly audit: ProtectionAuditContext;
 }
 
 export interface ProtectionRetireOutcome {
@@ -887,6 +1065,8 @@ export class ProtectionManager {
    */
   ensure(request: ProtectionEnsureRequest): ProtectionEnsureOutcome {
     const { scope, position, kind } = request;
+    // 审计要素先于**任何**仓储调用校验（fail closed，契约 §6）。
+    const audit = resolveProtectionAudit(request.audit);
     this.repository.assertScope(scope);
     assertScope({ mode: position.mode as TradeScope['mode'], account_id: position.account_id }, scope);
     const confirmationSource = localConfirmationSourceForMode(scope.mode);
@@ -1029,7 +1209,17 @@ export class ProtectionManager {
       created_at: existing === undefined ? request.now : existing.created_at,
       updated_at: request.now,
     };
-    this.repository.upsertProtection(scope, row);
+    this.writeProtectionWithAudit({
+      scope,
+      operation: 'ensure',
+      audit,
+      occurred_at: request.now,
+      before: existing ?? null,
+      after: row,
+      write: () => {
+        this.repository.upsertProtection(scope, row);
+      },
+    });
 
     const coverage = computeCoverage(filled, coveredQuantity);
     return {
@@ -1056,6 +1246,8 @@ export class ProtectionManager {
    */
   tighten(request: ProtectionTightenRequest): ProtectionTightenOutcome {
     const { scope } = request;
+    // 审计要素先于**任何**仓储调用校验（fail closed，契约 §6）。
+    const audit = resolveProtectionAudit(request.audit);
     this.repository.assertScope(scope);
     const position = this.repository.getPosition(scope, request.position_id);
     if (position === undefined) {
@@ -1115,7 +1307,17 @@ export class ProtectionManager {
       trigger_price: Decimal.parse(request.candidate_trigger_price).toString(),
       updated_at: request.now,
     };
-    this.repository.upsertProtection(scope, updated);
+    this.writeProtectionWithAudit({
+      scope,
+      operation: 'tighten',
+      audit,
+      occurred_at: request.now,
+      before: existing,
+      after: updated,
+      write: () => {
+        this.repository.upsertProtection(scope, updated);
+      },
+    });
     return {
       decision: 'tightened',
       applied: true,
@@ -1129,6 +1331,8 @@ export class ProtectionManager {
   /** 推进保护状态（`pending/active → failed/canceled` 等）。 */
   transition(request: ProtectionTransitionRequest): ProtectionRow {
     const { scope } = request;
+    // 审计要素先于**任何**仓储调用校验（fail closed，契约 §6）。
+    const audit = resolveProtectionAudit(request.audit);
     this.repository.assertScope(scope);
     const existing = this.repository.getProtection(scope, request.protection_id);
     if (existing === undefined) {
@@ -1138,7 +1342,17 @@ export class ProtectionManager {
     }
     assertProtectionTransition(existing.state as ProtectionState, request.to);
     const updated: ProtectionRow = { ...existing, state: request.to, updated_at: request.now };
-    this.repository.upsertProtection(scope, updated);
+    this.writeProtectionWithAudit({
+      scope,
+      operation: 'transition',
+      audit,
+      occurred_at: request.now,
+      before: existing,
+      after: updated,
+      write: () => {
+        this.repository.upsertProtection(scope, updated);
+      },
+    });
     return updated;
   }
 
@@ -1151,6 +1365,8 @@ export class ProtectionManager {
    */
   retire(request: ProtectionRetireRequest): ProtectionRetireOutcome {
     const { scope } = request;
+    // 审计要素先于**任何**仓储调用校验（fail closed，契约 §6）。
+    const audit = resolveProtectionAudit(request.audit);
     this.repository.assertScope(scope);
     const position = this.repository.getPosition(scope, request.position_id);
     if (position === undefined) {
@@ -1221,13 +1437,78 @@ export class ProtectionManager {
       quantity: Decimal.ZERO.toString(),
       updated_at: request.now,
     };
-    this.repository.upsertProtection(scope, updated);
+    this.writeProtectionWithAudit({
+      scope,
+      operation: 'retire',
+      audit,
+      occurred_at: request.now,
+      before: existing,
+      after: updated,
+      write: () => {
+        this.repository.upsertProtection(scope, updated);
+      },
+    });
     return {
       applied: true,
       protection_id: protectionId,
       previous_state: previousState,
       state: targetState,
     };
+  }
+
+  /**
+   * 保护行写入 + 审计事件（**同一事务**，契约 §3.5）。
+   *
+   * - 已在事务内 → 不开嵌套事务（嵌套会被驱动拒绝），直接在当前事务内写；
+   * - 不在事务内 → `repository.writeTransaction(...)` 包裹「写保护行 + 写审计」。
+   *
+   * 只有**实际发生业务字段变更**才写事件（`updated_at` 变化不算），因此
+   * 「未写入结论」（拒绝 / not_found / unchanged / 已有终态行 / 非法迁移）
+   * 一律 0 事件，幂等由此保证。
+   */
+  private writeProtectionWithAudit(input: {
+    readonly scope: TradeScope;
+    readonly operation: ProtectionAuditOperation;
+    readonly audit: ResolvedProtectionAudit;
+    readonly occurred_at: string;
+    readonly before: ProtectionRow | null;
+    readonly after: ProtectionRow;
+    readonly write: () => void;
+  }): void {
+    const body = (): void => {
+      input.write();
+      if (!protectionBusinessFieldsChanged(input.before, input.after)) {
+        return;
+      }
+      this.repository.appendAuditEvent(
+        input.scope,
+        buildProtectionUpdateAuditEvent({
+          operation: input.operation,
+          protection_id: input.after.protection_id,
+          seq: this.nextAuditSeq(input.scope),
+          occurred_at: input.occurred_at,
+          audit: input.audit,
+          before: input.before,
+          after: input.after,
+        }),
+      );
+    };
+    if (this.repository.inTransaction()) {
+      body();
+      return;
+    }
+    this.repository.writeTransaction(body);
+  }
+
+  /**
+   * 下一个审计事件序号：该作用域内审计事件数 + 1（**在写事务内读取**）。
+   *
+   * 审计事件表只追加、不删除，`rowid` 单调递增且回滚不消耗，
+   * 因此「作用域内事件数 + 1」等价于契约 §3.4 的 `max(rowid) + 1`。
+   */
+  private nextAuditSeq(scope: TradeScope): string {
+    const events = this.repository.listAuditEvents(scope, { limit: 1000 });
+    return String(events.length + 1);
   }
 
   private readEvidence(

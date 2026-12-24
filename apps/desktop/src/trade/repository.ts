@@ -242,6 +242,18 @@ export class TradeRepository {
     return body();
   }
 
+  /**
+   * 当前是否已在写事务内（只读）。
+   *
+   * 端口具备事务能力时读驱动的 `inTransaction`（`SqliteDriver` 已暴露）；
+   * 测试替身缺省视为 `false`。用途：调用方据此决定是**复用当前事务**
+   * 还是**新开事务**，避免触发驱动的嵌套事务守卫（`storage_nested_transaction`）。
+   */
+  inTransaction(): boolean {
+    const port = this.db as Partial<TradeTransactionalPort> & { readonly inTransaction?: boolean };
+    return port.inTransaction === true;
+  }
+
   appendAuditEvent(scope: TradeScope, input: Omit<AuditEventRow, keyof TradeScope>,
     options: { readonly idempotent?: boolean } = {}): void {
     this.assertScope(scope);

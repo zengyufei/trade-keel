@@ -163,6 +163,7 @@ test('用例 3：重启恢复 —— 订单/成交/持仓/保护/预算占用与
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:01' },
   });
   seedExitPlan(repository, position.position_id);
   seedRiskState(repository, '2.50000000');
@@ -209,6 +210,7 @@ test('用例 3：恢复只读 —— 不改写订单、成交、持仓、保护�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:02' },
   });
   seedExitPlan(repository, position.position_id);
   seedRiskState(repository, '2.50000000');
@@ -315,6 +317,7 @@ test('用例 3：六条被破坏的不变量逐条标 unknown_state_reconcile_re
       kind: 'stop_loss',
       trigger_price: '95',
       now: '2026-12-07T00:01:00Z',
+      audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:03' },
     });
     const row = repository.getProtection(SCOPE, created.protection_id);
     repository.upsertProtection(SCOPE, { ...row, quantity: '5.00000000' });
@@ -399,6 +402,7 @@ test('正常中间态不是未知：部分成交待继续 / 保护 pending / 退
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:04' },
   });
   repository.upsertProtection(SCOPE, {
     ...repository.getProtection(SCOPE, created.protection_id),
@@ -462,6 +466,7 @@ test('用例 4：幂等 —— 同一份证据重放两次得到相同报告，�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:05' },
   });
   seedExitPlan(repository, position.position_id);
   seedRiskState(repository, '2.50000000');
@@ -490,6 +495,7 @@ test('用例 6：重启后开仓权限仍关闭 —— 新增风险被拒，原�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:06' },
   });
   seedRiskState(repository, '2.50000000');
 
@@ -535,6 +541,7 @@ test('用例 6：未 arm 时减仓 / 撤单 / 保护维护 / 对账复核仍被�
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:07' },
   });
   const report = recoverAfterRestart(driver, SCOPE);
   const gate = new TradingArmGate(SCOPE);
@@ -559,6 +566,7 @@ test('三个原因码不得互相顶替', () => {
       kind: 'stop_loss',
       trigger_price: '95',
       now: '2026-12-07T00:01:00Z',
+      audit: { actor: 'strategy_a', request_id: 'test:trade-recovery:08' },
     });
     const report = recoverAfterRestart(driver, SCOPE);
     const decision = new TradingArmGate(SCOPE).evaluate(report, 'increase_risk');

@@ -10,6 +10,7 @@ import { buildBuyLimitPrice, buildSellLimitPrice, roundStopPrice } from './round
 import {
   ProtectionManager,
   createSqlProtectionEvidence,
+  protectionIntentId,
   reconcileFills,
   replayFills,
   type ProtectionKind,
@@ -1228,6 +1229,14 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
                   kind: 'stop_loss' satisfies ProtectionKind,
                   trigger_price: signal.stop_price,
                   now: signal.submit_time,
+                  // 审计上下文：策略 A 显式给出操作者；请求标识缺失，
+                  // 按 G6 用该持仓开仓订单的已建立意图标识兜底。
+                  audit: {
+                    actor: 'strategy_a',
+                    intent_id:
+                      protectionIntentId(repository, fixture.scope, enteredPosition.position_id) ??
+                      undefined,
+                  },
                 });
               }
               if (enteredPosition !== undefined) {
@@ -1489,6 +1498,11 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
           kind: 'stop_loss' satisfies ProtectionKind,
           to: riskExit ? 'triggered' : 'canceled',
           now,
+          audit: {
+            actor: 'strategy_a',
+            intent_id:
+              protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+          },
         });
         currentPosition = reloaded;
         reconcileExitBook();
@@ -1501,6 +1515,11 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         kind: 'stop_loss' satisfies ProtectionKind,
         trigger_price: currentStop.toString(),
         now,
+        audit: {
+          actor: 'strategy_a',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, reloaded.position_id) ?? undefined,
+        },
       });
       currentStop = Decimal.parse(ensured.trigger_price);
       reconcileExitBook();
@@ -1562,6 +1581,11 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         direction: positionDirection,
         candidate_trigger_price: best.toString(),
         now: eventTime,
+        audit: {
+          actor: 'strategy_a',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+        },
       });
       if (outcome.trigger_price !== null) {
         currentStop = Decimal.parse(outcome.trigger_price);
@@ -1938,6 +1962,11 @@ export function replayStrategyAV01(fixture: ReplayFixture): ReplayOutput {
         kind: 'stop_loss' satisfies ProtectionKind,
         to: 'canceled',
         now: lastEventTime,
+        audit: {
+          actor: 'strategy_a',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+        },
       });
     }
     const finalRowState = stillOpen

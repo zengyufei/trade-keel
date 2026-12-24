@@ -18,6 +18,7 @@ import {
 import {
   ProtectionManager,
   createSqlProtectionEvidence,
+  protectionIntentId,
   reconcileFills,
   replayFills,
   type ProtectionKind,
@@ -1992,6 +1993,14 @@ export function replayStrategyBV01(fixture: StrategyBReplayFixture): StrategyBRe
                     kind: 'stop_loss' satisfies ProtectionKind,
                     trigger_price: triggerSignal.stop_price,
                     now: triggerSignal.submit_time,
+                    // 审计上下文：策略 B 显式给出操作者；请求标识缺失，
+                    // 按 G6 用该持仓开仓订单的已建立意图标识兜底。
+                    audit: {
+                      actor: 'strategy_b',
+                      intent_id:
+                        protectionIntentId(repository, fixture.scope, enteredPosition.position_id) ??
+                        undefined,
+                    },
                   });
                 }
                 if (enteredPosition !== undefined) {
@@ -2224,6 +2233,11 @@ export function replayStrategyBV01(fixture: StrategyBReplayFixture): StrategyBRe
           kind: 'stop_loss' satisfies ProtectionKind,
           to: riskExit ? 'triggered' : 'canceled',
           now,
+          audit: {
+            actor: 'strategy_b',
+            intent_id:
+              protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+          },
         });
         currentPosition = reloaded;
         reconcileExitBook(now);
@@ -2236,6 +2250,11 @@ export function replayStrategyBV01(fixture: StrategyBReplayFixture): StrategyBRe
         kind: 'stop_loss' satisfies ProtectionKind,
         trigger_price: currentStop.toString(),
         now,
+        audit: {
+          actor: 'strategy_b',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, reloaded.position_id) ?? undefined,
+        },
       });
       if (Decimal.parse(ensured.trigger_price).isPositive()) {
         currentStop = Decimal.parse(ensured.trigger_price);
@@ -2284,6 +2303,11 @@ export function replayStrategyBV01(fixture: StrategyBReplayFixture): StrategyBRe
         direction: positionDirection,
         candidate_trigger_price: candidate.toString(),
         now: eventTime,
+        audit: {
+          actor: 'strategy_b',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+        },
       });
       const applied = outcome.applied;
       if (applied && outcome.trigger_price !== null) {
@@ -2747,6 +2771,11 @@ export function replayStrategyBV01(fixture: StrategyBReplayFixture): StrategyBRe
         kind: 'stop_loss' satisfies ProtectionKind,
         to: 'canceled',
         now: lastEventTime,
+        audit: {
+          actor: 'strategy_b',
+          intent_id:
+            protectionIntentId(repository, fixture.scope, positionIdForExit) ?? undefined,
+        },
       });
     }
     syncAllPlans(lastEventTime);

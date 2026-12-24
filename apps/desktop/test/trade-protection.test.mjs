@@ -257,6 +257,7 @@ test('全平收尾时 pending 保护按 canceled 收尾，不伪造 active → t
     kind: 'stop_loss',
     to: 'triggered',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:01' },
   });
   assert.equal(outcome.applied, true);
   assert.equal(outcome.previous_state, 'pending');
@@ -337,6 +338,7 @@ test('用例 4：幂等 —— 同一份成交证据重放两次得到同一个 
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:02' },
   });
   const second = manager.ensure({
     scope: SCOPE,
@@ -344,6 +346,7 @@ test('用例 4：幂等 —— 同一份成交证据重放两次得到同一个 
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:03' },
   });
 
   assert.equal(first.protection_id, second.protection_id);
@@ -380,6 +383,7 @@ test('保护只按已成交量建立：未对清成交不计入保护数量', ()
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:04' },
   });
   // 余量不补单：保护数量只等于实际成交量（3），不是委托量。
   assert.equal(outcome.quantity, '3.00000000');
@@ -443,6 +447,7 @@ test('用例 5：拒绝放宽时保留原保护（不写库）', () => {
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:05' },
   });
   assert.equal(created.trigger_price, '95.00000000');
 
@@ -453,6 +458,7 @@ test('用例 5：拒绝放宽时保留原保护（不写库）', () => {
     direction: 'long',
     candidate_trigger_price: '94',
     now: '2026-12-07T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:06' },
   });
   assert.equal(loosened.decision, 'rejected_would_loosen');
   assert.equal(loosened.applied, false);
@@ -465,6 +471,7 @@ test('用例 5：拒绝放宽时保留原保护（不写库）', () => {
     direction: 'long',
     candidate_trigger_price: '96',
     now: '2026-12-07T00:03:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:07' },
   });
   assert.equal(tightened.decision, 'tightened');
   assert.equal(tightened.applied, true);
@@ -474,8 +481,18 @@ test('用例 5：拒绝放宽时保留原保护（不写库）', () => {
   const row = repository.getProtection(SCOPE, created.protection_id);
   assert.equal(row.trigger_price, '96.00000000');
   assert.equal(row.state, 'active');
-  assert.deepEqual(repository.listAuditEvents(SCOPE, { entity_type: 'protection', entity_id: created.protection_id }), [],
-    '实际建立和收紧均无可透传的请求标识，不写伪造审计');
+  // #209：保护写入必须留审计（调用方显式给出请求标识），被拒的放宽不写保护行、不写审计。
+  assert.deepEqual(
+    repository
+      .listAuditEvents(SCOPE, { entity_type: 'protection', entity_id: created.protection_id })
+      .map(event => event.request_id),
+    ['test:trade-protection:05', 'test:trade-protection:07'],
+  );
+  assert.equal(
+    repository.listAuditEvents(SCOPE, { request_id: 'test:trade-protection:06' }).length,
+    0,
+    '被拒的放宽不得写审计',
+  );
 });
 
 test('用例 5：trailing 锚点跨到反侧被拒，原锚点保留', () => {
@@ -493,6 +510,7 @@ test('用例 5：trailing 锚点跨到反侧被拒，原锚点保留', () => {
     kind: 'trailing_stop',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:08' },
   });
 
   const crossed = manager.tighten({
@@ -503,6 +521,7 @@ test('用例 5：trailing 锚点跨到反侧被拒，原锚点保留', () => {
     candidate_trigger_price: '100',
     last_fill_price: '99.60',
     now: '2026-12-07T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:09' },
   });
   assert.equal(crossed.decision, 'rejected_wrong_side');
   assert.equal(crossed.applied, false);
@@ -527,6 +546,7 @@ test('保护状态机：none → pending → active，pending/active → failed/
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:10' },
   });
   assert.equal(created.state, 'active');
 
@@ -535,6 +555,7 @@ test('保护状态机：none → pending → active，pending/active → failed/
     protection_id: created.protection_id,
     to: 'failed',
     now: '2026-12-07T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:11' },
   });
   assert.equal(failed.state, 'failed');
 
@@ -546,6 +567,7 @@ test('保护状态机：none → pending → active，pending/active → failed/
         protection_id: created.protection_id,
         to: 'active',
         now: '2026-12-07T00:03:00Z',
+        audit: { actor: 'strategy_a', request_id: 'test:trade-protection:12' },
       }),
     /保护状态迁移非法/,
   );
@@ -566,6 +588,7 @@ test('confirmation_source 恒为 sandbox_sim（本机沙盘语义）', () => {
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:13' },
   });
   assert.equal(created.confirmation_source, 'sandbox_sim');
   const rows = protectionRows(driver);
@@ -588,6 +611,7 @@ test('保护管理器与对账读同一份证据 → 保护标识一致，对账
     kind: 'stop_loss',
     trigger_price: '95',
     now: '2026-12-07T00:01:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:14' },
   });
 
   // 对账必须认出管理器刚写下的那一行（两者算出的开仓轮次必须一致）。
@@ -613,6 +637,7 @@ test('#145：BTC 和 ETH 同账户并存时，止损数量、开仓轮次与覆�
   const btc = positionOf(repository);
   const btcProtection = manager.ensure({
     scope: SCOPE, position: btc, kind, trigger_price: '95', now: '2026-12-07T00:02:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:15' },
   });
   assert.equal(btcProtection.quantity, '3.00000000');
   assert.equal(btcProtection.epoch, 2);
@@ -624,11 +649,13 @@ test('#145：BTC 和 ETH 同账户并存时，止损数量、开仓轮次与覆�
   const eth = positionOf(repository, ETH_INSTRUMENT.instId);
   const ethProtection = manager.ensure({
     scope: SCOPE, position: eth, kind, trigger_price: '105', now: '2026-12-07T00:04:00Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:16' },
   });
   assert.equal(ethProtection.quantity, '5.00000000');
   assert.equal(ethProtection.epoch, 1);
   const btcAfterEth = manager.ensure({
     scope: SCOPE, position: btc, kind, trigger_price: '95', now: '2026-12-07T00:04:30Z',
+    audit: { actor: 'strategy_a', request_id: 'test:trade-protection:17' },
   });
   assert.equal(btcAfterEth.quantity, '3.00000000');
   assert.equal(btcAfterEth.epoch, 2);

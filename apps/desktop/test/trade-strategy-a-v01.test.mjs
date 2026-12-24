@@ -611,6 +611,7 @@ test('row 5b/9 compliance: injected block prevents new entry, represents cancel 
             kind: 'stop_loss',
             trigger_price: '99.73000000',
             now: '2026-01-10T08:00:00Z',
+            audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:01' },
           });
         },
       },
@@ -1366,6 +1367,7 @@ test('derived §3.1.1: same-time 1h/4h/5m close yields unique conclusion followi
           kind: 'stop_loss',
           trigger_price: '99.50000000',
           now: '2026-01-10T07:00:00Z',
+          audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:02' },
         });
       },
     },
@@ -2466,6 +2468,7 @@ test('#46 v0.1: sub-lot remainder is reported as dust and never as sold', () => 
           kind: 'stop_loss',
           trigger_price: '99.73000000',
           now: '2026-01-10T08:00:00Z',
+          audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:03' },
         });
       },
     },
@@ -2587,6 +2590,7 @@ test('#46 v0.1: restart after a confirmed half exit does not halve the remainder
           kind: 'stop_loss',
           trigger_price: '99.73000000',
           now: '2026-01-10T08:06:00Z',
+          audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:04' },
         });
       },
     },
@@ -2692,6 +2696,7 @@ test('#46 v0.1: an unreconciled exit fill blocks further management after restar
           kind: 'stop_loss',
           trigger_price: '99.73000000',
           now: '2026-01-10T08:06:00Z',
+          audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:05' },
         });
       },
     },
@@ -2769,6 +2774,7 @@ test('#46 v0.1: an outstanding partial exit order blocks a resubmit after restar
           kind: 'stop_loss',
           trigger_price: '99.73000000',
           now: '2026-01-10T08:06:00Z',
+          audit: { actor: 'strategy_a', request_id: 'test:trade-strategy-a-v01:06' },
         });
       },
     },

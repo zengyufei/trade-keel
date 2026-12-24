@@ -19,6 +19,7 @@ import {
 import {
   ProtectionManager,
   createSqlProtectionEvidence,
+  protectionIntentId,
   type ProtectionKind,
   type ProtectionTightenDecision,
 } from './protection';
@@ -1564,6 +1565,14 @@ export function replayStrategyAV02(fixture: V02ReplayFixture): V02ReplayOutput {
                 kind: 'stop_loss' satisfies ProtectionKind,
                 trigger_price: signal.stop_price,
                 now: signal.submit_time,
+                // 审计上下文：策略 A 显式给出操作者；请求标识缺失，
+                // 按 G6 用该持仓开仓订单的已建立意图标识兜底。
+                audit: {
+                  actor: 'strategy_a',
+                  intent_id:
+                    protectionIntentId(repository, fixture.scope, enteredPosition.position_id) ??
+                    undefined,
+                },
               });
             }
             if (enteredPosition !== undefined) {
@@ -1881,6 +1890,11 @@ export function replayStrategyAV02(fixture: V02ReplayFixture): V02ReplayOutput {
           kind: 'stop_loss' satisfies ProtectionKind,
           trigger_price: currentStop.toString(),
           now: groupEventTime,
+          audit: {
+            actor: 'strategy_a',
+            intent_id:
+              protectionIntentId(repository, fixture.scope, currentPosition.position_id) ?? undefined,
+          },
         });
         currentStop = Decimal.parse(ensured.trigger_price);
       }
@@ -1926,6 +1940,12 @@ export function replayStrategyAV02(fixture: V02ReplayFixture): V02ReplayOutput {
             direction: 'long',
             candidate_trigger_price: breakevenCandidate.toString(),
             now: groupEventTime,
+            audit: {
+              actor: 'strategy_a',
+              intent_id:
+                protectionIntentId(repository, fixture.scope, currentPosition.position_id) ??
+                undefined,
+            },
           });
           if (tightened.trigger_price !== null) {
             currentStop = Decimal.parse(tightened.trigger_price);
@@ -1975,6 +1995,12 @@ export function replayStrategyAV02(fixture: V02ReplayFixture): V02ReplayOutput {
                 direction: 'long',
                 candidate_trigger_price: swingCandidate.price.toString(),
                 now: groupEventTime,
+                audit: {
+                  actor: 'strategy_a',
+                  intent_id:
+                    protectionIntentId(repository, fixture.scope, currentPosition.position_id) ??
+                    undefined,
+                },
               });
               if (tightened.trigger_price !== null) {
                 currentStop = Decimal.parse(tightened.trigger_price);
