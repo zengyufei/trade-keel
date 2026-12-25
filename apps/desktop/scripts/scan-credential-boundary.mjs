@@ -11,7 +11,7 @@ const { loadCredentialVault } = await import(path.join(root, 'dist/config/creden
 const { createRedactingLogger, describeError, redact, registerSecretValue } = await import(path.join(root, 'dist/host/redact.js'));
 const { DiagnosticsCollector } = await import(path.join(root, 'dist/services/diagnostics.js'));
 const { LocalDatabase, scanDatabaseForSecrets } = await import(path.join(root, 'dist/storage/index.js'));
-const vault = loadCredentialVault(profile);
+const vault = loadCredentialVault(profile, 'live');
 const connector = vault.forConnector('okx');
 const fields = ['apiKey', 'secretKey', 'passphrase'];
 const loaded = fields.map(field => connector.read(field));
