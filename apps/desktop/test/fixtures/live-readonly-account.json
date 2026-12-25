@@ -19,6 +19,23 @@
       "created_at": "2026-12-18T00:00:00Z",
       "updated_at": "2026-12-19T00:00:00Z",
       "confirmation": "confirmed"
+    },
+    {
+      "entity_id": "live_order_json_0002",
+      "client_order_id": "ord_live_json_0002",
+      "instId": "ETH-USDT",
+      "side": "buy",
+      "order_type": "limit",
+      "state": "filled",
+      "price": "50.00000000",
+      "quantity": "0.50000000",
+      "filled_quantity": "0.50000000",
+      "average_price": "50.00000000",
+      "fee_total": "0.01250000",
+      "currency": "USDT",
+      "created_at": "2026-12-18T00:00:00Z",
+      "updated_at": "2026-12-19T00:00:00Z",
+      "confirmation": "confirmed"
     }
   ],
   "fills": [
@@ -36,6 +53,21 @@
       "liquidity": "taker",
       "filled_at": "2026-12-18T00:00:00Z",
       "confirmation": "confirmed"
+    },
+    {
+      "entity_id": "live_fill_json_0002",
+      "fill_id": "fill_live_json_0002",
+      "client_order_id": "ord_live_json_0002",
+      "instId": "ETH-USDT",
+      "side": "buy",
+      "quantity": "0.50000000",
+      "price": "50.00000000",
+      "fee_rate": "0.00050000",
+      "fee_amount": "0.01250000",
+      "fee_currency": "USDT",
+      "liquidity": "maker",
+      "filled_at": "2026-12-18T00:00:00Z",
+      "confirmation": "confirmed"
     }
   ],
   "positions": [
@@ -48,10 +80,10 @@
       "ownership": "strategy",
       "direction": "long",
       "state": "open",
-      "quantity": "1.00000000",
+      "quantity": "1.50000000",
       "average_entry_price": "50.00000000",
       "realized_pnl": "0.00000000",
-      "margin": "50.00000000",
+      "margin": "75.00000000",
       "leverage": "1.00000000",
       "opened_at": "2026-12-18T00:00:00Z",
       "updated_at": "2026-12-19T00:00:00Z",
@@ -62,7 +94,7 @@
     "entity_id": "acct_live_json",
     "base_currency": "USDT",
     "total_equity": "500.00000000",
-    "fee_total": "0.02500000",
+    "fee_total": "0.03750000",
     "observed_at": "2026-12-19T00:00:00Z",
     "confirmation": "confirmed"
   }

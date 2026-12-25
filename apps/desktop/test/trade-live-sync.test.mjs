@@ -43,7 +43,7 @@ const ACCOUNT_REPORT = {
   entity_id: 'acct_live_sync',
   base_currency: 'USDT',
   total_equity: '1000.00000000',
-  fee_total: '0.01990000',
+  fee_total: '0.02985000',
   observed_at: OBSERVED_AT,
   confirmation: 'confirmed',
 };
@@ -66,6 +66,25 @@ const ACTIVE_ORDER = {
   confirmation: 'confirmed',
 };
 
+/** 已终结（`filled`）委托：委托集合必须允许其出现（契约 v1.1 §3.9）。 */
+const FILLED_ORDER = {
+  entity_id: 'live_order_0002',
+  client_order_id: 'ord_live_0002',
+  instId: 'BTC-USDT',
+  side: 'buy',
+  order_type: 'limit',
+  state: 'filled',
+  price: '99.50000000',
+  quantity: '0.20000000',
+  filled_quantity: '0.20000000',
+  average_price: '99.50000000',
+  fee_total: '0.00995000',
+  currency: 'USDT',
+  created_at: '2026-12-18T00:00:00Z',
+  updated_at: OBSERVED_AT,
+  confirmation: 'confirmed',
+};
+
 const FILL = {
   entity_id: 'live_fill_0001',
   fill_id: 'fill_live_0001',
@@ -82,6 +101,22 @@ const FILL = {
   confirmation: 'confirmed',
 };
 
+const FILLED_FILL = {
+  entity_id: 'live_fill_0002',
+  fill_id: 'fill_live_0002',
+  client_order_id: 'ord_live_0002',
+  instId: 'BTC-USDT',
+  side: 'buy',
+  quantity: '0.20000000',
+  price: '99.50000000',
+  fee_rate: '0.00050000',
+  fee_amount: '0.00995000',
+  fee_currency: 'USDT',
+  liquidity: 'maker',
+  filled_at: '2026-12-18T00:00:00Z',
+  confirmation: 'confirmed',
+};
+
 const POSITION = {
   entity_id: 'live_pos_0001',
   position_id: 'pos_live_0001',
@@ -91,21 +126,21 @@ const POSITION = {
   ownership: 'strategy',
   direction: 'long',
   state: 'open',
-  quantity: '0.40000000',
+  quantity: '0.60000000',
   average_entry_price: '99.50000000',
   realized_pnl: '0.00000000',
-  margin: '39.80000000',
+  margin: '59.70000000',
   leverage: '1.00000000',
   opened_at: '2026-12-18T00:00:00Z',
   updated_at: OBSERVED_AT,
   confirmation: 'confirmed',
 };
 
-/** 构造一个只读端口：默认给出自洽的四类快照，可逐项覆盖。 */
+/** 构造一个只读端口：默认给出自洽的四类快照（含一笔已终结委托及其成交），可逐项覆盖。 */
 function makePort(overrides = {}) {
   const account = overrides.account ?? ACCOUNT_REPORT;
-  const orders = overrides.orders ?? [ACTIVE_ORDER];
-  const fills = overrides.fills ?? [FILL];
+  const orders = overrides.orders ?? [ACTIVE_ORDER, FILLED_ORDER];
+  const fills = overrides.fills ?? [FILL, FILLED_FILL];
   const positions = overrides.positions ?? [POSITION];
   const envelope = {
     mode: overrides.mode ?? SCOPE.mode,
@@ -118,7 +153,7 @@ function makePort(overrides = {}) {
     writable: false,
     queryAccountReport: async () => ({ ...envelope, entities: [account] }),
     queryPositions: async () => ({ ...envelope, entities: positions }),
-    queryActiveOrders: async () => ({ ...envelope, entities: orders }),
+    queryOrders: async () => ({ ...envelope, entities: orders }),
     queryFills: async () => ({ ...envelope, entities: fills }),
   };
 }
@@ -166,7 +201,11 @@ test('A-01 只读端口在类型与运行期都没有写能力', async () => {
 });
 
 test('A-02 四类只读同步结论一致且不落库', async () => {
-  const result = await runLiveSync({ scope: SCOPE, query: makePort(), now: NOW });
+  const port = makePort();
+  // v1.1：一致路径必须覆盖一笔已终结（filled）委托及其成交。
+  const ordersSnapshot = await port.queryOrders(SCOPE);
+  assert.ok(ordersSnapshot.entities.some(order => order.state === 'filled'));
+  const result = await runLiveSync({ scope: SCOPE, query: port, now: NOW });
   assert.equal(result.status, 'consistent');
   assert.equal(result.consistent, true);
   assert.equal(result.unknown_state, false);
@@ -218,7 +257,7 @@ test('A-07 端口抛出的命名空间越界原样重抛', async () => {
       throw new TradeError('trade_scope_violation', '跨账户的读写一律拒绝', {});
     },
     queryPositions: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
-    queryActiveOrders: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
+    queryOrders: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
     queryFills: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
   };
   await assert.rejects(
@@ -350,6 +389,45 @@ test('A-10 交叉对账五条规则各自给出正确诊断标签', async () => 
   assert.ok(diagnosticsOf(missingReport).includes('account_report_mismatch'));
 });
 
+test('A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order', async () => {
+  const result = await runLiveSync({
+    scope: SCOPE,
+    query: makePort({
+      orders: [FILLED_ORDER],
+      fills: [FILLED_FILL],
+      positions: [{ ...POSITION, quantity: '0.20000000', margin: '19.90000000' }],
+      account: { ...ACCOUNT_REPORT, fee_total: '0.00995000' },
+    }),
+    now: NOW,
+  });
+  assert.equal(result.status, 'consistent');
+  assert.equal(result.consistent, true);
+  assert.equal(result.unknown_state, false);
+  assert.equal(result.rule_checks_evaluated, true);
+  assert.deepEqual(result.unknowns, []);
+  assert.equal(diagnosticsOf(result).includes('fill_without_order'), false);
+  assert.equal(result.new_risk_allowed, false);
+});
+
+test('A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知', async () => {
+  const result = await runLiveSync({
+    scope: SCOPE,
+    query: makePort({
+      orders: [],
+      fills: [FILLED_FILL],
+      positions: [{ ...POSITION, quantity: '0.20000000', margin: '19.90000000' }],
+      account: { ...ACCOUNT_REPORT, fee_total: '0.00995000' },
+    }),
+    now: NOW,
+  });
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.unknown_state, true);
+  assert.equal(result.rule_checks_evaluated, true);
+  assert.ok(diagnosticsOf(result).includes('fill_without_order'));
+  assert.equal(result.new_risk_reason_code, 'unknown_state_reconcile_required');
+  assert.equal(result.new_risk_allowed, false);
+});
+
 test('端口异常按状态未知处理且不记录原始异常文本', async () => {
   const sentinel = 'SENTINEL_CREDENTIAL_LIKE_TEXT_do_not_leak';
   const port = {
@@ -359,7 +437,7 @@ test('端口异常按状态未知处理且不记录原始异常文本', async ()
       throw new Error(`boom ${sentinel}`);
     },
     queryPositions: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
-    queryActiveOrders: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
+    queryOrders: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
     queryFills: async () => ({ mode: 'live', account_id: SCOPE.account_id, source: LIVE_SYNC_SNAPSHOT_SOURCE, observed_at: OBSERVED_AT, entities: [] }),
   };
   const result = await runLiveSync({ scope: SCOPE, query: port, now: NOW });

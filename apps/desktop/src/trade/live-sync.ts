@@ -86,17 +86,22 @@ export interface LivePosition {
 }
 
 /**
- * 实盘活动委托：**只取未终结委托**（`new` / `open` / `partially_filled`）。
+ * 实盘委托：**本次同步返回的委托集合**。
  *
- * 终结态（`filled` / `canceled` / `rejected`）不属于活动委托，出现即视为无法识别。
+ * 集合语义（契约 v1.1 §3.9）：至少必须覆盖**能解释本次成交集合的全部委托**，
+ * 即活动委托（`new` / `open` / `partially_filled`）**+ 与成交相关的已终结委托**
+ * （`filled` / `canceled` / `rejected`）。
+ *
+ * 已终结委托允许出现在集合中：其 `filled_quantity` 仍受规则 2 约束
+ * （= 其关联成交量之和）。
  */
-export interface LiveActiveOrder {
+export interface LiveOrder {
   readonly entity_id: string;
   readonly client_order_id: string;
   readonly instId: string;
   readonly side: 'buy' | 'sell';
   readonly order_type: 'limit' | 'market';
-  readonly state: 'new' | 'open' | 'partially_filled';
+  readonly state: 'new' | 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected';
   readonly price: string | null;
   readonly quantity: string;
   readonly filled_quantity: string;
@@ -136,7 +141,7 @@ export interface LiveReadOnlyQueryPort {
   readonly writable: false;
   queryAccountReport(scope: TradeScope): Promise<LiveSnapshot<LiveAccountReport>>;
   queryPositions(scope: TradeScope): Promise<LiveSnapshot<LivePosition>>;
-  queryActiveOrders(scope: TradeScope): Promise<LiveSnapshot<LiveActiveOrder>>;
+  queryOrders(scope: TradeScope): Promise<LiveSnapshot<LiveOrder>>;
   queryFills(scope: TradeScope): Promise<LiveSnapshot<LiveFill>>;
 }
 
@@ -145,7 +150,7 @@ export interface LiveReadOnlyQueryPort {
  */
 export type LiveReadOnlyPortIsWriteFree = Exclude<
   keyof LiveReadOnlyQueryPort,
-  'name' | 'writable' | 'queryAccountReport' | 'queryPositions' | 'queryActiveOrders' | 'queryFills'
+  'name' | 'writable' | 'queryAccountReport' | 'queryPositions' | 'queryOrders' | 'queryFills'
 > extends never
   ? true
   : false;
@@ -217,7 +222,21 @@ export interface LiveSyncResult {
 
 const DECIMAL_TEXT = /^(?:0|[1-9]\d*)(?:\.\d{1,8})?$/;
 const SIGNED_DECIMAL_TEXT = /^-?(?:0|[1-9]\d*)(?:\.\d{1,8})?$/;
-const ACTIVE_ORDER_STATES = ['new', 'open', 'partially_filled'] as const;
+/**
+ * 委托状态集合（live 侧自有常量，不引用 #61 任何符号）：
+ * 未终结态 `new` / `open` / `partially_filled` + 已终结态 `filled` / `canceled` / `rejected`。
+ *
+ * 契约 v1.1 §3.9：委托集合必须覆盖能解释本次成交集合的全部委托，
+ * 因此已终结态**合法出现在集合中**。
+ */
+const LIVE_ORDER_STATES = [
+  'new',
+  'open',
+  'partially_filled',
+  'filled',
+  'canceled',
+  'rejected',
+] as const;
 const POSITION_STATES = ['opening', 'open', 'closing', 'closed', 'external'] as const;
 const POSITION_OWNERSHIPS = ['strategy', 'external'] as const;
 const POSITION_DIRECTIONS = ['long', 'short'] as const;
@@ -305,8 +324,8 @@ const DETAILS: Readonly<Record<LiveSyncDiagnostic, string>> = {
   entity_field_missing: '实体缺少必填字段',
   entity_value_unparseable: '实体字段取值不可解析',
   entity_not_recognized: '实体无法识别',
-  fill_without_order: '成交无法归属到已知活动委托',
-  order_fill_quantity_mismatch: '活动委托已成交数量与其关联成交数量之和不一致',
+  fill_without_order: '成交无法归属到本次委托集合中的委托',
+  order_fill_quantity_mismatch: '委托已成交数量与其关联成交数量之和不一致',
   position_quantity_mismatch: '持仓数量与关联成交不自洽',
   position_ownership_unknown: '持仓归属缺失或不可判定',
   account_report_mismatch: '账户报告字段不完备或与持仓、委托矛盾',
@@ -430,7 +449,7 @@ function validatePosition(raw: unknown): Validation<LivePosition> {
   };
 }
 
-function validateActiveOrder(raw: unknown): Validation<LiveActiveOrder> {
+function validateOrder(raw: unknown): Validation<LiveOrder> {
   if (!isRecord(raw)) {
     return { ok: false, unknown: unknown('entity_field_missing', 'invalid') };
   }
@@ -442,7 +461,7 @@ function validateActiveOrder(raw: unknown): Validation<LiveActiveOrder> {
   const instId = referenceText(raw.instId);
   const side = enumText(raw.side, SIDES);
   const orderType = enumText(raw.order_type, ORDER_TYPES);
-  const state = enumText(raw.state, ACTIVE_ORDER_STATES);
+  const state = enumText(raw.state, LIVE_ORDER_STATES);
   const currency = referenceText(raw.currency);
   if (
     entityId === null ||
@@ -456,7 +475,7 @@ function validateActiveOrder(raw: unknown): Validation<LiveActiveOrder> {
   ) {
     return { ok: false, unknown: unknown('entity_field_missing', entityId) };
   }
-  // 活动委托只允许未终结态：出现终结态即视为无法识别。
+  // 状态不在委托状态集合内（含缺失）即视为无法识别；已终结态属于合法集合成员。
   if (state === null) {
     return { ok: false, unknown: unknown('entity_not_recognized', clientOrderId) };
   }
@@ -616,12 +635,12 @@ function checkEnvelope<T>(
  * - 权益为负；
  * - 手续费为负；
  * - 持仓保证金合计超过权益；
- * - 持仓保证金合计 + 活动委托未成交占用超过权益。
+ * - 持仓保证金合计 + 委托集合未成交占用超过权益。
  */
 function accountReportConsistent(
   report: LiveAccountReport,
   positions: readonly LivePosition[],
-  orders: readonly LiveActiveOrder[],
+  orders: readonly LiveOrder[],
 ): boolean {
   const equity = Decimal.parse(report.total_equity);
   if (equity.isNegative()) return false;
@@ -733,12 +752,12 @@ export async function runLiveSync(input: LiveSyncInput): Promise<LiveSyncResult>
 
   let accountSnapshot: LiveSnapshot<LiveAccountReport>;
   let positionSnapshot: LiveSnapshot<LivePosition>;
-  let orderSnapshot: LiveSnapshot<LiveActiveOrder>;
+  let orderSnapshot: LiveSnapshot<LiveOrder>;
   let fillSnapshot: LiveSnapshot<LiveFill>;
   try {
     accountSnapshot = await input.query.queryAccountReport(scope);
     positionSnapshot = await input.query.queryPositions(scope);
-    orderSnapshot = await input.query.queryActiveOrders(scope);
+    orderSnapshot = await input.query.queryOrders(scope);
     fillSnapshot = await input.query.queryFills(scope);
   } catch (error) {
     // 跨命名空间拒绝是**隔离边界**，不是一条数据的问题：直接重抛，不降级。
@@ -750,7 +769,7 @@ export async function runLiveSync(input: LiveSyncInput): Promise<LiveSyncResult>
   // ---- 闸门 1：命名空间（越界已在上抛）与来源 ----
   const accountEnvelope = checkEnvelope<LiveAccountReport>(accountSnapshot, scope, 'account');
   const positionEnvelope = checkEnvelope<LivePosition>(positionSnapshot, scope, 'positions');
-  const orderEnvelope = checkEnvelope<LiveActiveOrder>(orderSnapshot, scope, 'orders');
+  const orderEnvelope = checkEnvelope<LiveOrder>(orderSnapshot, scope, 'orders');
   const fillEnvelope = checkEnvelope<LiveFill>(fillSnapshot, scope, 'fills');
   for (const envelope of [accountEnvelope, positionEnvelope, orderEnvelope, fillEnvelope]) {
     if (envelope.unknown !== null) unknowns.push(envelope.unknown);
@@ -802,9 +821,9 @@ export async function runLiveSync(input: LiveSyncInput): Promise<LiveSyncResult>
     if (!validated.ok) unknowns.push(validated.unknown);
     else positions.push(validated.value);
   }
-  const orders: LiveActiveOrder[] = [];
+  const orders: LiveOrder[] = [];
   for (const raw of orderEnvelope.entities) {
-    const validated = validateActiveOrder(raw);
+    const validated = validateOrder(raw);
     if (!validated.ok) unknowns.push(validated.unknown);
     else orders.push(validated.value);
   }
@@ -820,7 +839,7 @@ export async function runLiveSync(input: LiveSyncInput): Promise<LiveSyncResult>
   const summary = accountSummaryOf(accountReport);
 
   // ---- 闸门 4：五条交叉对账 ----
-  const ordersByClientId = new Map<string, LiveActiveOrder>();
+  const ordersByClientId = new Map<string, LiveOrder>();
   for (const order of orders) {
     if (ordersByClientId.has(order.client_order_id)) {
       unknowns.push(unknown('entity_not_recognized', order.client_order_id));
@@ -829,7 +848,9 @@ export async function runLiveSync(input: LiveSyncInput): Promise<LiveSyncResult>
     ordersByClientId.set(order.client_order_id, order);
   }
 
-  // 规则 1：成交必须能关联到已知活动委托。
+  // 规则 1（契约 v1.1）：成交必须能关联到**本次委托集合**中的委托。
+  // 判定依据是「集合是否覆盖成交」，不是「委托是否终结」：委托集合含活动委托
+  // 与已终结委托，已终结委托同样能解释其成交；集合缺失解释某笔成交的委托才判未知。
   for (const fill of fills) {
     if (!ordersByClientId.has(fill.client_order_id)) {
       unknowns.push(unknown('fill_without_order', fill.fill_id));

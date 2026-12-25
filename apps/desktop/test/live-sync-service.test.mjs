@@ -86,6 +86,11 @@ test('A-02 服务层跑通四类只读同步且结论一致', async () => {
   assert.equal(outcome.sync.persisted, false);
   assert.equal(outcome.sync.new_risk_allowed, false);
   assert.deepEqual(outcome.sync.unknowns, []);
+  // v1.1：默认替身数据集必须覆盖「已终结委托及其成交」，使一致路径真实覆盖该情形。
+  const dataset = buildLocalLiveDataset(SCOPE, OBSERVED_AT);
+  const terminated = dataset.orders.filter(order => order.state === 'filled');
+  assert.ok(terminated.length >= 1);
+  assert.ok(dataset.fills.some(fill => fill.client_order_id === terminated[0].client_order_id));
 });
 
 test('A-02 服务层可用注入的合成数据集与只读端口', async () => {
