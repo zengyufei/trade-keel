@@ -9,10 +9,12 @@
 
 | 项 | 值 |
 | --- | --- |
-| HEAD | `b3ad74639c39b30413375e41fada3924f6203e42` |
+| HEAD（报告文件提交前的链上末位） | `b3ad74639c39b30413375e41fada3924f6203e42` |
 | tree | `d14dfe11215e4758522372f4df901600af39ecd6` |
 | HEAD^ | `73fc2b92c78bd79600f0ceb4acacf6aab7ee2bef` |
 | 基线（= `origin/main`） | `25f2b4a5e6e6a3148319b91f8d43b6116c1e2058` |
+
+> 本文件（`IMPLEMENTATION-REPORT.md`）作为链上最后一次提交加入，故最终 HEAD 比上表多一位；最终链以 `git log --oneline 25f2b4a..HEAD` 为准（均为单父线性追加）。
 
 ## 2. 单父链与工作树干净证明
 
