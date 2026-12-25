@@ -26,9 +26,9 @@
 test at test/trade-live-sync.test.mjs:342:1
 ✖ A-10 交叉对账五条规则各自给出正确诊断标签 (3.017208ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
-  
+
     assert.ok(diagnosticsOf(fillWithoutOrder).includes('fill_without_order'))
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:349:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
@@ -44,10 +44,10 @@ test at test/trade-live-sync.test.mjs:412:1
 ✖ A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知 (0.517959ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
   + actual - expected
-  
+
   + 'consistent'
   - 'unknown'
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:423:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {

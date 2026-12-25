@@ -27,10 +27,10 @@ test at test/trade-live-sync.test.mjs:277:1
 ✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.492833ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
   + actual - expected
-  
+
   + 'consistent'
   - 'unknown'
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:283:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
