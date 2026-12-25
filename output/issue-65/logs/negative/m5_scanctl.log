@@ -1,8 +1,8 @@
-✔ A-05 凭证边界扫描可运行且六面零命中、阳性对照命中 (71.738916ms)
-✔ A-05 live 槽合成占位值在六面均不出现 (3.143709ms)
-✔ A-05 阳性对照：同样的检索方法能命中凭证值（证明上面的零命中不是空转） (0.10225ms)
-✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (47.50175ms)
-✔ A-03 实盘模块与虚拟盘模块双向隔离（不互相 import） (0.671042ms)
+✔ A-05 凭证边界扫描可运行且六面零命中、阳性对照命中 (60.650833ms)
+✔ A-05 live 槽合成占位值在六面均不出现 (3.704333ms)
+✔ A-05 阳性对照：同样的检索方法能命中凭证值（证明上面的零命中不是空转） (0.137083ms)
+✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (37.144083ms)
+✔ A-03 实盘模块与虚拟盘模块双向隔离（不互相 import） (0.591708ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 4
@@ -10,21 +10,21 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 175.636667
+ℹ duration_ms 138.793542
 
 ✖ failing tests:
 
 test at test/live-sync-credential-boundary.test.mjs:104:1
-✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (47.50175ms)
+✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (37.144083ms)
   AssertionError [ERR_ASSERTION]: # live readonly boundary scan
-
+  
   - scanned live files: 6
   - write-interface identifier hits: 0
   - forbidden-word hits: 0
   - process.env hits: 0
   - isolation violations: 0
   - positive-control hits: 0
-
+  
   | positive control | hits |
   | --- | ---: |
   | 下单写入口标识 | 1 |
@@ -34,7 +34,7 @@ test at test/live-sync-credential-boundary.test.mjs:104:1
   | 意图写入口标识 | 1 |
   | 写能力传输口标识 | 1 |
   | 交易所写端点字面量 | 1 |
-
+  
   | file | write hits | forbidden words | env |
   | --- | ---: | ---: | ---: |
   | src/trade/live-sync.ts | 0 | 0 | 0 |
@@ -43,15 +43,15 @@ test at test/live-sync-credential-boundary.test.mjs:104:1
   | dist/trade/live-sync.js | 0 | 0 | 0 |
   | dist/main/live-sync-service.js | 0 | 0 | 0 |
   | dist/main/live-sync-fixture.js | 0 | 0 | 0 |
-
+  
   | violation | file | detail |
   | --- | --- | --- |
-
+  
   - conclusion: fail
-
-
+  
+  
   1 !== 0
-
+  
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-credential-boundary.test.mjs:106:10)
       at Test.runInAsyncScope (node:async_hooks:214:14)
       at Test.run (node:internal/test_runner/test:1106:25)
