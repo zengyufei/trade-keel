@@ -24,9 +24,9 @@
 test at test/trade-live-sync.test.mjs:303:1
 ✖ A-10 交叉对账五条规则各自给出正确诊断标签 (2.33075ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
-  
+
     assert.ok(diagnosticsOf(fillWithoutOrder).includes('fill_without_order'))
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:310:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {

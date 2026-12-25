@@ -35,9 +35,9 @@
 test at test/live-sync-service.test.mjs:80:1
 ✖ A-02 服务层跑通四类只读同步且结论一致 (2.784292ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   true !== false
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:86:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
@@ -52,9 +52,9 @@ test at test/live-sync-service.test.mjs:80:1
 test at test/live-sync-service.test.mjs:100:1
 ✖ 主进程脱敏日志不含账户号明文、金额与凭证 (1.860125ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
-  
+
     assert.ok(outcome.log_line.includes('persisted=false'))
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:107:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
@@ -69,9 +69,9 @@ test at test/live-sync-service.test.mjs:100:1
 test at test/live-sync-service.test.mjs:111:1
 ✖ A-12 零落库：同步后六张表行数均不变且无审计事件 (4.471625ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   true !== false
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:128:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
@@ -86,9 +86,9 @@ test at test/live-sync-service.test.mjs:111:1
 test at test/trade-live-sync.test.mjs:168:1
 ✖ A-02 四类只读同步结论一致且不落库 (0.4845ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   true !== false
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:173:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
@@ -103,9 +103,9 @@ test at test/trade-live-sync.test.mjs:168:1
 test at test/trade-live-sync.test.mjs:238:1
 ✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.154042ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   true !== false
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:246:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
