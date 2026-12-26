@@ -96,7 +96,7 @@ export interface LiveHaltSnapshot {
   readonly new_risk_allowed: boolean;
   readonly new_risk_reason_code: RecoveryGateReasonCode | null;
   readonly protection_orders: readonly LiveProtectionOrder[];
-  /** 只有「至少一条保护且全部 `confirmed`」才算已确认；空快照按未确认 fail-closed。 */
+  /** 保护结论为 `confirmed` 才为真；`unconfirmed` / `unread` 一律 false（fail-closed）。 */
   readonly protection_confirmed: boolean;
 }
 
@@ -113,14 +113,37 @@ export type LiveHaltResult =
       readonly snapshot: LiveHaltSnapshot;
     };
 
+/**
+ * 保护快照的读取结论（R2）：`unread` 表示端口失败 / 返回未知，必须按未确认
+ * fail-closed 处理，不得当成「没有保护单但一切正常」。
+ */
+export type LiveProtectionStatus = 'confirmed' | 'unconfirmed' | 'unread';
+
+/** 保护快照报告：结论与只读保护单一起交给闸门判定。 */
+export interface LiveProtectionReport {
+  readonly status: LiveProtectionStatus;
+  readonly orders: readonly LiveProtectionOrder[];
+}
+
+/** 急停 / 解除的纯评估结果：审计成功后才允许 `commit` 落到闸门。 */
+export interface LiveHaltProposal {
+  /** `result.snapshot` 反映**切换前**的 armed。 */
+  readonly result: LiveHaltResult;
+  /** 审计成功后应置的 armed；`result.ok:false` 时等于当前 armed。 */
+  readonly next_armed: boolean;
+}
+
 // ============================================================ 急停控制
 
 /**
- * 人工急停控制。
+ * 人工急停控制（R2 拆分：纯评估 + 审计后提交）。
  *
  * - `snapshot` **只读**：不改 gate 状态；
+ * - `propose` **纯评估**：算出切换结论与 `next_armed`，不改 gate；
+ * - `commit` 只置 `armed = next_armed`，调用方必须**先确认审计已成功写入**；
  * - `disengage` 幂等：已 disarmed 时 `changed:false`，恒 `ok:true`；
- * - `reengage` **fail-closed**：状态未知或保护有缺口时拒绝，且**不 arm**。
+ * - `reengage` **fail-closed**：状态未知、保护未读 / 未确认或保护有缺口时拒绝，
+ *   且**不 arm**。
  */
 export class LiveHaltControl {
   readonly scope: TradeScope;
@@ -142,70 +165,99 @@ export class LiveHaltControl {
     return this.gate.isArmed;
   }
 
-  /** 只读快照：不改变闸门状态。 */
+  /**
+   * 只读快照：不改变闸门状态。
+   *
+   * 判定顺序（R2 收紧 fail-closed）：未 armed → `risk_trading_disarmed`；armed 但
+   * 保护未确认（含 `unread`）→ `protection_unconfirmed`；否则取 `evaluateRiskGate`。
+   */
   snapshot(
     report: RecoveryReport,
-    protections: readonly LiveProtectionOrder[],
+    protection: LiveProtectionReport,
   ): LiveHaltSnapshot {
     this.assertReport(report);
-    const orders: readonly LiveProtectionOrder[] = protections.map(order => ({ ...order }));
-    const decision = evaluateRiskGate(report, 'increase_risk', this.gate.isArmed);
+    assertProtectionReport(protection);
+    const orders: readonly LiveProtectionOrder[] = protection.orders.map(order => ({ ...order }));
+    const armed = this.gate.isArmed;
+    const protectionConfirmed = protection.status === 'confirmed';
+    let newRiskAllowed = false;
+    let reasonCode: RecoveryGateReasonCode | null;
+    if (!armed) {
+      reasonCode = 'risk_trading_disarmed';
+    } else if (!protectionConfirmed) {
+      reasonCode = 'protection_unconfirmed';
+    } else {
+      const decision = evaluateRiskGate(report, 'increase_risk', armed);
+      newRiskAllowed = decision.allowed;
+      reasonCode = decision.reason_code;
+    }
     return {
       mode: this.scope.mode,
       account_id: this.scope.account_id,
-      armed: this.gate.isArmed,
-      halted: !this.gate.isArmed,
-      new_risk_allowed: decision.allowed,
-      new_risk_reason_code: decision.reason_code,
+      armed,
+      halted: !armed,
+      new_risk_allowed: newRiskAllowed,
+      new_risk_reason_code: reasonCode,
       protection_orders: orders,
-      protection_confirmed:
-        orders.length > 0 && orders.every(order => order.confirmation === 'confirmed'),
+      protection_confirmed: protectionConfirmed,
     };
   }
 
-  /** 人工急停：幂等；已 disarmed 时返回 `changed:false`。 */
-  disengage(
-    report: RecoveryReport,
-    protections: readonly LiveProtectionOrder[],
-  ): LiveHaltResult {
-    this.assertReport(report);
-    const changed = this.gate.isArmed;
-    if (changed) this.gate.disarm();
-    return { ok: true, changed, snapshot: this.snapshot(report, protections) };
-  }
-
   /**
-   * 人工解除：只有「状态已对清且保护无缺口」才放行。
+   * 纯评估急停 / 解除（不改 gate）。
    *
-   * - `report.unknown_state === true` → `unknown_state_reconcile_required`，保持 disarmed；
-   * - 任一持仓 `uncovered_quantity` 为正 → `protection_unconfirmed`，保持 disarmed；
-   * - 否则显式 `arm()`。
+   * `result.snapshot` 反映切换前的 armed；只有审计成功写入后才允许 `commit`。
    */
-  reengage(
+  propose(
     report: RecoveryReport,
-    protections: readonly LiveProtectionOrder[],
-  ): LiveHaltResult {
+    protection: LiveProtectionReport,
+    toggle: HaltToggle,
+  ): LiveHaltProposal {
     this.assertReport(report);
+    assertProtectionReport(protection);
+    const armed = this.gate.isArmed;
+    if (toggle === 'disengage') {
+      return {
+        result: { ok: true, changed: armed, snapshot: this.snapshot(report, protection) },
+        next_armed: false,
+      };
+    }
+    if (toggle !== 'reengage') {
+      throw new TradeError('trade_invalid_argument', '未知闸门切换方向', { field: 'toggle' });
+    }
     if (report.unknown_state) {
       return {
-        ok: false,
-        reason_code: 'unknown_state_reconcile_required',
-        snapshot: this.snapshot(report, protections),
+        result: {
+          ok: false,
+          reason_code: 'unknown_state_reconcile_required',
+          snapshot: this.snapshot(report, protection),
+        },
+        next_armed: armed,
       };
     }
     const uncovered = report.positions.find(position =>
       Decimal.parse(position.uncovered_quantity).isPositive(),
     );
-    if (uncovered !== undefined) {
+    if (protection.status !== 'confirmed' || uncovered !== undefined) {
       return {
-        ok: false,
-        reason_code: 'protection_unconfirmed',
-        snapshot: this.snapshot(report, protections),
+        result: {
+          ok: false,
+          reason_code: 'protection_unconfirmed',
+          snapshot: this.snapshot(report, protection),
+        },
+        next_armed: armed,
       };
     }
-    const changed = !this.gate.isArmed;
-    if (changed) this.gate.arm();
-    return { ok: true, changed, snapshot: this.snapshot(report, protections) };
+    return {
+      result: { ok: true, changed: !armed, snapshot: this.snapshot(report, protection) },
+      next_armed: true,
+    };
+  }
+
+  /** 审计成功后才置闸门；只认 `next_armed`，不做任何再判定。 */
+  commit(proposal: LiveHaltProposal): void {
+    if (proposal.next_armed) this.gate.arm();
+    else this.gate.disarm();
   }
 
   /** 报告必须与闸门命名空间一致，否则闸门结论不可信（fail-closed）。 */
@@ -220,6 +272,24 @@ export class LiveHaltControl {
 }
 
 // ============================================================ 合成只读端口
+
+/** 保护报告形态校验：结论未知或结构不合法一律拒绝（fail-closed）。 */
+function assertProtectionReport(protection: LiveProtectionReport): void {
+  if (typeof protection !== 'object' || protection === null || !Array.isArray(protection.orders)) {
+    throw new TradeError('trade_invalid_argument', '保护报告必须包含只读保护单数组', {
+      field: 'protection',
+    });
+  }
+  if (
+    protection.status !== 'confirmed' &&
+    protection.status !== 'unconfirmed' &&
+    protection.status !== 'unread'
+  ) {
+    throw new TradeError('trade_invalid_argument', '保护报告结论不可识别', {
+      field: 'protection.status',
+    });
+  }
+}
 
 /** 合成快照的来源标记：只用于演练，不声称来自真实交易所。 */
 const STATIC_PROTECTION_SNAPSHOT_SOURCE = 'live_readonly_protection_static';
