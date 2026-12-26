@@ -687,3 +687,24 @@ export {
   type LiveProtectionState,
   type LiveProtectionStatus,
 } from './live-safety';
+
+export {
+  LIVE_ACCOUNT_MODE_PORT_IS_WRITE_FREE,
+  LIVE_COMPATIBILITY_RULES,
+  detectAccountModeEnvelopeMismatch,
+  evaluateAccountModeCompatibility,
+  type LiveAccountLevel,
+  type LiveAccountModeCompatibilityReport,
+  type LiveAccountModeEntity,
+  type LiveAccountModePortIsWriteFree,
+  type LiveAccountModeReasonCode,
+  type LiveAccountModeReadOnlyPort,
+  type LiveCompatibilityDifference,
+  type LiveCompatibilityDifferenceKind,
+  type LiveCompatibilityRule,
+  type LiveMarginMode,
+  type LivePositionMode,
+  type LiveProductCompatibility,
+  type LiveProductModeEntity,
+  type LiveProductType,
+} from './account-mode-compat';
