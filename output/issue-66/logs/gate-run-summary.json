@@ -1,0 +1,62 @@
+[
+  {
+    "id": "01",
+    "name": "typecheck",
+    "command": "npm run typecheck",
+    "exit_code": 0
+  },
+  {
+    "id": "02",
+    "name": "npm-test",
+    "command": "npm test",
+    "exit_code": 0
+  },
+  {
+    "id": "03",
+    "name": "scan-credential",
+    "command": "npm run scan:credential",
+    "exit_code": 0
+  },
+  {
+    "id": "04",
+    "name": "scan-live",
+    "command": "npm run scan:live",
+    "exit_code": 0
+  },
+  {
+    "id": "05",
+    "name": "scan-safety",
+    "command": "npm run scan:safety",
+    "exit_code": 0
+  },
+  {
+    "id": "06",
+    "name": "scan-compat",
+    "command": "npm run scan:compat",
+    "exit_code": 0
+  },
+  {
+    "id": "07",
+    "name": "scan-health",
+    "command": "npm run scan:health",
+    "exit_code": 0
+  },
+  {
+    "id": "08",
+    "name": "evidence-marker",
+    "command": "npm run evidence:marker",
+    "exit_code": 0
+  },
+  {
+    "id": "09",
+    "name": "drill-live-health",
+    "command": "npm run drill:live-health",
+    "exit_code": 0
+  },
+  {
+    "id": "10",
+    "name": "build",
+    "command": "npm run build",
+    "exit_code": 0
+  }
+]

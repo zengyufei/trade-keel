@@ -1,0 +1,191 @@
+{
+  "01_consistent_fresh": [],
+  "02_first_without_history": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_time_invalid",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:05Z",
+      "entity": "invalid",
+      "detail": "快照观测时刻不可解析或落在判定时刻之后",
+      "request_id": "drill-02-first"
+    },
+    {
+      "category": "connection",
+      "diagnostic": "query_failed",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:05Z",
+      "entity": "invalid",
+      "detail": "实盘只读健康输入读取失败",
+      "request_id": "drill-02-first"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:05Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-02-first"
+    }
+  ],
+  "03_offline_read_failed": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_time_invalid",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:10Z",
+      "entity": "invalid",
+      "detail": "快照观测时刻不可解析或落在判定时刻之后",
+      "request_id": "drill-03-offline"
+    },
+    {
+      "category": "connection",
+      "diagnostic": "query_failed",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:10Z",
+      "entity": "invalid",
+      "detail": "实盘只读健康输入读取失败",
+      "request_id": "drill-03-offline"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:10Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-03-offline"
+    }
+  ],
+  "04_stale_snapshot": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_stale",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:15Z",
+      "entity": "invalid",
+      "detail": "快照超出最大数据年龄",
+      "request_id": "drill-04-stale"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:15Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-04-stale"
+    }
+  ],
+  "05_invalid_observed_at": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_time_invalid",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:20Z",
+      "entity": "invalid",
+      "detail": "快照观测时刻不可解析或落在判定时刻之后",
+      "request_id": "drill-05-invalid-time"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:20Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-05-invalid-time"
+    }
+  ],
+  "06_unknown_entries": [
+    {
+      "category": "consistency",
+      "diagnostic": "entity_not_confirmed",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:25Z",
+      "entity": "ord_live_local_0001",
+      "detail": "实体未标记为已确认",
+      "request_id": "drill-06-unknowns"
+    },
+    {
+      "category": "consistency",
+      "diagnostic": "position_quantity_mismatch",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:25Z",
+      "entity": "pos_live_local_0001",
+      "detail": "持仓数量与关联成交不自洽",
+      "request_id": "drill-06-unknowns"
+    }
+  ],
+  "07_rule_checks_not_evaluated": [
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:30Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-07-incomplete"
+    }
+  ],
+  "08_recovered": [],
+  "09_failure_keeps_history": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_time_invalid",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:45Z",
+      "entity": "invalid",
+      "detail": "快照观测时刻不可解析或落在判定时刻之后",
+      "request_id": "drill-09-offline-again"
+    },
+    {
+      "category": "connection",
+      "diagnostic": "query_failed",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:45Z",
+      "entity": "invalid",
+      "detail": "实盘只读健康输入读取失败",
+      "request_id": "drill-09-offline-again"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:45Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "drill-09-offline-again"
+    }
+  ],
+  "10_redaction": [
+    {
+      "category": "freshness",
+      "diagnostic": "snapshot_time_invalid",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:50Z",
+      "entity": "invalid",
+      "detail": "快照观测时刻不可解析或落在判定时刻之后",
+      "request_id": "req_health_dbe866eead0b4363"
+    },
+    {
+      "category": "connection",
+      "diagnostic": "query_failed",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:50Z",
+      "entity": "invalid",
+      "detail": "实盘只读健康输入读取失败",
+      "request_id": "req_health_dbe866eead0b4363"
+    },
+    {
+      "category": "completeness",
+      "diagnostic": "rule_checks_not_evaluated",
+      "mode": "live",
+      "occurred_at": "2026-12-27T00:00:50Z",
+      "entity": "invalid",
+      "detail": "交叉对账未实际执行",
+      "request_id": "req_health_dbe866eead0b4363"
+    }
+  ]
+}

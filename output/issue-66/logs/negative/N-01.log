@@ -1,0 +1,63 @@
+# N-01 — 新鲜度判定由 > 改为 >=
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: A-05
+
+## 注入的变异
+
+```diff
+- if (nowMs - observedMs > LIVE_SYNC_MAX_DATA_AGE_MS) {
++ if (nowMs - observedMs >= LIVE_SYNC_MAX_DATA_AGE_MS) {
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-01 一致且新鲜 ⇒ healthy / 无告警 / 允许绿色安全 / 永不授予新增风险 / A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期 / 最后成功对账时间：healthy 才写入，失败保留历史值（tracker） / 最后成功对账时间按命名空间分别持有，跨命名空间不串用
+
+```text
+✖ A-01 一致且新鲜 ⇒ healthy / 无告警 / 允许绿色安全 / 永不授予新增风险 (1.279042ms)
+✖ A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期 (0.223667ms)
+✖ 最后成功对账时间：healthy 才写入，失败保留历史值（tracker） (0.18675ms)
+✖ 最后成功对账时间按命名空间分别持有，跨命名空间不串用 (0.106625ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 17
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 90.926958
+✖ failing tests:
+✖ A-01 一致且新鲜 ⇒ healthy / 无告警 / 允许绿色安全 / 永不授予新增风险 (1.279042ms)
+✖ A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期 (0.223667ms)
+✖ 最后成功对账时间：healthy 才写入，失败保留历史值（tracker） (0.18675ms)
+✖ 最后成功对账时间按命名空间分别持有，跨命名空间不串用 (0.106625ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 91.064916
+```
+

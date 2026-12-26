@@ -1,0 +1,61 @@
+# gate 11 — 白名单 / 禁区核对
+
+- 基线: 827529a142809bb87516eb0b4471f8eecdb0c30f
+- 分支: zengyufei/trade-keel-66-live-health
+- head: 14eb8a24473557ab62672eb467038cb359c20078
+- tree: e246ad26ebc110c38e571b4ee38b7ebf7fb45c45
+- 提交数: 1
+- 父链:
+  - 14eb8a24473557ab62672eb467038cb359c20078 827529a142809bb87516eb0b4471f8eecdb0c30f
+
+## 已提交改动（BASE..HEAD）逐条对照白名单
+
+| 文件 | 白名单内 | 动作 |
+| --- | --- | --- |
+| apps/desktop/package.json | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/scripts/drill-live-health.mjs | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/scripts/scan-live-health-boundary.mjs | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/src/main/live-health-fixture.ts | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/src/main/live-health-service.ts | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/src/trade/index.ts | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/src/trade/live-health.ts | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/fixtures/live-health-consistent.json | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/fixtures/live-health-incomplete.json | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/fixtures/live-health-stale.json | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/fixtures/live-health-unknowns.json | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/live-health-service.test.mjs | 是 | 落在契约 §9.1 白名单 |
+| apps/desktop/test/live-health.test.mjs | 是 | 落在契约 §9.1 白名单 |
+
+## 白名单外文件数: 0（期望 0）
+
+- 禁区 0 diff：已提交改动全部落在契约 §9.1 白名单内
+
+## 待提交证据包文件（output/issue-66/**，落在白名单前缀内）
+
+- 文件数: 0
+- 白名单外: 0（期望 0）
+
+## 禁区抽查（零 diff）
+
+| 禁区 | diff 文件数 |
+| --- | ---: |
+| apps/desktop/src/trade/**（除 live-health.ts 与 index.ts） | 0 |
+| apps/desktop/src/main/**（除两个新文件） | 0 |
+| apps/desktop/scripts/**（除两个新脚本） | 0 |
+| apps/desktop/test/**（除两个新测试与新 fixture） | 0 |
+| src/renderer、src/preload、src/host、src/config、src/storage、src/services | 0 |
+| docs/**、contracts/**、GLOSSARY.md、AGENTS.md、.github/**、.env* | 0 |
+| output/issue-65、67、69 及其余 output/**（除 issue-66） | 0 |
+| services/kline/** | 0 |
+
+## git 动作
+
+- merge 提交数: 0（期望 0）
+- 上游跟踪分支: 未配置（本分支未推送）
+- push / PR / merge 命令: 本轮未执行
+
+## 工作树
+
+- git status --porcelain 行数: 0（期望 0）
+
+- 结论: pass

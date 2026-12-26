@@ -1,0 +1,74 @@
+# N-06 — 告警 detail 拼接原始异常文本
+
+- 目标文件: apps/desktop/src/main/live-health-service.ts
+- 锚点唯一命中: 1
+- 预期变红: A-03、A-12
+
+## 注入的变异
+
+```diff
+-     } catch {
+-       // 读异常 fail-closed：异常原文不进告警文案，也不进日志行。
+-       inputs = { sync: readFailureSync(scope), observed_at: null };
+-     }
++     } catch (error) {
++       // 变异：把原始异常文本拼进告警文案。
++       const raw = error instanceof Error ? error.message : String(error);
++       inputs = {
++         sync: {
++           ...readFailureSync(scope),
++           unknowns: [
++             { diagnostic: 'query_failed', entity: READ_FAILURE_ENTITY, detail: raw },
++           ],
++         },
++         observed_at: null,
++       };
++     }
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 / A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名
+
+```text
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (20.937542ms)
+✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (12.424292ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 19
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1508.00375
+✖ failing tests:
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (20.937542ms)
+✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (12.424292ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c
+- 还原后 sha256: 22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c
+- sha256 一致: 是
+- git diff -- apps/desktop/src/main/live-health-service.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 228.7495
+```
+

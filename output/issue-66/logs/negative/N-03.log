@@ -1,0 +1,78 @@
+# N-03 — provider 抛错被吞成 healthy
+
+- 目标文件: apps/desktop/src/main/live-health-service.ts
+- 锚点唯一命中: 1
+- 预期变红: A-03
+
+## 注入的变异
+
+```diff
+-     } catch {
+-       // 读异常 fail-closed：异常原文不进告警文案，也不进日志行。
+-       inputs = { sync: readFailureSync(scope), observed_at: null };
+-     }
++     } catch {
++       // 变异：把读异常吞成健康结论。
++       const swallowed = this.now();
++       inputs = {
++         sync: {
++           ...readFailureSync(scope),
++           status: 'consistent',
++           consistent: true,
++           unknown_state: false,
++           unknowns: [],
++           rule_checks_evaluated: true,
++         },
++         observed_at: swallowed,
++       };
++     }
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 / A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 / 事件流容量上限 100：超出丢最旧
+
+```text
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (3.453208ms)
+✖ A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 (2.848041ms)
+✖ 事件流容量上限 100：超出丢最旧 (6.049084ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 18
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119.470708
+✖ failing tests:
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (3.453208ms)
+✖ A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 (2.848041ms)
+✖ 事件流容量上限 100：超出丢最旧 (6.049084ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c
+- 还原后 sha256: 22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c
+- sha256 一致: 是
+- git diff -- apps/desktop/src/main/live-health-service.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 88.985625
+```
+

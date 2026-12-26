@@ -1,0 +1,50 @@
+{
+  "issue": 66,
+  "contract": {
+    "version": "v1",
+    "lines": 520,
+    "sha256": "cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb",
+    "path": "/tmp/archbot-66-implementation-contract.md",
+    "checked_before_start": true
+  },
+  "baseline": "827529a142809bb87516eb0b4471f8eecdb0c30f",
+  "branch": "zengyufei/trade-keel-66-live-health",
+  "implementation_head": "14eb8a24473557ab62672eb467038cb359c20078",
+  "implementation_tree": "e246ad26ebc110c38e571b4ee38b7ebf7fb45c45",
+  "sandbox": "sandbox-exec -p '(version 1) (deny network*) (allow default)'",
+  "gates": [
+    { "id": 1, "name": "typecheck", "command": "npm run typecheck", "exit_code": 0, "log": "logs/gate-01-typecheck.txt" },
+    { "id": 2, "name": "npm-test", "command": "npm test", "exit_code": 0, "tests": 1038, "pass": 1038, "fail": 0, "baseline_tests": 1017, "log": "logs/gate-02-npm-test.txt" },
+    { "id": 3, "name": "scan-credential", "command": "npm run scan:credential", "exit_code": 0, "positive_control": "3/3", "log": "logs/gate-03-scan-credential.txt" },
+    { "id": 4, "name": "scan-live", "command": "npm run scan:live", "exit_code": 0, "positive_control_hits": 7, "log": "logs/gate-04-scan-live.txt" },
+    { "id": 5, "name": "scan-safety", "command": "npm run scan:safety", "exit_code": 0, "positive_control_classes": 14, "positive_control_hits": 22, "log": "logs/gate-05-scan-safety.txt" },
+    { "id": 6, "name": "scan-compat", "command": "npm run scan:compat", "exit_code": 0, "positive_control_classes": 17, "positive_control_hits": 23, "log": "logs/gate-06-scan-compat.txt" },
+    { "id": 7, "name": "scan-health", "command": "npm run scan:health", "exit_code": 0, "violations": 0, "positive_control_classes": 18, "positive_control_hits": 19, "log": "logs/gate-07-scan-health.txt" },
+    { "id": 8, "name": "evidence-marker", "command": "npm run evidence:marker", "exit_code": 0, "log": "logs/gate-08-evidence-marker.txt" },
+    { "id": 9, "name": "drill-live-health", "command": "npm run drill:live-health", "exit_code": 0, "scenarios": 10, "log": "logs/gate-09-drill-live-health.txt" },
+    { "id": 10, "name": "build", "command": "npm run build", "exit_code": 0, "log": "logs/gate-10-build.txt" },
+    { "id": 11, "name": "whitelist", "command": "git diff --name-only <base>..HEAD + 禁区抽查", "exit_code": 0, "outside_whitelist": 0, "merge_commits": 0, "pushed": false, "working_tree_clean": true, "log": "logs/gate-11-whitelist.txt" },
+    { "id": 12, "name": "redaction-and-tables", "command": "证据包脱敏扫描 + 表计数复核", "exit_code": 0, "credential_canary_hits": 0, "credential_literal_hits": 0, "positive_control_hits": 2, "tables_0_to_0": true, "log": "logs/gate-12-redaction-tables.txt" }
+  ],
+  "acceptance": {
+    "A-01": "pass", "A-02": "pass", "A-03": "pass", "A-04": "pass", "A-05": "pass",
+    "A-06": "pass", "A-07": "pass", "A-08": "pass", "A-09": "pass", "A-10": "pass",
+    "A-11": "pass", "A-12": "pass", "A-13": "pass", "A-14": "pass", "A-15": "pass",
+    "A-16": "pass"
+  },
+  "negative": {
+    "N-01": "pass", "N-02": "pass", "N-03": "pass", "N-04": "pass",
+    "N-05": "pass", "N-06": "pass", "N-07": "pass", "N-08": "pass",
+    "detail": "logs/negative/negative-summary.json"
+  },
+  "git_actions": {
+    "pushed": false,
+    "pull_request": false,
+    "merged": false,
+    "origin_main_modified": false,
+    "issue_closed": false,
+    "merge_commits": 0,
+    "amend": false,
+    "history_rewrite": false
+  }
+}
