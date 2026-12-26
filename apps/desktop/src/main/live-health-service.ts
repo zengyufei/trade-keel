@@ -27,6 +27,7 @@ import {
 import { type LiveSyncResult } from '../trade/live-sync';
 import { makeScope, scopeEquals, scopeLabel, type TradeScope } from '../trade/modes';
 import { FakeLiveHealthSnapshotProvider } from './live-health-fixture';
+import { buildLiveHealthView, type LiveHealthView } from './live-health-view';
 
 // ============================================================ 端口与类型
 
@@ -56,6 +57,18 @@ export type LiveHealthPortIsWriteFree = Exclude<
 /** 运行时同义的只读断言（供宿主层装配端口时校验）。 */
 export const LIVE_HEALTH_PORT_IS_WRITE_FREE: LiveHealthPortIsWriteFree = true;
 
+/**
+ * 只读健康视图端口：宿主层装配时注入给 IPC 注册层。
+ *
+ * 未注入、或命名空间不是 `live` ⇒ IPC 层一律回 `ipc_internal`，**不伪造** healthy。
+ */
+export interface LiveHealthViewPort {
+  /** 本端口绑定命名空间（只接受 `live`）。 */
+  readonly scope: TradeScope;
+  /** 产出一次只读健康视图。 */
+  view(requestId: string): Promise<LiveHealthView>;
+}
+
 export interface LiveHealthServiceOptions {
   /** 健康评估所在命名空间（只接受实盘）。 */
   readonly scope: TradeScope;
@@ -69,6 +82,8 @@ export interface LiveHealthServiceOptions {
 
 export interface LiveHealthOutcome {
   readonly snapshot: LiveHealthSnapshot;
+  /** 本次评估时刻（ISO 8601 UTC）；视图的 `evaluated_at` 取它。 */
+  readonly evaluated_at: string;
   /** 本次评估产生的告警（与 `snapshot.alerts` 同源同序）。 */
   readonly alerts: readonly LiveHealthAlert[];
   /** 进程内只读事件流累积的告警（同一 scope，按发生顺序）。 */
@@ -188,7 +203,7 @@ function buildHealthLogLine(
  *
  * 默认路径**不读凭证文件、不联网、不落库**：只跑本地合成替身 + 只读判定。
  */
-export class LiveHealthService {
+export class LiveHealthService implements LiveHealthViewPort {
   private readonly boundScope: TradeScope;
   private readonly provider: LiveHealthSnapshotProvider;
   private readonly tracker: LiveHealthTracker;
@@ -267,9 +282,29 @@ export class LiveHealthService {
 
     return {
       snapshot,
+      evaluated_at: now,
       alerts: snapshot.alerts,
       history: [...this.history],
       log_line: buildHealthLogLine(scope, snapshot, safeRequestId),
     };
+  }
+
+  /**
+   * 产出一次只读视图（渲染进程可见形态）。
+   *
+   * 掩码与告警整形在**主进程侧**完成：视图不含账户标识明文、不含请求追踪标识。
+   */
+  async view(requestId: string): Promise<LiveHealthView> {
+    const outcome = await this.evaluate(requestId);
+    return buildLiveHealthView({
+      mode: outcome.snapshot.mode,
+      rawAccount: outcome.snapshot.account_id,
+      level: outcome.snapshot.level,
+      green_safety_allowed: outcome.snapshot.green_safety_allowed,
+      has_reconcile_result: outcome.snapshot.has_reconcile_result,
+      last_successful_reconcile_at: outcome.snapshot.last_successful_reconcile_at,
+      evaluated_at: outcome.evaluated_at,
+      alerts: outcome.snapshot.alerts,
+    });
   }
 }

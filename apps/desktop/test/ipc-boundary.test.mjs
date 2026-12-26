@@ -8,7 +8,7 @@ import {
   toIpcSnapshot,
   validateArgs,
 } from '../dist/main/ipc-boundary.js';
-import { IPC_ERROR_CODES, IPC_ERROR_MESSAGES } from '../dist/main/ipc-manifest.js';
+import { IPC_CHANNELS, IPC_ERROR_CODES, IPC_ERROR_MESSAGES, IPC_MANIFEST } from '../dist/main/ipc-manifest.js';
 import { createChildFrame, createEvent, createFrame } from './ipc-helpers.mjs';
 
 const RENDERER_ENTRY_PATH = '/Applications/TradeKeel.app/Contents/Resources/app/dist/renderer/index.html';
@@ -101,6 +101,28 @@ test('参数校验：无参通道收到任何参数即失败', () => {
   assert.equal(validateArgs('none', [1]).ok, false);
   assert.equal(validateArgs('none', [null]).ok, false);
   assert.equal(validateArgs('none', [{}]).ok, false);
+});
+
+test('live:health：清单声明 args=none，渲染进程传 mode/account_id 一律被拒', () => {
+  const spec = IPC_MANIFEST.find(entry => entry.channel === IPC_CHANNELS.liveHealth);
+  assert.ok(spec, '清单必须包含 live:health');
+  assert.equal(spec.args, 'none');
+  assert.equal(spec.returns, 'LiveHealthView');
+  assert.equal(spec.transport, 'invoke');
+  assert.equal(spec.direction, 'renderer-to-main');
+
+  const payloads = [
+    [{ mode: 'live', account_id: 'acct_live_local' }],
+    [{ account_id: 'acct_live_local' }],
+    [{ mode: 'demo' }],
+    ['live'],
+    [null],
+  ];
+  for (const args of payloads) {
+    const result = validateArgs('none', args);
+    assert.equal(result.ok, false, `live:health 必须拒绝任何参数：${JSON.stringify(args)}`);
+  }
+  assert.equal(validateArgs('none', []).ok, true);
 });
 
 test('参数校验：exact_boolean 只接受恰好一个 boolean', () => {

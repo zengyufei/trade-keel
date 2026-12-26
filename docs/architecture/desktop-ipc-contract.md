@@ -39,6 +39,7 @@
 | `trade:position-close` | renderer → main | `invoke` | 恰好一个 `TradePositionCloseRequest`（§10.3） | `{state, message}` | 减仓/平仓；只允许 sandbox，且只针对已登记归属的持仓 |
 | `signal:evidence` | renderer → main | `invoke` | 无 | `SignalEvidenceRecord`（§10.5） | 只读策略 B 信号证据记录（固定样本，由主进程按 `TRADEKEEL_SIGNAL_SAMPLE` 选择）；会话未就绪回 `ipc_internal` |
 | `trade:time-gate-set` | renderer → main | `invoke` | 恰好一个 `TradeTimeGateSetRequest`（§10.6） | `TradeTimeGateSetResult`（§10.6） | 关闭 / 启用时间禁入，写 `config.change` 审计；主进程按 `request_id` 幂等；会话未就绪回 `ipc_internal` |
+| `live:health` | renderer → main | `invoke` | 无 | `LiveHealthView`（§10.7） | 只读实盘健康快照（模式 / 健康等级 / 告警 / 最后成功对账时间）；无参数，按主进程已绑定命名空间取当前作用域；会话或健康服务未就绪回 `ipc_internal` |
 
 约束：
 
@@ -74,6 +75,7 @@
 | `trade:position-close` | 恰好一个参数，字段严格等于 `TradePositionCloseRequest` 白名单；`fraction` 是 `(0,1]` 的十进制字符串 | `ipc_bad_args` |
 | `signal:evidence` | 不接受任何参数 | `ipc_bad_args` |
 | `trade:time-gate-set` | 恰好一个参数，字段严格等于 §10.6 `TradeTimeGateSetRequest` 白名单；未知字段 / 类型不符 / `enabled` 非布尔 / 标识非法（`actor`、`request_id` 只接受 `^[A-Za-z0-9_.:-]{1,120}$`）/ `occurred_at` 不可被 `parseTrustedInstant` 解析 | `ipc_bad_args` |
+| `live:health` | 不接受任何参数（§10.7） | `ipc_bad_args` |
 
 - 错误不得引用被拒参数的值（避免把凭证或路径带进 UI/日志）。
 - 未注册通道不得被误接到已有 handler；用 fake `ipcMain` 断言「未注册即无 handler」。
@@ -352,3 +354,38 @@ TradeTimeGateSetResult
 - 错误：边界层 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；领域码 `trade_invalid_argument` / `trade_duplicate_id` / `trade_scope_violation` 原码穿透（固定短句，不回显被拒值或命名空间）。
 - 该通道只写本机状态库的 `time_gate_config` 与 `config.change` 审计；不发起网络请求、不读凭证。
 - 关闭后状态以服务端**下一次快照**为准：本通道返回的是审计结果，不携带也不改 `TradeSnapshot.time_gate`。
+
+## 10.7 `live:health` 返回字段白名单（#66 / REQ-T7-03）
+
+> 契约来源：`docs/adr/0009-desktop-ipc-boundary.md`（Accepted）与 #66 实现契约 v1 + R2 + R3。
+> 通道名唯一事实源是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。
+> 本通道**只读**：不写任何表、不写 `audit_events`、不新增审计 action、不新增对外原因码与阈值常量。
+
+**入参**：不接受任何参数（`args = none`）。主进程按已绑定命名空间（`mode` + `account_id`）取当前作用域；渲染进程不得传 `mode` / `account_id`。
+
+**返回白名单 `LiveHealthView`**（精确集合，多一个字段都不行）：
+
+```text
+LiveHealthView
+  mode                         string（`sandbox` / `demo` / `live`）
+  account_masked               string（掩码账户标识：保留 `acct_` 前缀与末 4 位，其余以 `*` 等长填充；绝不含明文）
+  level                        'healthy' | 'degraded' | 'unknown'
+  green_safety_allowed         boolean（唯一真值来源：`level === 'healthy'`；渲染层不得自行推断）
+  has_reconcile_result         boolean（是否存在至少一次成功对账记录；false 时强制不显示绿色安全）
+  last_successful_reconcile_at string | null（ISO 8601 UTC；从未成功对账为 null）
+  evaluated_at                 string（ISO 8601 UTC）
+  alerts                       LiveHealthAlertView[]（见下）
+  new_risk_allowed             false（固定；只读事实，不授予新增风险）
+  managed                      false（固定；只读事实，不开启托管）
+
+LiveHealthAlertView
+  category                     'connection' | 'freshness' | 'consistency' | 'completeness'
+  diagnostic                   string（既有 `LiveSyncDiagnostic`，或完整性标签 `rule_checks_not_evaluated`）
+  occurred_at                  string（ISO 8601 UTC）
+  detail                       string（固定文案；不含价格、数量、凭证、原始异常文本）
+  entity_masked                string（脱敏实体标识；无实体时固定 `invalid`）
+```
+
+- **不含**：账户号明文、`request_id`、`unknowns[]` 原始数组、堆栈、路径、凭证。
+- **错误语义**：只沿用既有稳定码 `ipc_bad_args`（参数非法）与 `ipc_internal`（会话 / 健康服务未就绪，或 `mode` 非 `live`）；**不新增错误码**；`mode` 非 `live` 时**不得**返回伪造的健康结论。
+- **失败路径**：渲染层拉取失败必须显示「健康未知」并清空绿色安全状态，不得沿用上一次快照。

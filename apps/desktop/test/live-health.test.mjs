@@ -10,7 +10,8 @@
  * - A-08 对账未实际执行 ⇒ 完整性告警；
  * - A-11 告警的 mode / occurred_at / request_id；
  * - A-14 新增风险与托管恒关闭；
- * - A-16 一次评估内告警唯一。
+ * - A-16 一次评估内告警唯一（healthy / degraded / unknown 三分支）；
+ * - A-17 快照级新鲜度告警与 #65 同 diagnostic 条目去重（契约 R3 §1）。
  *
  * 全部为本地合成数据：无网络、无真实凭证、无任何写入口。
  */
@@ -232,6 +233,141 @@ test('A-16 同一次评估内告警按 (category, diagnostic, entity, occurred_a
     alert => `${alert.category}|${alert.diagnostic}|${alert.entity}|${alert.occurred_at}`,
   );
   assert.equal(new Set(keys).size, keys.length, '同一次评估内不得出现重复告警');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 契约 R3 §1：告警去重（A-17）                                                */
+/* -------------------------------------------------------------------------- */
+
+test('A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条', () => {
+  const snapshot = evaluate({
+    observed_at: '2026-12-27T00:00:00Z',
+    now: '2026-12-27T00:00:30.001Z', // 30_001 ms ⇒ 快照级判 snapshot_stale
+    sync: {
+      unknowns: [
+        {
+          diagnostic: 'snapshot_stale',
+          entity: 'pos_live_local_0001',
+          detail: '快照超出最大数据年龄',
+        },
+        {
+          diagnostic: 'entity_not_confirmed',
+          entity: 'ord_live_local_0001',
+          detail: '实体未标记为已确认',
+        },
+      ],
+    },
+  });
+
+  assert.equal(snapshot.level, 'unknown');
+  assert.equal(snapshot.green_safety_allowed, false);
+
+  const stale = snapshot.alerts.filter(alert => alert.diagnostic === 'snapshot_stale');
+  assert.equal(stale.length, 1, 'snapshot_stale 只允许出现一次（快照级那条）');
+  assert.equal(stale[0].category, 'freshness');
+  assert.equal(stale[0].entity, 'invalid', '保留的是快照级告警');
+
+  // 只抑制同 diagnostic 的条目，不抑制整类：另一条 unknowns 仍逐条生成。
+  const other = snapshot.alerts.filter(alert => alert.diagnostic === 'entity_not_confirmed');
+  assert.equal(other.length, 1);
+  assert.equal(other[0].category, 'consistency');
+  assert.equal(other[0].entity, 'ord_live_local_0001');
+  assert.equal(other[0].detail, '实体未标记为已确认');
+
+  // 契约 R3 §1.5：条数 = unknowns 条数扣除被抑制的同 diagnostic 条数。
+  assert.equal(snapshot.alerts.length, 1 + (2 - 1));
+});
+
+test('A-17 去重互不抑制：快照级 stale 不抑制 #65 的 snapshot_time_invalid 条目', () => {
+  const snapshot = evaluate({
+    observed_at: '2026-12-27T00:00:00Z',
+    now: '2026-12-27T00:00:30.001Z', // 快照级 = snapshot_stale
+    sync: {
+      unknowns: [
+        {
+          diagnostic: 'snapshot_time_invalid',
+          entity: 'ord_live_local_0002',
+          detail: '快照观测时刻不可解析或落在判定时刻之后',
+        },
+      ],
+    },
+  });
+
+  const diagnostics = snapshot.alerts.map(alert => `${alert.category}|${alert.diagnostic}`);
+  assert.equal(
+    diagnostics.filter(entry => entry === 'freshness|snapshot_stale').length,
+    1,
+    '快照级 stale 一条',
+  );
+  assert.equal(
+    diagnostics.filter(entry => entry === 'freshness|snapshot_time_invalid').length,
+    1,
+    '另一 diagnostic 的 freshness 条目不得被抑制',
+  );
+  assert.equal(snapshot.level, 'unknown');
+  assert.equal(snapshot.green_safety_allowed, false);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 契约 R3 §2：合成 degraded（真实 #65 路径不可达）                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 合成形态说明（契约 R3 §2.1）：
+ *
+ * `unknowns` 非空而 `unknown_state === false` 在真实 #65 路径上**不可达**
+ * （#65 中 unknowns 非空通常伴随 unknown_state=true）。
+ * 本用例只为把 A-16「绿安全真值来源 = level === 'healthy'」在 degraded 分支上钉死。
+ */
+const SYNTHETIC_DEGRADED_SYNC = {
+  status: 'consistent',
+  consistent: true,
+  unknown_state: false,
+  rule_checks_evaluated: true,
+  unknowns: UNKNOWNS,
+};
+
+test('A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在', () => {
+  const snapshot = evaluate({ sync: SYNTHETIC_DEGRADED_SYNC });
+
+  assert.equal(snapshot.level, 'degraded', '合成 degraded 形态必须落到 degraded');
+  assert.equal(snapshot.green_safety_allowed, false, 'degraded 恒不得给绿色安全');
+  assert.equal(snapshot.has_reconcile_result, false, 'degraded 不算成功对账');
+  assert.equal(snapshot.last_successful_reconcile_at, null);
+  assert.equal(snapshot.new_risk_allowed, false);
+  assert.equal(snapshot.managed, false);
+
+  const consistency = snapshot.alerts.filter(alert => alert.category === 'consistency');
+  assert.equal(consistency.length, UNKNOWNS.length, '一致性告警必须逐条仍在');
+  for (const [index, entry] of UNKNOWNS.entries()) {
+    assert.equal(consistency[index].diagnostic, entry.diagnostic);
+    assert.equal(consistency[index].entity, entry.entity);
+    assert.equal(consistency[index].detail, entry.detail);
+  }
+});
+
+test('A-16 三分支（healthy / degraded / unknown）各自告警唯一', () => {
+  const branches = {
+    healthy: evaluate(),
+    degraded: evaluate({ sync: SYNTHETIC_DEGRADED_SYNC }),
+    // degraded 分支同样做重复注入，验证去重在该分支也生效。
+    degraded_duplicated: evaluate({ sync: { ...SYNTHETIC_DEGRADED_SYNC, unknowns: [...UNKNOWNS, ...UNKNOWNS] } }),
+    unknown: evaluate({
+      sync: { status: 'unknown', consistent: false, unknown_state: true, unknowns: [...UNKNOWNS, ...UNKNOWNS] },
+    }),
+  };
+
+  assert.equal(branches.healthy.level, 'healthy');
+  assert.equal(branches.degraded.level, 'degraded');
+  assert.equal(branches.degraded_duplicated.level, 'degraded');
+  assert.equal(branches.unknown.level, 'unknown');
+
+  for (const [name, snapshot] of Object.entries(branches)) {
+    const keys = snapshot.alerts.map(
+      alert => `${alert.category}|${alert.diagnostic}|${alert.entity}|${alert.occurred_at}`,
+    );
+    assert.equal(new Set(keys).size, keys.length, `${name} 分支告警必须唯一`);
+  }
 });
 
 test('最后成功对账时间：healthy 才写入，失败保留历史值（tracker）', () => {

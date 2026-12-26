@@ -14,6 +14,7 @@
 
 import type { HostSnapshot } from '../host/types';
 import { IPC_CHANNELS, toRendererIpcError } from '../main/ipc-manifest';
+import type { LiveHealthView } from '../main/live-health-view';
 import type { TradeTimeGateSetRequest, TradeTimeGateSetResult } from '../main/time-gate-ipc-contract';
 import type { SignalEvidenceRecord } from '../trade/signal-evidence-contract';
 import type {
@@ -52,6 +53,8 @@ export interface TradeKeelHostApi {
   getSignalEvidence(): Promise<SignalEvidenceRecord>;
   /** 写入时间禁入开关（写 `config.change` 审计；主进程按 `request_id` 幂等）。 */
   setTradeTimeGate(request: TradeTimeGateSetRequest): Promise<TradeTimeGateSetResult>;
+  /** 只读实盘健康快照（无参数；主进程按已绑定命名空间取当前作用域）。 */
+  getLiveHealth(): Promise<LiveHealthView>;
 }
 
 export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
@@ -81,6 +84,7 @@ export function createHostApi(bridge: HostApiBridge): TradeKeelHostApi {
     getSignalEvidence: () => invoke<SignalEvidenceRecord>(bridge, IPC_CHANNELS.signalEvidence),
     setTradeTimeGate: (request: TradeTimeGateSetRequest) =>
       invoke<TradeTimeGateSetResult>(bridge, IPC_CHANNELS.tradeTimeGateSet, request),
+    getLiveHealth: () => invoke<LiveHealthView>(bridge, IPC_CHANNELS.liveHealth),
   };
 }
 

@@ -21,6 +21,7 @@ import type {
   TradeStateResult,
 } from '../trade/trade-ipc-contract';
 import type { TradeTimeGateSetResult } from './time-gate-ipc-contract';
+import { type LiveHealthView } from './live-health-view';
 
 /* -------------------------------------------------------------------------- */
 /* 通道表                                                                      */
@@ -39,6 +40,7 @@ export const IPC_CHANNELS = {
   tradePositionClose: 'trade:position-close',
   signalEvidence: 'signal:evidence',
   tradeTimeGateSet: 'trade:time-gate-set',
+  liveHealth: 'live:health',
 } as const;
 
 export type IpcChannelName = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -67,6 +69,7 @@ export type IpcReturnType =
   | 'TradeIntentResult'
   | 'TradeStateResult'
   | 'SignalEvidenceRecord'
+  | 'LiveHealthView'
   | 'TradeTimeGateSetResult';
 
 /** 返回类型 → 实际 TS 类型的映射，保证清单与实现类型不会脱节。 */
@@ -78,6 +81,7 @@ export interface IpcReturnTypeMap {
   readonly TradeIntentResult: TradeIntentResult;
   readonly TradeStateResult: TradeStateResult;
   readonly SignalEvidenceRecord: SignalEvidenceRecord;
+  readonly LiveHealthView: LiveHealthView;
   readonly TradeTimeGateSetResult: TradeTimeGateSetResult;
 }
 
@@ -192,6 +196,14 @@ export const IPC_MANIFEST: readonly IpcChannelSpec[] = [
     args: 'trade_time_gate_set',
     returns: 'TradeTimeGateSetResult',
     preloadMethod: 'setTradeTimeGate',
+  },
+  {
+    channel: IPC_CHANNELS.liveHealth,
+    direction: 'renderer-to-main',
+    transport: 'invoke',
+    args: 'none',
+    returns: 'LiveHealthView',
+    preloadMethod: 'getLiveHealth',
   },
 ];
 

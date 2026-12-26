@@ -84,6 +84,73 @@ test('preload 暴露了时间禁入写通道 setTradeTimeGate，且与清单双�
   assert.deepEqual(call.args, [request]);
 });
 
+/** 只读健康视图样本（字段与契约 §10.7 白名单一致）。 */
+function liveHealthViewFixture() {
+  return {
+    mode: 'live',
+    account_masked: 'acct_******ocal',
+    level: 'healthy',
+    green_safety_allowed: true,
+    has_reconcile_result: true,
+    last_successful_reconcile_at: '2026-12-27T00:00:00Z',
+    evaluated_at: '2026-12-27T00:00:10Z',
+    alerts: [],
+    new_risk_allowed: false,
+    managed: false,
+  };
+}
+
+const LIVE_HEALTH_VIEW_FIELDS = [
+  'account_masked',
+  'alerts',
+  'evaluated_at',
+  'green_safety_allowed',
+  'has_reconcile_result',
+  'last_successful_reconcile_at',
+  'level',
+  'managed',
+  'mode',
+  'new_risk_allowed',
+];
+
+test('preload 暴露只读健康视图 getLiveHealth：通道名从清单取、无参数、字段白名单', async () => {
+  const view = liveHealthViewFixture();
+  const { api, bridge } = setup({ [IPC_CHANNELS.liveHealth]: view });
+
+  assert.ok(Object.keys(api).includes('getLiveHealth'), 'preload 必须暴露 getLiveHealth');
+  assert.ok(ALL_PRELOAD_METHODS.includes('getLiveHealth'));
+  assert.ok(RENDERER_CALLABLE_METHODS.includes('getLiveHealth'));
+
+  const result = await api.getLiveHealth();
+  assert.deepEqual(result, view);
+  assert.deepEqual(Object.keys(result).sort(), LIVE_HEALTH_VIEW_FIELDS);
+  assert.equal(JSON.stringify(result).includes('acct_live'), false, '视图不得含账户标识明文');
+
+  const call = bridge.calls.find(
+    entry => entry.kind === 'invoke' && entry.channel === IPC_CHANNELS.liveHealth,
+  );
+  assert.ok(call, 'getLiveHealth 必须走 live:health 通道');
+  assert.deepEqual(call.args, [], '本通道不接受任何参数');
+});
+
+test('getLiveHealth 的跨进程错误同样归一成稳定码与固定短句', async () => {
+  const { api } = setup({
+    [IPC_CHANNELS.liveHealth]: () => {
+      throw new Error("Error invoking remote method 'live:health': ipc_internal: 宿主内部错误");
+    },
+  });
+
+  await assert.rejects(
+    () => api.getLiveHealth(),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.equal(error.message.includes('live:health'), false, '渲染进程不得看到通道细节');
+      return true;
+    },
+  );
+});
+
 test('preload 不暴露 ipcRenderer 本体，也没有通用 invoke/send 逃生口', () => {
   const { api } = setup();
   for (const name of FORBIDDEN_EXPOSED_NAMES) {
