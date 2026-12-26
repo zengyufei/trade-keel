@@ -154,6 +154,20 @@ test('A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字
   assert.deepEqual(spotReport.differences, []);
 });
 
+test('A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确', () => {
+  const report = evaluate({
+    account: snapshot([accountEntity('contract')]),
+    products: snapshot([
+      productEntity({ inst_id: 'ETH-USDT-SWAP', position_mode: 'long_short' }),
+    ]),
+  });
+  assert.equal(report.compatible, false);
+  assert.equal(report.products.length, 1);
+  assert.equal(report.products[0].compatible, false);
+  assert.equal(report.products[0].reason_code, 'account_mode_incompatible');
+  assert.equal(report.unknown_state, false);
+});
+
 test('A-04 差异清单每条含全部要素且不折叠', () => {
   const report = evaluate({
     account: snapshot([accountEntity('contract')]),
