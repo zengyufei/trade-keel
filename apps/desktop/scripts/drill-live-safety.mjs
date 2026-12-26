@@ -131,6 +131,7 @@ async function main() {
     migrateUp(driver);
     const repository = new TradeRepository(driver, SCOPE);
     const protections = readProtectionOrders();
+    const confirmedProtection = { status: 'confirmed', orders: protections };
     const port = createStaticProtectionPort(SCOPE, protections, NOW);
     const cleanReport = buildDrillRecoveryReport(SCOPE, {
       unknown_state: false,
@@ -139,7 +140,9 @@ async function main() {
     });
     // 演练前置：闸门处于 armed（急停演练要证明 armed → disarmed 的切换）。
     const halt = new LiveHaltControl(SCOPE);
-    assert.equal(halt.reengage(cleanReport, protections).ok, true);
+    const armProposal = halt.propose(cleanReport, confirmedProtection, 'reengage');
+    assert.equal(armProposal.result.ok, true);
+    halt.commit(armProposal);
     assert.equal(halt.armed, true);
     const service = new LiveSafetyService({
       repository,
@@ -202,7 +205,8 @@ async function main() {
 
     // ---- 3. 急停演练 ----
     const s0 = await service.protectionSnapshot();
-    const liveStopLoss = s0.filter(order => order.kind === 'stop_loss' && order.state === 'live');
+    assert.equal(s0.status, 'confirmed');
+    const liveStopLoss = s0.orders.filter(order => order.kind === 'stop_loss' && order.state === 'live');
     assert.ok(liveStopLoss.length >= 1, 'fixture 必须含至少一条在挂 stop_loss');
     const disengage = await service.toggleHalt({
       actor: ACTOR,
@@ -210,15 +214,19 @@ async function main() {
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport,
-      protections: s0,
+      protection: s0,
     });
     assert.equal(disengage.result.ok, true);
     assert.equal(disengage.result.changed, true);
-    assert.equal(disengage.result.snapshot.armed, false);
-    assert.equal(disengage.result.snapshot.halted, true);
-    assert.equal(disengage.result.snapshot.new_risk_allowed, false);
-    assert.equal(disengage.result.snapshot.new_risk_reason_code, 'risk_trading_disarmed');
-    assert.equal(disengage.result.snapshot.protection_confirmed, true);
+    // R2：结果快照反映切换前；审计成功后才 commit。
+    assert.equal(disengage.result.snapshot.armed, true);
+    assert.equal(halt.armed, false);
+    const haltedSnapshot = halt.snapshot(cleanReport, s0);
+    assert.equal(haltedSnapshot.armed, false);
+    assert.equal(haltedSnapshot.halted, true);
+    assert.equal(haltedSnapshot.new_risk_allowed, false);
+    assert.equal(haltedSnapshot.new_risk_reason_code, 'risk_trading_disarmed');
+    assert.equal(haltedSnapshot.protection_confirmed, true);
     const increase = evaluateRiskGate(cleanReport, 'increase_risk', false);
     assert.equal(increase.allowed, false);
     assert.equal(increase.reason_code, 'risk_trading_disarmed');
@@ -240,7 +248,7 @@ async function main() {
     assert.equal(portStats.write_calls, 0, '保护端口不得有任何写调用');
     assert.equal(portStats.query_calls, 2, '应恰好两次只读查询');
     say('## 4. 保护保留（只读呈现）');
-    say(`- protection_orders: ${s0.length}（live stop_loss: ${liveStopLoss.length}）`);
+    say(`- protection_orders: ${s0.orders.length}（live stop_loss: ${liveStopLoss.length}）`);
     say('- S0 与 S1 deepEqual: true');
     say(`- 端口写调用: ${portStats.write_calls}；只读查询: ${portStats.query_calls}`);
     say('');
@@ -257,7 +265,7 @@ async function main() {
       occurred_at: NOW,
       toggle: 'reengage',
       report: unknownReport,
-      protections: s1,
+      protection: s1,
     });
     assert.equal(rejectedUnknown.result.ok, false);
     assert.equal(rejectedUnknown.result.reason_code, 'unknown_state_reconcile_required');
@@ -274,7 +282,7 @@ async function main() {
       occurred_at: NOW,
       toggle: 'reengage',
       report: gapReport,
-      protections: s1,
+      protection: s1,
     });
     assert.equal(rejectedGap.result.ok, false);
     assert.equal(rejectedGap.result.reason_code, 'protection_unconfirmed');
@@ -300,14 +308,18 @@ async function main() {
       occurred_at: NOW,
       toggle: 'reengage',
       report: cleanReport,
-      protections: s1,
+      protection: s1,
     });
     assert.equal(reengage.result.ok, true);
     assert.equal(reengage.result.changed, true);
-    assert.equal(reengage.result.snapshot.armed, true);
-    assert.equal(reengage.result.snapshot.halted, false);
-    assert.equal(reengage.result.snapshot.new_risk_allowed, true);
-    assert.equal(reengage.result.snapshot.new_risk_reason_code, null);
+    // R2：结果快照反映切换前（disarmed）；commit 后闸门才 armed。
+    assert.equal(reengage.result.snapshot.armed, false);
+    assert.equal(halt.armed, true);
+    const armedSnapshot = halt.snapshot(cleanReport, s1);
+    assert.equal(armedSnapshot.armed, true);
+    assert.equal(armedSnapshot.halted, false);
+    assert.equal(armedSnapshot.new_risk_allowed, true);
+    assert.equal(armedSnapshot.new_risk_reason_code, null);
     assert.equal(evaluateRiskGate(cleanReport, 'increase_risk', true).allowed, true);
     // A-10：新进程默认 disarmed，不自动恢复。
     assert.equal(new LiveHaltControl(SCOPE).armed, false);
@@ -315,6 +327,47 @@ async function main() {
     say('- changed: true / armed: true / new_risk_allowed: true');
     say(`- audit_event_id: ${reengage.audit_event_id}`);
     say('- 新进程默认 disarmed（不自动恢复）: true');
+    say('');
+
+    // ---- 6.5 保护未读 / 未确认 fail-closed（R2 / A-15） ----
+    const unreadPort = {
+      name: 'okx-live-unread-protection-readonly',
+      writable: false,
+      queryProtectionOrders: () => Promise.reject(new Error('protection read failed')),
+    };
+    const unreadService = new LiveSafetyService({
+      repository,
+      protectionPort: unreadPort,
+      halt,
+      now: () => NOW,
+    });
+    const unreadProtection = await unreadService.protectionSnapshot();
+    assert.deepEqual(unreadProtection, { status: 'unread', orders: [] });
+    const unreadSnapshot = halt.snapshot(cleanReport, unreadProtection);
+    assert.equal(unreadSnapshot.armed, true);
+    assert.equal(unreadSnapshot.protection_confirmed, false);
+    assert.equal(unreadSnapshot.new_risk_allowed, false);
+    assert.equal(unreadSnapshot.new_risk_reason_code, 'protection_unconfirmed');
+    const unconfirmedOrders = protections.map((order, index) =>
+      index === 0 ? { ...order, confirmation: 'unconfirmed' } : order,
+    );
+    const unconfirmedProtection = { status: 'unconfirmed', orders: unconfirmedOrders };
+    const unconfirmedSnapshot = halt.snapshot(cleanReport, unconfirmedProtection);
+    assert.equal(unconfirmedSnapshot.protection_confirmed, false);
+    assert.equal(unconfirmedSnapshot.new_risk_allowed, false);
+    assert.equal(unconfirmedSnapshot.new_risk_reason_code, 'protection_unconfirmed');
+    const freshHalt = new LiveHaltControl(SCOPE);
+    const unreadProposal = freshHalt.propose(cleanReport, unreadProtection, 'reengage');
+    assert.equal(unreadProposal.result.ok, false);
+    assert.equal(unreadProposal.result.reason_code, 'protection_unconfirmed');
+    assert.equal(unreadProposal.next_armed, false);
+    freshHalt.commit(unreadProposal);
+    assert.equal(freshHalt.armed, false, '保护未读时不得 arm');
+    say('## 6.5 保护未读 / 未确认 fail-closed');
+    say('- protectionSnapshot（端口抛错）: unread（未上抛）');
+    say('- armed + unread: new_risk_allowed=false（protection_unconfirmed）');
+    say('- armed + unconfirmed: new_risk_allowed=false（protection_unconfirmed）');
+    say('- 未读时 reengage: 拒且不 arm');
     say('');
 
     // ---- 7. 审计、落库与只读结论 ----
