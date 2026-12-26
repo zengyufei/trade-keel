@@ -1,0 +1,21 @@
+✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (0.975625ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.153666ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.129833ms)
+✔ snapshot 只读：不改变闸门状态 (0.304542ms)
+✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.296459ms)
+✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.102583ms)
+✔ A-09 状态未知时解除被拒且保持 disarmed (0.107291ms)
+✔ A-09 保护缺口时解除被拒且保持 disarmed (0.101875ms)
+✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.138458ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.142375ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.113542ms)
+✔ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.123541ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.159458ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60.363083

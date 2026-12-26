@@ -1,0 +1,26 @@
+[
+  {
+    "entity_id": "live_protection_json_0001",
+    "protection_id": "prot_live_json_0001",
+    "position_id": "pos_live_json_0001",
+    "instId": "ETH-USDT",
+    "kind": "stop_loss",
+    "trigger_price": "45.00000000",
+    "quantity": "1.50000000",
+    "state": "live",
+    "updated_at": "2026-12-19T00:00:00Z",
+    "confirmation": "confirmed"
+  },
+  {
+    "entity_id": "live_protection_json_0002",
+    "protection_id": "prot_live_json_0002",
+    "position_id": "pos_live_json_0001",
+    "instId": "ETH-USDT",
+    "kind": "take_profit",
+    "trigger_price": "60.00000000",
+    "quantity": "1.50000000",
+    "state": "live",
+    "updated_at": "2026-12-19T00:00:00Z",
+    "confirmation": "confirmed"
+  }
+]

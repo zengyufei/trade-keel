@@ -670,3 +670,20 @@ export {
   type StrategyBReplayFixture,
   type StrategyBReplayOutput,
 } from './strategy-b-v01';
+
+export {
+  LIVE_PROTECTION_PORT_IS_WRITE_FREE,
+  LiveHaltControl,
+  createStaticProtectionPort,
+  type HaltToggle,
+  type LiveHaltProposal,
+  type LiveHaltResult,
+  type LiveHaltSnapshot,
+  type LiveProtectionKind,
+  type LiveProtectionOrder,
+  type LiveProtectionPortIsWriteFree,
+  type LiveProtectionReadOnlyPort,
+  type LiveProtectionReport,
+  type LiveProtectionState,
+  type LiveProtectionStatus,
+} from './live-safety';

@@ -1,0 +1,44 @@
+✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.28425ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.161709ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.130375ms)
+✔ snapshot 只读：不改变闸门状态 (0.302875ms)
+✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.288167ms)
+✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.1005ms)
+✖ A-09 状态未知时解除被拒且保持 disarmed (0.399042ms)
+✔ A-09 保护缺口时解除被拒且保持 disarmed (0.1055ms)
+✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.140792ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.139917ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.120625ms)
+✔ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.125959ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.145375ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 12
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 61.259625
+
+✖ failing tests:
+
+test at test/trade-live-safety.test.mjs:188:1
+✖ A-09 状态未知时解除被拒且保持 disarmed (0.399042ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:194:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
