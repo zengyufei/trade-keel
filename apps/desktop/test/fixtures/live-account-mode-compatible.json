@@ -1,0 +1,70 @@
+{
+  "cases": [
+    {
+      "name": "spot_combination",
+      "note": "首版受支持组合 1：现货现金交易（账户模式 = 现货模式；持仓 / 保证金模式不适用）。",
+      "account": {
+        "mode": "live",
+        "account_id": "acct_drill_live",
+        "source": "live_account_mode_static",
+        "observed_at": "2026-12-26T00:00:00Z",
+        "entities": [
+          {
+            "entity_id": "acctmode_spot_0001",
+            "account_level": "spot",
+            "confirmation": "confirmed"
+          }
+        ]
+      },
+      "products": {
+        "mode": "live",
+        "account_id": "acct_drill_live",
+        "source": "live_account_mode_static",
+        "observed_at": "2026-12-26T00:00:00Z",
+        "entities": [
+          {
+            "entity_id": "pmode_spot_0001",
+            "inst_id": "BTC-USDT",
+            "inst_type": "spot",
+            "position_mode": "unknown",
+            "margin_mode": "unknown",
+            "confirmation": "confirmed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "swap_combination",
+      "note": "首版受支持组合 2：USDT 永续（账户模式 = 合约模式；持仓 = 单向净仓；保证金 = 逐仓）。",
+      "account": {
+        "mode": "live",
+        "account_id": "acct_drill_live",
+        "source": "live_account_mode_static",
+        "observed_at": "2026-12-26T00:00:00Z",
+        "entities": [
+          {
+            "entity_id": "acctmode_contract_0001",
+            "account_level": "contract",
+            "confirmation": "confirmed"
+          }
+        ]
+      },
+      "products": {
+        "mode": "live",
+        "account_id": "acct_drill_live",
+        "source": "live_account_mode_static",
+        "observed_at": "2026-12-26T00:00:00Z",
+        "entities": [
+          {
+            "entity_id": "pmode_swap_0001",
+            "inst_id": "ETH-USDT-SWAP",
+            "inst_type": "swap",
+            "position_mode": "net",
+            "margin_mode": "isolated",
+            "confirmation": "confirmed"
+          }
+        ]
+      }
+    }
+  ]
+}
