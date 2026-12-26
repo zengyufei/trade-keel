@@ -37,6 +37,12 @@
 - audit_event_id: host.toggle:drill-halt-reengage-clean-001
 - 新进程默认 disarmed（不自动恢复）: true
 
+## 6.5 保护未读 / 未确认 fail-closed
+- protectionSnapshot（端口抛错）: unread（未上抛）
+- armed + unread: new_risk_allowed=false（protection_unconfirmed）
+- armed + unconfirmed: new_risk_allowed=false（protection_unconfirmed）
+- 未读时 reengage: 拒且不 arm
+
 ## 7. 审计与落库
 - audit_events: 8（event_id 唯一: true）
 - 业务表行数: positions=0, orders=0, order_intents=0, fills=0, risk_state=0, trading_accounts=0

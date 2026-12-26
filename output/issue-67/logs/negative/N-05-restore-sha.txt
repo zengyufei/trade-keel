@@ -1,1 +1,1 @@
-6c16c6abc1b0fb6cad9bfd5983f67ce4374ac0b1acd3211f0c390f1471d3aeec  scripts/drill-live-safety.mjs
+8375808e7cd53a9f05b433aefb0eea08fd300042c7d1492794ed5fee2a80fe3d  scripts/drill-live-safety.mjs

@@ -7,11 +7,11 @@
 | 文件 | 内容 |
 | --- | --- |
 | `README.md` | 本索引与证据等级说明 |
-| `verification.md` | 十条门禁退出码与计数、A-01…A-14 逐条结论、N-01…N-06 负向验证 |
-| `IMPLEMENTATION-REPORT.md` | 实现说明、契约身份、偏差与未验证项、「本版不做」 |
+| `verification.md` | 十条门禁退出码与计数、A-01…A-16 逐条结论、N-01…N-08 负向验证 |
+| `IMPLEMENTATION-REPORT.md` | 实现说明、契约身份（R2）、偏差与未验证项、「本版不做」 |
 | `audit-summary.md` | 演练审计摘要（action / entity_type / event_id / request_id / occurred_at） |
 | `logs/` | 十条门禁原始输出、演练产物、负向验证与还原证明 |
-| `logs/negative/` | N-01…N-06 变红日志与还原后 sha256 对照 |
+| `logs/negative/` | N-01…N-08 变红日志与还原后 sha256 对照 |
 
 ## 演练产物（`logs/`）
 

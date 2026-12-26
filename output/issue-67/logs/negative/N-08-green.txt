@@ -1,0 +1,27 @@
+(node:28415) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (8.454667ms)
+✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (3.851875ms)
+✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (4.048708ms)
+✔ A-09 未知态解除写 risk.reject 且保持 disarmed (3.715041ms)
+✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (3.501416ms)
+✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (4.179125ms)
+✔ A-11 对账事件口径与 request_id 幂等 (3.867958ms)
+✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (3.752791ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.929708ms)
+✔ 服务只接受实盘命名空间，且保护快照缺省为空 (6.190542ms)
+✔ A-15 端口抛错 / 返回未知时保护快照为 unread 且不上抛 (3.249417ms)
+✔ A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险 (0.146792ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒、写 risk.reject 且不 arm (3.643875ms)
+✔ A-16 审计失败时 disengage 不改闸门且零新增事件 (3.184125ms)
+✔ A-16 审计失败时 reengage 不改闸门且零新增事件 (3.574292ms)
+✔ toggleHalt 拒绝非法保护报告 (2.991708ms)
+✔ A-13（服务层）只增 audit_events，六个业务表行数不变 (3.728916ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 132.592875

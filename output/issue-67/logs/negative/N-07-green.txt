@@ -1,0 +1,40 @@
+(node:28299) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (8.262333ms)
+✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (3.9905ms)
+✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (3.550916ms)
+✔ A-09 未知态解除写 risk.reject 且保持 disarmed (3.785042ms)
+✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (3.442667ms)
+✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (3.976542ms)
+✔ A-11 对账事件口径与 request_id 幂等 (3.460792ms)
+✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (3.346458ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.748ms)
+✔ 服务只接受实盘命名空间，且保护快照缺省为空 (6.891208ms)
+✔ A-15 端口抛错 / 返回未知时保护快照为 unread 且不上抛 (3.139792ms)
+✔ A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险 (0.147583ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒、写 risk.reject 且不 arm (3.832958ms)
+✔ A-16 审计失败时 disengage 不改闸门且零新增事件 (4.051916ms)
+✔ A-16 审计失败时 reengage 不改闸门且零新增事件 (3.26925ms)
+✔ toggleHalt 拒绝非法保护报告 (3.392333ms)
+✔ A-13（服务层）只增 audit_events，六个业务表行数不变 (3.498084ms)
+✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (0.994167ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.168875ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.136125ms)
+✔ snapshot 只读：不改变闸门状态 (0.314292ms)
+✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.310416ms)
+✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.104125ms)
+✔ A-09 状态未知时解除被拒且保持 disarmed (0.106958ms)
+✔ A-09 保护缺口时解除被拒且保持 disarmed (0.106083ms)
+✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.144791ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.152791ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.194042ms)
+✔ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.164125ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.198958ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 131.49625

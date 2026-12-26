@@ -1,22 +1,27 @@
-(node:4396) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:28188) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (8.251208ms)
-✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (4.706ms)
-✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (4.385334ms)
-✔ A-09 未知态解除写 risk.reject 且保持 disarmed (4.539167ms)
-✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (4.153375ms)
-✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (4.060833ms)
-✔ A-11 对账事件口径与 request_id 幂等 (4.35ms)
-✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (4.277084ms)
-✔ 上下文非法时拒绝且不写任何事件 (4.134792ms)
-✔ 服务只接受实盘命名空间，且保护快照缺省为空 (8.545416ms)
-✔ toggleHalt 拒绝非数组保护快照 (4.127125ms)
-✔ A-13（服务层）只增 audit_events，六个业务表行数不变 (4.577458ms)
-ℹ tests 12
+✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (7.637208ms)
+✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (3.830917ms)
+✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (3.519875ms)
+✔ A-09 未知态解除写 risk.reject 且保持 disarmed (3.771375ms)
+✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (3.830584ms)
+✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (4.1205ms)
+✔ A-11 对账事件口径与 request_id 幂等 (3.539458ms)
+✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (4.548209ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.973167ms)
+✔ 服务只接受实盘命名空间，且保护快照缺省为空 (7.118916ms)
+✔ A-15 端口抛错 / 返回未知时保护快照为 unread 且不上抛 (3.644ms)
+✔ A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险 (0.165625ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒、写 risk.reject 且不 arm (3.635417ms)
+✔ A-16 审计失败时 disengage 不改闸门且零新增事件 (3.4305ms)
+✔ A-16 审计失败时 reengage 不改闸门且零新增事件 (3.580292ms)
+✔ toggleHalt 拒绝非法保护报告 (3.063125ms)
+✔ A-13（服务层）只增 audit_events，六个业务表行数不变 (3.50275ms)
+ℹ tests 17
 ℹ suites 0
-ℹ pass 12
+ℹ pass 17
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 129.993791
+ℹ duration_ms 133.030958

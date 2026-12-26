@@ -1,10 +1,10 @@
-(node:3762) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:27844) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ A-02 三份占位 profile 各三字段可读，共 9 个互不相同的凭证值 (1.087833ms)
-✔ A-02/A-03/A-04 轮换演练：stale fail-closed、B 一致、审计只含引用 (8.996334ms)
-✔ 轮换演练：before/after/stale 任一步读失败即拒且不写成功事件 (7.66825ms)
-✔ 轮换演练拒绝非固定引用名 (3.905792ms)
-✔ drill-live-safety 端到端：退出 0、证据零凭证值、阳性对照命中 (74.776209ms)
+✔ A-02 三份占位 profile 各三字段可读，共 9 个互不相同的凭证值 (1.135833ms)
+✔ A-02/A-03/A-04 轮换演练：stale fail-closed、B 一致、审计只含引用 (9.368334ms)
+✔ 轮换演练：before/after/stale 任一步读失败即拒且不写成功事件 (5.162958ms)
+✔ 轮换演练拒绝非固定引用名 (4.971667ms)
+✔ drill-live-safety 端到端：退出 0、证据零凭证值、阳性对照命中 (72.040125ms)
 ℹ tests 5
 ℹ suites 0
 ℹ pass 5
@@ -12,4 +12,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 170.8895
+ℹ duration_ms 159.502542

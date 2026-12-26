@@ -1,32 +1,34 @@
-✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.708292ms)
-✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.155208ms)
-✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.132333ms)
-✔ snapshot 只读：不改变闸门状态 (0.31275ms)
-✖ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.503084ms)
-✖ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.163292ms)
-✔ A-09 状态未知时解除被拒且保持 disarmed (0.1065ms)
-✔ A-09 保护缺口时解除被拒且保持 disarmed (0.113958ms)
-✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.127667ms)
-✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.191125ms)
-✔ 保护未确认或快照为空时 protection_confirmed 为 false (0.08825ms)
-ℹ tests 11
+✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (0.947209ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.156291ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.129375ms)
+✔ snapshot 只读：不改变闸门状态 (0.292583ms)
+✖ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.531875ms)
+✖ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.14725ms)
+✖ A-09 状态未知时解除被拒且保持 disarmed (0.121709ms)
+✖ A-09 保护缺口时解除被拒且保持 disarmed (0.112583ms)
+✖ A-10 干净报告可显式解除；新进程默认 disarmed (0.125083ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.151709ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.114042ms)
+✔ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.119125ms)
+✖ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.144875ms)
+ℹ tests 13
 ℹ suites 0
-ℹ pass 9
-ℹ fail 2
+ℹ pass 7
+ℹ fail 6
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 61.019375
+ℹ duration_ms 60.213792
 
 ✖ failing tests:
 
-test at test/trade-live-safety.test.mjs:107:1
-✖ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.503084ms)
+test at test/trade-live-safety.test.mjs:136:1
+✖ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.531875ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
 
   true !== false
 
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:119:10)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:151:10)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: true,
@@ -37,13 +39,97 @@ test at test/trade-live-safety.test.mjs:107:1
     diff: 'simple'
   }
 
-test at test/trade-live-safety.test.mjs:136:1
-✖ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.163292ms)
+test at test/trade-live-safety.test.mjs:174:1
+✖ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.14725ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
 
   true !== false
 
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:144:10)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:182:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-safety.test.mjs:188:1
+✖ A-09 状态未知时解除被拒且保持 disarmed (0.121709ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:197:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-safety.test.mjs:203:1
+✖ A-09 保护缺口时解除被拒且保持 disarmed (0.112583ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:216:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-safety.test.mjs:222:1
+✖ A-10 干净报告可显式解除；新进程默认 disarmed (0.125083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  false !== true
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:229:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-safety.test.mjs:292:1
+✖ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.144875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:301:12)
       at Test.runInAsyncScope (node:async_hooks:214:14)
       at Test.run (node:internal/test_runner/test:1106:25)
       at Test.processPendingSubtests (node:internal/test_runner/test:788:18)

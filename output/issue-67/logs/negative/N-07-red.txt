@@ -1,0 +1,84 @@
+(node:28257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (8.5965ms)
+✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (3.891416ms)
+✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (3.643542ms)
+✔ A-09 未知态解除写 risk.reject 且保持 disarmed (3.850084ms)
+✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (3.636084ms)
+✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (3.465584ms)
+✔ A-11 对账事件口径与 request_id 幂等 (3.682167ms)
+✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (3.999708ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.375ms)
+✔ 服务只接受实盘命名空间，且保护快照缺省为空 (6.354ms)
+✔ A-15 端口抛错 / 返回未知时保护快照为 unread 且不上抛 (3.11575ms)
+✖ A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险 (0.4415ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒、写 risk.reject 且不 arm (3.582708ms)
+✔ A-16 审计失败时 disengage 不改闸门且零新增事件 (3.419292ms)
+✔ A-16 审计失败时 reengage 不改闸门且零新增事件 (3.046625ms)
+✔ toggleHalt 拒绝非法保护报告 (3.145917ms)
+✔ A-13（服务层）只增 audit_events，六个业务表行数不变 (3.634625ms)
+✔ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.014125ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.17625ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.130917ms)
+✔ snapshot 只读：不改变闸门状态 (0.307833ms)
+✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.297208ms)
+✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.103042ms)
+✔ A-09 状态未知时解除被拒且保持 disarmed (0.109208ms)
+✔ A-09 保护缺口时解除被拒且保持 disarmed (0.098417ms)
+✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.134917ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.143375ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.113792ms)
+✖ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.385375ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.16475ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 28
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 131.900709
+
+✖ failing tests:
+
+test at test/live-safety-service.test.mjs:519:1
+✖ A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险 (0.4415ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/live-safety-service.test.mjs:524:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-safety.test.mjs:270:1
+✖ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.385375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:280:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

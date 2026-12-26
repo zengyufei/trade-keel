@@ -1,27 +1,29 @@
-✖ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.822417ms)
-✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.219833ms)
-✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.244458ms)
-✔ snapshot 只读：不改变闸门状态 (0.323417ms)
-✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.306334ms)
-✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.114083ms)
-✔ A-09 状态未知时解除被拒且保持 disarmed (0.109208ms)
-✔ A-09 保护缺口时解除被拒且保持 disarmed (0.1255ms)
-✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.124875ms)
-✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.209625ms)
-✔ 保护未确认或快照为空时 protection_confirmed 为 false (0.093167ms)
-ℹ tests 11
+✖ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.793167ms)
+✔ A-07 保护只读快照含 fixture 的在挂 stop_loss 字段 (0.18275ms)
+✔ 保护端口跨命名空间查询按 trade_scope_violation 拒绝 (0.23375ms)
+✔ snapshot 只读：不改变闸门状态 (0.366708ms)
+✔ A-05/A-08 急停后停止新增风险，只减风险放行，保护快照不变 (0.293292ms)
+✔ A-06 disengage 状态幂等：已 disarmed 时 changed:false 且保持 disarmed (0.109333ms)
+✔ A-09 状态未知时解除被拒且保持 disarmed (0.104125ms)
+✔ A-09 保护缺口时解除被拒且保持 disarmed (0.104541ms)
+✔ A-10 干净报告可显式解除；新进程默认 disarmed (0.133875ms)
+✔ 报告命名空间不一致时闸门拒绝出结论（fail-closed） (0.173375ms)
+✔ 保护未确认或未读时 protection_confirmed 为 false (0.114208ms)
+✔ A-15 armed + clean 报告下保护未读 / 未确认一律拒新增风险 (0.112625ms)
+✔ A-15 保护未读 / 未确认时 reengage 被拒且不 arm (0.141292ms)
+ℹ tests 13
 ℹ suites 0
-ℹ pass 10
+ℹ pass 12
 ℹ fail 1
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 61.991458
+ℹ duration_ms 60.9705
 
 ✖ failing tests:
 
-test at test/trade-live-safety.test.mjs:39:1
-✖ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.822417ms)
+test at test/trade-live-safety.test.mjs:67:1
+✖ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.793167ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
   + actual - expected
 
@@ -33,7 +35,7 @@ test at test/trade-live-safety.test.mjs:39:1
       'writable'
     ]
 
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:43:10)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:71:10)
       at Test.runInAsyncScope (node:async_hooks:214:14)
       at Test.run (node:internal/test_runner/test:1106:25)
       at Test.start (node:internal/test_runner/test:1003:17)

@@ -1,61 +1,81 @@
-# #67 实现报告 — live 只读模式下的安全演练与闸门就绪件（REQ-T7-04）
+# #67 实现报告 — live 只读模式下的安全演练与闸门就绪件（REQ-T7-04，R2）
 
 ## 1. 身份
 
 - Issue：trade-keel #67（REQ-T7-04）
-- 契约：`/tmp/archbot-67-implementation-contract.md`，**R1**，421 行，sha256 `398461e217fb2dbd8c6617dd6715bec547964aec08bed0448e4faa2d2f653a12`
+- 契约：`/tmp/archbot-67-implementation-contract.md`，**R2**，440 行，sha256 `437abf8ee2c9dc92b2afc3807d9e484aeecf2befbba6f5832995a77f9fea4980`（替代 R1）。
 - 基线：`4979722cd7f63cb926034eff4468bf2baed85343`（= origin/main）
+- R1 交付起点：`222fd4bc05e558a426fc16697e81888225891428`；R2 返工在该提交之上追加最小提交（单亲链，未换基 / 未 rebase / 未 squash）。
 - 分支：`zengyufei/trade-keel-67-live-safety`（未 push、未建 PR、未合并）
-- 最终 head / tree / 提交链：见交付回报与 `logs/gate-11-worktree.txt`
+- 最终 head / tree / 提交清单：见交付回报与 `logs/gate-11-worktree.txt`
 
-## 2. 交付内容
+## 2. R2 改动摘要（O1 fail-open + O2 审计顺序）
+
+### 2.1 领域层 `src/trade/live-safety.ts`
+
+- 新增 `LiveProtectionStatus`（`confirmed | unconfirmed | unread`）与 `LiveProtectionReport`（`{ status, orders }`）；`LiveHaltProposal`（`{ result, next_armed }`）。
+- `snapshot(report, protection)` 判定顺序（严格）：
+  1. 未 armed → `false` / `risk_trading_disarmed`；
+  2. armed 但 `protection.status !== 'confirmed'`（含 `unread`）→ `false` / `protection_unconfirmed`；
+  3. 否则 `evaluateRiskGate(report,'increase_risk',armed)`。
+  `protection_confirmed = protection.status === 'confirmed'`。
+- 拆分为 `propose(report, protection, toggle)`（纯评估，不改 gate）与 `commit(proposal)`（只置 `next_armed`）；`result.snapshot` 反映**切换前**的 armed。原 `disengage` / `reengage` 方法及其 `protections: readonly LiveProtectionOrder[]` 入参取消。
+- `reengage` 失败：`unknown_state` → `unknown_state_reconcile_required`；`protection.status !== 'confirmed'` 或任一 `uncovered_quantity > 0` → `protection_unconfirmed`；失败一律不 arm。`disengage` 幂等，已 disarmed 时 `changed:false`。
+
+### 2.2 主进程 `src/main/live-safety-service.ts`
+
+- `protectionSnapshot(): Promise<LiveProtectionReport>`：无端口 / 端口抛错 / 返回结构未知 → `{status:'unread', orders:[]}`，**不上抛**；端口成功且全部 `confirmation==='confirmed'` → `confirmed`，否则 `unconfirmed`。
+- `toggleHalt`（R2 顺序）：`propose` → 按 `ok` 写 `host.toggle` / `risk.reject` → **审计成功后才 `commit`**。审计抛错则不 commit、闸门保持调用前状态并整体重抛。幂等重放仍返回首次 `event_id`；`changed:false` 不写事件。
+- 入参由 `protections` 数组改为 `protection: LiveProtectionReport`；新增同口径形态校验。
+
+### 2.3 演练 `scripts/drill-live-safety.mjs`
+
+- 适配 `LiveProtectionReport` 与 `propose/commit`（急停 / 解除：propose → 审计 → commit）。
+- 新增第 6.5 步「保护未读 / 未确认 fail-closed」：抛错端口 → `protectionSnapshot()` 返回 `unread` 不抛；armed + unread / unconfirmed 均 `new_risk_allowed:false` + `protection_unconfirmed`；未读时 `reengage` 拒绝且不 arm。审计条数仍为 8，表行数口径不变。
+
+### 2.4 测试
+
+- 域层 11 → 13 条：新增 A-15「armed + clean 下未读/未确认拒新增风险」「未读/未确认拒解除且不 arm」，并把既有用例改用 propose/commit（断言未放宽，`result.snapshot` 前态断言按 R2 更新）。
+- 服务层 12 → 17 条：新增 A-15（抛错/结构未知端口 → unread 不上抛、unconfirmed 结论、armed 拒新增风险、reengage 拒 + `risk.reject`）与 A-16（disengage / reengage 审计失败不改闸门、零新增事件），并将非法入参用例改为保护报告形态。
+- 轮换 5 条不变；drill 端到端随脚本更新。
+- `npm test`：982/982 通过。
+
+## 3. 交付文件
 
 | 文件 | 类型 | 作用 |
 | --- | --- | --- |
-| `src/trade/live-safety.ts` | 新增（领域层，287 行） | `LiveHaltControl`（急停 / 解除闸门）、`LiveProtectionReadOnlyPort` 与 `LIVE_PROTECTION_PORT_IS_WRITE_FREE` 类型级只读约束、`createStaticProtectionPort`（成员访问计数 + 跨作用域拒绝） |
-| `src/main/live-safety-service.ts` | 新增（主进程，656 行） | `LiveSafetyService`：`protectionSnapshot` / `toggleHalt` / `rotationDrill` / `recordReconcile`；审计单点写 `TradeRepository.appendAuditEvent`；`request_id` 幂等；仅接受 `live` 作用域 |
-| `scripts/scan-live-safety-boundary.mjs` | 新增（272 行） | 扫 3 段新源 + 2 段构建产物：写接口标识、`process.env`、凭证字面量、领域层依赖 / 网络能力；14 类阳性对照（22 命中） |
-| `scripts/drill-live-safety.mjs` | 新增（431 行） | 按契约 §7 固定八步演练，临时 SQLite，证据落 `output/issue-67`，失败也保留证据并退出 1 |
-| `test/trade-live-safety.test.mjs` | 新增（11 用例） | 域层只读约束、急停幂等、fail-closed 解除、保护保留、跨作用域拒绝 |
-| `test/live-safety-service.test.mjs` | 新增（12 用例） | 审计口径、幂等重放、`risk.reject`、`reconcile_reference`、脱敏、上下文校验、零业务落库 |
-| `test/live-credential-rotation.test.mjs` | 新增（5 用例） | 占位凭证轮换、stale → unknown、B → consistent、凭证零外泄、读失败不写成功事件、drill 端到端 |
-| `test/fixtures/live-credential-{a,b,stale}.json`、`live-protection-orders.json` | 新增 | 全部为 `SYNTHETIC_ONLY_*` 占位值（9 个互异）；保护单含 live `stop_loss` |
-| `src/trade/index.ts` | 修改（仅追加导出） | 暴露域层新类型与工厂 |
-| `apps/desktop/package.json` | 修改（仅追加脚本） | `scan:safety`、`drill:live-safety` |
-| `output/issue-67/**` | 新增 | 证据包（门禁、演练产物、负向验证、还原证明） |
+| `src/trade/live-safety.ts` | 新增（R1）/ 修改（R2） | 保护报告、propose/commit、fail-closed 快照与解除 |
+| `src/main/live-safety-service.ts` | 新增 / 修改 | 未读保护快照、审计后提交的急停 / 解除编排、轮换与对账 |
+| `scripts/scan-live-safety-boundary.mjs` | 新增 | 写接口 / `process.env` / 凭证字面量 / 领域方向扫描（14 类阳性对照） |
+| `scripts/drill-live-safety.mjs` | 新增 / 修改 | 八步 + 6.5 保护未读/未确认步骤，证据落 `output/issue-67` |
+| `test/trade-live-safety.test.mjs` | 新增 / 修改 | 域层验收（13 条） |
+| `test/live-safety-service.test.mjs` | 新增 / 修改 | 服务层验收（17 条） |
+| `test/live-credential-rotation.test.mjs` | 新增 | 轮换验收（5 条） |
+| `test/fixtures/live-credential-{a,b,stale}.json`、`live-protection-orders.json` | 新增 | 全部 `SYNTHETIC_ONLY_*` 占位凭证；保护单含 live `stop_loss` |
+| `src/trade/index.ts` | 修改（仅追加导出） | 新增 `LiveHaltProposal`、`LiveProtectionReport`、`LiveProtectionStatus` |
+| `apps/desktop/package.json` | 修改（R1 追加两脚本，R2 未动） | `scan:safety`、`drill:live-safety` |
+| `output/issue-67/**` | 新增 / 刷新 | 证据包与 R2 证据 |
 
-## 3. 关键行为
+## 4. 偏差与实现口径
 
-- **人工急停 / 解除**：`LiveHaltControl.disengage` 幂等；`reengage` 在 `unknown_state` 或任一 `uncovered_quantity > 0` 时返回 `ok:false`（`unknown_state_reconcile_required` / `protection_unconfirmed`）且不 arm；报告命名空间与控件不一致 → `trade_scope_violation`。
-- **新风险判定**：一律由 `evaluateRiskGate(report, 'increase_risk', armed)` 产生，服务层与 drill 都不自行合成 `new_risk_allowed`。
-- **保护只读**：端口类型 `writable:false`，只有 `queryProtectionOrders`；静态端口把任何非查询成员访问记入 `stats.write_calls`，drill 断言写 0 / 只读 2。
-- **审计口径（R1）**：轮换 `event_id = config.change:rotation:<request_id>`、`action:'config.change'`、`entity_type:'credential_profile'`、`reason_code:null`；急停成功写 `host.toggle`、解除被拒写 `risk.reject`、对账写 `config.change:reconcile:<request_id>`。所有写入经既有 `appendAuditEvent`（含脱敏守卫），未新增 action / entity / IPC / 领域码 / `halt_flags` 值。
-- **凭证不外泄**：三份 profile 只在内存读三字段值，用于「9 值零出现」自检；值不进日志、不进审计、不进证据。
-- **零业务落库**：演练只写 `audit_events`；`positions/orders/order_intents/fills/risk_state/trading_accounts` 行数 0→0。
-
-## 4. 偏差与判断（均有据可查）
-
-1. **契约 R1（唯一获批偏差）**：R0 的 `config.change:credential:<id>` 被冻结脱敏链路（`redact()` + `assertSafeAuditIdentifier`）判为敏感值并拒写。已按 ArchBot 裁定改为 `config.change:rotation:<request_id>`；其余字段不变。详见 `verification.md`「契约偏差」。
-2. **演练前预置 armed**：`LiveHaltControl` 构造即 disarmed（A-10 要求），drill / 服务层 / 域层测试在演练开始前用 `halt.reengage(cleanReport, protections)` 把闸门置为 armed，再验证 disengage 的 `changed:true` 路径；未预置时 disengage 返回 `changed:false`（幂等分支），已单独覆盖。
-3. **`reconcile_reference` 取 `request_id`**：解除事件的 `reconcile_reference` 直接复用该次请求的安全引用（契约允许的安全串形态），无额外引用库。
-4. **`changed:false` 不写事件**：同一状态重复急停 / 同 request_id 重放不产生新审计行；服务返回空 `audit_event_id`，与「事件唯一」的门禁断言一致。
-5. **空保护快照 = 未确认**：未装配端口或快照为空时 `protection_confirmed:false`，解除被判 `protection_unconfirmed`，按 fail-closed 处理。
-6. **`recordReconcile` 幂等**：同 `request_id` 重放返回首次事件，不重复落库。
-7. **证据日志空白规范化**：原始测试报告行尾空白与 `index.ts` EOF 空行已清理，未改断言与日志语义（见 `logs/gate-11-worktree.txt`）。
+1. **R1（已获批）**：轮换 `event_id` 用 `config.change:rotation:<request_id>`；R0 前缀被冻结脱敏守卫拒写。R2 未改变该口径。
+2. **`next_armed` 失败口径**：`propose` 失败时取当前 armed（R2 接口注释「ok:false 时等于当前 armed」）；常规 disarmed 场景即 false，失败不改闸门。
+3. **空保护集按未确认**：服务层端口成功但保护单为空时返回 `unconfirmed`，严于「全部 confirmed」的空集解读，保持 fail-closed；R2 未要求空集放行。
+4. **演练前置 armed**：新控件默认 disarmed（A-10），drill / 测试在演练前用干净报告 propose + commit 置 armed，再验证 disengage 的 `changed:true`；`changed:false` 分支单列覆盖。
+5. **结果快照前态**：`result.snapshot` 按 R2 反映切换前 armed；「急停后 `new_risk_allowed:false`」由 commit 后的 `snapshot` 断言（drill 同时输出）。
+6. **证据日志空白规范化**：证据文本行尾空白已清理，不改断言与语义。
 
 ## 5. 门禁与验收
 
-十条门禁真实退出码与计数、A-01…A-14 逐条结论、N-01…N-06 负向验证与还原证明：见 `verification.md` 与 `logs/`。要点：
+十条门禁真实退出码与计数、A-01…A-16 逐条结论、N-01…N-08 负向验证与还原证明：见 `verification.md`、`logs/` 与 `logs/negative/restore-proof.md`。要点：
 
-- `npm test`：975 用例全通过（含新增 28 条）。
-- `scan:safety`：写接口 / `process.env` / 凭证字面量 / 领域方向命中均 0；14 类阳性对照 22 命中。
-- `drill:live-safety`：审计 8 条唯一、六表 0→0、保护 2 条（live stop_loss 1）、端口写 0 / 只读 2、`persisted:false`、9 个凭证值零出现。
-- 三个被注入缺陷的文件 sha256 在注入前与还原后完全一致。
+- `npm test`：982/982；`scan:safety` 四类命中 0、14 类对照 22 命中；`drill` 审计 8 条唯一、六表 0→0、端口写 0 / 只读 2、凭证值零出现。
+- N-07 / N-08 分别让 A-15 / A-16 变红；N-01…N-06 全部复跑并还原；三文件 sha256 前后一致。
 
 ## 6. 未验证 / 证据等级
 
-- **未知（本版未验证）**：真实 OKX 旧密钥失效、真实凭证读取、真实轮换、任何交易所写接口、托管任务、生产急停入口、GUI / 打包验证、跨进程重启后的闸门持久化（本版闸门只在单进程内存中）。
-- **推断**：只读性由类型级断言 + 运行时成员断言 + 静态扫描三者共同支撑；真实环境下的脱敏行为未在真实凭证上取样。
+- **未知**：真实 OKX 旧密钥失效、真实凭证读取、真实轮换、交易所写接口、托管任务、生产急停入口、GUI / 打包验证、跨进程重启的闸门持久化（本版仅单进程内存）。
+- **推断**：只读性由类型级断言 + 运行时成员断言 + 静态扫描共同支撑；脱敏行为未在真实凭证上取样。
 - 证据等级说明见 `README.md`。
 
 ## 7. 本版不做（契约 §14）
