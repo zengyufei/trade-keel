@@ -1,7 +1,7 @@
-# gate 11 — 工作树与白名单校验
+# gate 11 — 工作树与白名单校验（R2）
 
 执行环境：worktree 根目录；`node_modules` 软链已在执行前删除（未入提交）。
-以下检查在代码三次提交 + 证据一次提交之后运行。
+以下检查在 R2 三次代码 / 脚本提交 + 一次证据提交之后运行（HEAD `b0d69db1…`）。
 
 ## 工作树为空
 
@@ -31,7 +31,7 @@ apps/desktop/test/trade-live-safety.test.mjs
 output/issue-67/**（证据包）
 ```
 
-61 files changed, 5452 insertions(+), 0 deletions(-)。白名单外零 diff：禁区的 #61 / #65 文件、renderer / preload、`ipc-manifest.ts` / `host-ipc.ts` / `main.ts` / `index.ts` / `trade-session.ts` / `ipc-boundary.ts`、`src/config` / `src/storage` / `src/host`、既有脚本与测试、`docs/**`、`AGENTS.md`、`contracts/**`、`.env*`、`.out-of-scope/**` 均未出现。
+白名单外零 diff：禁区文件（#61 / #65、renderer / preload、IPC 契约文件、`src/config` / `src/storage` / `src/host`、既有脚本与测试、`docs/**`、`AGENTS.md`、`contracts/**`、`.env*`、`.out-of-scope/**`）均未出现；`package.json` 本轮未再改动。
 
 ## 单亲链、无合并
 
@@ -40,16 +40,23 @@ $ git rev-list --merges 4979722c..HEAD | wc -l
 0
 
 $ git log --format='%H %P %s' 4979722c..HEAD
+b0d69db1e0a0b1567e9dccd129df16a58acfc21f fb41dfcf7110b4c399f1bec1f411bb40ec4aa617 docs(evidence): #67 R2 门禁、A-15/A-16 与 N-07/N-08 证据
+fb41dfcf7110b4c399f1bec1f411bb40ec4aa617 024d7bfad1e269bba286d6ebfbdcb3c7b0c059a5 fix(scripts): 演练适配保护报告与 propose/commit，新增未读/未确认步骤 #67
+024d7bfad1e269bba286d6ebfbdcb3c7b0c059a5 7653e115b0501fb11f02c2d4b0927fc5b79d1be3 fix(main): 保护快照未读不上抛 + 审计成功后 commit（R2/O1/O2）#67
+7653e115b0501fb11f02c2d4b0927fc5b79d1be3 222fd4bc05e558a426fc16697e81888225891428 fix(trade): 保护未确认 fail-closed 与审计后提交的闸门（R2/O1/O2）#67
+222fd4bc05e558a426fc16697e81888225891428 42e8f3d1ceb909b9cbe8aeedc2c6f8eca8aa90c6 docs(evidence): #67 实现报告与工作树/白名单校验
 42e8f3d1ceb909b9cbe8aeedc2c6f8eca8aa90c6 2e8f1d7a93c249199f5eb25208850cdfe6a81b4b docs(evidence): #67 门禁、演练与负向验证证据包
 2e8f1d7a93c249199f5eb25208850cdfe6a81b4b d51281abcc33c3d2b85a49efe1432f337eed42db feat(scripts): live 安全边界扫描与八步轮换/急停演练 #67
 d51281abcc33c3d2b85a49efe1432f337eed42db 6ac11366cdc5bd3fc6fa1ab7589c4fa9daa9d8da feat(main): live 安全服务编排（轮换演练 / 急停切换 / 恢复对账）#67
 6ac11366cdc5bd3fc6fa1ab7589c4fa9daa9d8da 4979722cd7f63cb926034eff4468bf2baed85343 feat(trade): live 只读安全域层（急停闸门与只读保护端口）#67
 ```
 
+R1 交付点保持为 `222fd4bc…`；R2 返工是在其上追加的 4 个提交，未换基 / 未 rebase / 未 squash。
+
 ## 空白检查
 
-本日志首次运行后，`git diff --check` 仍报出证据日志中被原样保留的测试报告行尾空白，以及 `src/trade/index.ts` 末尾多一个空行。已统一去掉证据文本的行尾空白与多余 EOF 空行、删掉 `index.ts` 的额外空行，随后 `git diff --check` 退出 0。该修正只落在 `index.ts`（白名单内、仅空白）与证据文本，不改变任何断言内容与日志语义。
+`git diff --check 4979722c..HEAD` 退出 0（证据文本行尾空白与 EOF 空行已规范化，断言与日志语义不变）。
 
 ## 说明
 
-本条记录对应 HEAD `42e8f3d1…`（父 `2e8f1d7a…`）。随后仅追加本日志、`IMPLEMENTATION-REPORT.md` 与上述空白修正，最终冻结 head / tree 见交付回报。
+本条记录对应 HEAD `b0d69db1…`，tree `837d6ad5e57eab0956de911cf059975e82c42975`。随后仅追加本日志，最终冻结 head / tree 见交付回报。
