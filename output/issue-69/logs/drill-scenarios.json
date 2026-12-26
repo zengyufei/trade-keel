@@ -1,0 +1,197 @@
+{
+  "compatible_spot_combination": {
+    "compatible": true,
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "BTC-USDT",
+        "inst_type": "spot",
+        "compatible": true,
+        "reason_code": null
+      }
+    ],
+    "differences": []
+  },
+  "compatible_swap_combination": {
+    "compatible": true,
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "ETH-USDT-SWAP",
+        "inst_type": "swap",
+        "compatible": true,
+        "reason_code": null
+      }
+    ],
+    "differences": []
+  },
+  "incompatible": {
+    "compatible": false,
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "BTC-USDT",
+        "inst_type": "spot",
+        "compatible": false,
+        "reason_code": "account_mode_incompatible"
+      },
+      {
+        "inst_id": "ETH-USDT-SWAP",
+        "inst_type": "swap",
+        "compatible": false,
+        "reason_code": "account_mode_incompatible"
+      }
+    ],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": "BTC-USDT",
+        "field": "account_level",
+        "actual": "contract",
+        "expected": [
+          "spot"
+        ],
+        "kind": "unexpected"
+      },
+      {
+        "scope_dim": "product",
+        "inst_id": "ETH-USDT-SWAP",
+        "field": "position_mode",
+        "actual": "long_short",
+        "expected": [
+          "net"
+        ],
+        "kind": "unexpected"
+      },
+      {
+        "scope_dim": "product",
+        "inst_id": "ETH-USDT-SWAP",
+        "field": "margin_mode",
+        "actual": "cross",
+        "expected": [
+          "isolated"
+        ],
+        "kind": "unexpected"
+      }
+    ]
+  },
+  "unknown": {
+    "compatible": false,
+    "unknown_state": true,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "ETH-USDT-SWAP",
+        "inst_type": "swap",
+        "compatible": false,
+        "reason_code": "unknown_state_reconcile_required"
+      }
+    ],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": null,
+        "field": "account_level",
+        "actual": null,
+        "expected": [
+          "spot",
+          "contract",
+          "multi_currency_margin",
+          "portfolio_margin",
+          "other"
+        ],
+        "kind": "unconfirmed"
+      },
+      {
+        "scope_dim": "product",
+        "inst_id": "ETH-USDT-SWAP",
+        "field": "margin_mode",
+        "actual": null,
+        "expected": [
+          "isolated"
+        ],
+        "kind": "missing"
+      }
+    ]
+  },
+  "envelope_mismatch": {
+    "compatible": false,
+    "unknown_state": true,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "BTC-USDT",
+        "inst_type": "spot",
+        "compatible": false,
+        "reason_code": "unknown_state_reconcile_required"
+      },
+      {
+        "inst_id": "ETH-USDT-SWAP",
+        "inst_type": "swap",
+        "compatible": false,
+        "reason_code": "unknown_state_reconcile_required"
+      }
+    ],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": null,
+        "field": "account_level",
+        "actual": null,
+        "expected": [],
+        "kind": "missing"
+      },
+      {
+        "scope_dim": "product",
+        "inst_id": "BTC-USDT",
+        "field": "account_level",
+        "actual": null,
+        "expected": [],
+        "kind": "missing"
+      },
+      {
+        "scope_dim": "product",
+        "inst_id": "ETH-USDT-SWAP",
+        "field": "account_level",
+        "actual": null,
+        "expected": [],
+        "kind": "missing"
+      }
+    ]
+  },
+  "unsupported_product": {
+    "compatible": false,
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "ETH-USD-OPTION",
+        "inst_type": "option",
+        "compatible": false,
+        "reason_code": "account_mode_incompatible"
+      }
+    ],
+    "differences": [
+      {
+        "scope_dim": "product",
+        "inst_id": "ETH-USD-OPTION",
+        "field": "account_level",
+        "actual": null,
+        "expected": [
+          "spot",
+          "swap"
+        ],
+        "kind": "unsupported_product"
+      }
+    ]
+  }
+}

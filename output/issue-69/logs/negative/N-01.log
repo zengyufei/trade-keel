@@ -1,0 +1,210 @@
+# N-01 去掉产品级不兼容判定（产品级规则置为不适用）
+
+- target: apps/desktop/src/trade/account-mode-compat.ts
+- expected red: A-03 / A-04 / A-05
+- sha256 before mutation: 4d56b966ebe8eca6f24a59a5777bb3ee3ef92cd37bcd714c50fa50c2872764d6
+- sha256 after restore:   4d56b966ebe8eca6f24a59a5777bb3ee3ef92cd37bcd714c50fa50c2872764d6
+- sha256 identical: true
+- git diff after restore (empty): true
+- mutated run exit code: 1
+- red cases: A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible | 契约 §3.1 支持组合规则表恰为两条且逐字一致 | A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 | A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 | A-04 差异清单每条含全部要素且不折叠 | A-10 产品字段缺项时按 missing fail closed
+- restored run exit code: 0
+- restored red cases: (none)
+
+## mutated run output
+```
+(node:4121) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-07 兼容结论写 config.change@live_account_mode_compat (11.660209ms)
+✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.256125ms)
+✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (4.041917ms)
+✔ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.879292ms)
+✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.2785ms)
+✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (3.491042ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.184416ms)
+✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.588208ms)
+✔ A-10 端口抛错按未知处理，不得吞成兼容 (4.006917ms)
+✔ A-12 只增 audit_events，六个业务表行数不变 (3.84425ms)
+✔ 审计写失败时抛错且零新增事件 (3.304125ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.334625ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.501625ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.416542ms)
+✖ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (1.406333ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.297ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.077917ms)
+✔ A-05 产品级不兼容只影响该产品 (0.084625ms)
+✖ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.161041ms)
+✖ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.247792ms)
+✖ A-04 差异清单每条含全部要素且不折叠 (0.129708ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.078167ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.1005ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.059542ms)
+✖ A-10 产品字段缺项时按 missing fail closed (0.082875ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.067ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.091583ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.045625ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 22
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 128.217291
+
+✖ failing tests:
+
+test at test/account-mode-compat-service.test.mjs:146:1
+✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.256125ms)
+  AssertionError [ERR_ASSERTION]: 差异清单必须逐字段列出
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:176:12)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat.test.mjs:60:1
+✖ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (1.406333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      product_type: 'swap',
+      required_account_level: 'contract',
+  +   required_margin_mode: null,
+  +   required_position_mode: null
+  -   required_margin_mode: 'isolated',
+  -   required_position_mode: 'net'
+    }
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat.test.mjs:68:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { product_type: 'swap', required_account_level: 'contract', required_position_mode: null, required_margin_mode: null },
+    expected: { product_type: 'swap', required_account_level: 'contract', required_position_mode: 'net', required_margin_mode: 'isolated' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat.test.mjs:124:1
+✖ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.161041ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   'position_mode',
+  -   'margin_mode'
+  - ]
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat.test.mjs:132:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'position_mode', 'margin_mode' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat.test.mjs:157:1
+✖ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.247792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat.test.mjs:164:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat.test.mjs:171:1
+✖ A-04 差异清单每条含全部要素且不折叠 (0.129708ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 2
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat.test.mjs:182:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat.test.mjs:242:1
+✖ A-10 产品字段缺项时按 missing fail closed (0.082875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat.test.mjs:247:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+```
+
+## restored run output (tail)
+```
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.11125ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.063542ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.080625ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.061417ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.089791ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.058166ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.055875ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.061292ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.061708ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.033458ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 122.04575
+```

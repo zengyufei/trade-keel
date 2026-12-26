@@ -1,0 +1,92 @@
+[
+  {
+    "id": "N-01",
+    "red": [
+      "A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible",
+      "契约 §3.1 支持组合规则表恰为两条且逐字一致",
+      "A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过",
+      "A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确",
+      "A-04 差异清单每条含全部要素且不折叠",
+      "A-10 产品字段缺项时按 missing fail closed"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": []
+  },
+  {
+    "id": "N-02",
+    "red": [
+      "A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible",
+      "A-02 账户模式与 required_account_level 不符时差异 scope_dim=account",
+      "A-05 账户级不兼容时该账户全部产品不兼容",
+      "A-05 产品级不兼容只影响该产品"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": []
+  },
+  {
+    "id": "N-03",
+    "red": [
+      "A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": [
+      "scan:compat=1"
+    ]
+  },
+  {
+    "id": "N-04",
+    "red": [
+      "A-09 信封 scope 不符时 fail closed（全部产品拒）",
+      "A-09 信封 scope 不符时 fail closed（unknown_state=true）"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": []
+  },
+  {
+    "id": "N-05",
+    "red": [
+      "A-07 审计 payload 与前后状态不含账户号明文与凭证值"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": []
+  },
+  {
+    "id": "N-06",
+    "red": [
+      "A-07 兼容结论写 config.change@live_account_mode_compat",
+      "A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible",
+      "A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required",
+      "A-08 同 request_id 重放不重复落库并返回同一 event_id",
+      "A-09 信封 scope 不符时 fail closed（全部产品拒）",
+      "A-10 端口抛错按未知处理，不得吞成兼容",
+      "A-12 只增 audit_events，六个业务表行数不变",
+      "审计写失败时抛错且零新增事件"
+    ],
+    "redExit": 1,
+    "greenExit": 0,
+    "greenRed": [],
+    "shaIdentical": true,
+    "diffEmpty": true,
+    "extra": []
+  }
+]

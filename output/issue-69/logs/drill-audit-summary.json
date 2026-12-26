@@ -1,0 +1,50 @@
+[
+  {
+    "action": "config.change",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "config.change:account_mode:drill-compat-1",
+    "request_id": "drill-compat-1",
+    "reason_code": null,
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "config.change",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "config.change:account_mode:drill-compat-2",
+    "request_id": "drill-compat-2",
+    "reason_code": null,
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-incompat-1",
+    "request_id": "drill-incompat-1",
+    "reason_code": "account_mode_incompatible",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-unknown-1",
+    "request_id": "drill-unknown-1",
+    "reason_code": "unknown_state_reconcile_required",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-envelope-1",
+    "request_id": "drill-envelope-1",
+    "reason_code": "unknown_state_reconcile_required",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-unsupported-1",
+    "request_id": "drill-unsupported-1",
+    "reason_code": "account_mode_incompatible",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  }
+]
