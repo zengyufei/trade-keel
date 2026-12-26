@@ -1,0 +1,59 @@
+$ git status --porcelain
+(exit code: 0)
+(空输出 = 工作树干净；本检查在写入本日志之前执行)
+
+$ git diff --name-only b6fd2427..HEAD
+apps/desktop/package.json
+apps/desktop/scripts/drill-account-mode-compat.mjs
+apps/desktop/scripts/scan-account-mode-compat-boundary.mjs
+apps/desktop/src/main/account-mode-compat-service.ts
+apps/desktop/src/trade/account-mode-compat.ts
+apps/desktop/src/trade/index.ts
+apps/desktop/test/account-mode-compat-service.test.mjs
+apps/desktop/test/account-mode-compat.test.mjs
+apps/desktop/test/fixtures/live-account-mode-compatible.json
+apps/desktop/test/fixtures/live-account-mode-incompatible.json
+apps/desktop/test/fixtures/live-account-mode-unknown.json
+output/issue-69/IMPLEMENTATION-REPORT.md
+output/issue-69/README.md
+output/issue-69/audit-summary.md
+output/issue-69/differences-samples.md
+output/issue-69/known-issues.md
+output/issue-69/logs/drill-account-mode-compat.out.txt
+output/issue-69/logs/drill-audit-summary.json
+output/issue-69/logs/drill-differences.json
+output/issue-69/logs/drill-scenarios.json
+output/issue-69/logs/drill-table-counts.json
+output/issue-69/logs/gate-01-typecheck.txt
+output/issue-69/logs/gate-02-npm-test.txt
+output/issue-69/logs/gate-03-scan-ipc.txt
+output/issue-69/logs/gate-04-scan-storage.txt
+output/issue-69/logs/gate-05-scan-trade.txt
+output/issue-69/logs/gate-06-scan-credential.txt
+output/issue-69/logs/gate-07-scan-live.txt
+output/issue-69/logs/gate-08-scan-safety.txt
+output/issue-69/logs/gate-09-scan-compat.txt
+output/issue-69/logs/gate-10-evidence-marker.txt
+output/issue-69/logs/gate-11-drill-account-mode-compat.txt
+output/issue-69/logs/gate-summary.json
+output/issue-69/logs/negative/N-01.log
+output/issue-69/logs/negative/N-02.log
+output/issue-69/logs/negative/N-03.log
+output/issue-69/logs/negative/N-04.log
+output/issue-69/logs/negative/N-05.log
+output/issue-69/logs/negative/N-06.log
+output/issue-69/logs/negative/negative-summary.json
+output/issue-69/table-counts.md
+output/issue-69/verification.md
+
+# 白名单比对（契约 §4）
+- 改动文件总数: 42
+- 白名单外文件: 0
+- 应改但缺失: 0
+- 禁区文件被触碰: 0
+- 白名单 A（新增）: 9 个代码/用例/fixture 路径 + output/issue-69/**
+- 白名单 M（可改）: apps/desktop/src/trade/index.ts（仅追加导出）、apps/desktop/package.json（仅加两个脚本）
+
+$ git rev-list --merges b6fd2427..HEAD | wc -l
+       0
+- 单亲链（0 = 无合并提交）
