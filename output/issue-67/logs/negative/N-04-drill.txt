@@ -49,4 +49,4 @@ leak: [CREDENTIAL-VALUE-REDACTED]
 
 1 !== 0
 
-- stack: AssertionError [ERR_ASSERTION]: stdout 不得出现凭证值 |  | 1 !== 0 | 
+- stack: AssertionError [ERR_ASSERTION]: stdout 不得出现凭证值 |  | 1 !== 0 |

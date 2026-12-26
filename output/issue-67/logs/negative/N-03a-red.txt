@@ -24,7 +24,7 @@ test at test/trade-live-safety.test.mjs:39:1
 ✖ A-07 保护端口类型级无写方法，静态端口只有只读成员 (1.822417ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
   + actual - expected
-  
+
     [
   +   'cancelProtection',
       'name',
@@ -32,7 +32,7 @@ test at test/trade-live-safety.test.mjs:39:1
       'stats',
       'writable'
     ]
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:43:10)
       at Test.runInAsyncScope (node:async_hooks:214:14)
       at Test.run (node:internal/test_runner/test:1106:25)

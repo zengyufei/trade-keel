@@ -26,9 +26,9 @@
 test at test/live-safety-service.test.mjs:476:1
 ✖ A-13（服务层）只增 audit_events，六个业务表行数不变 (7.532333ms)
   AssertionError [ERR_ASSERTION]: trading_accounts 行数不得变化
-  
+
   1 !== 0
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/live-safety-service.test.mjs:506:14)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {

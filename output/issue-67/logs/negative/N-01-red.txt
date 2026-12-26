@@ -23,9 +23,9 @@
 test at test/trade-live-safety.test.mjs:149:1
 ✖ A-09 状态未知时解除被拒且保持 disarmed (0.436958ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
-  
+
   true !== false
-  
+
       at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/trade-live-safety.test.mjs:155:10)
       at Test.runInAsyncScope (node:async_hooks:214:14)
       at Test.run (node:internal/test_runner/test:1106:25)
