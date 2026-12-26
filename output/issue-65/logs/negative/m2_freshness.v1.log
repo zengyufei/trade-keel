@@ -1,0 +1,41 @@
+✔ A-01 只读端口在类型与运行期都没有写能力 (2.371334ms)
+✔ A-02 四类只读同步结论一致且不落库 (0.193833ms)
+✔ A-11 新增风险保持关闭（一致与未知两种结论） (0.181542ms)
+✔ A-07 快照命名空间与请求不符时拒绝（不降级为查询失败） (0.2605ms)
+✔ A-07 端口抛出的命名空间越界原样重抛 (0.109666ms)
+✔ A-07 非实盘命名空间的读取被拒绝 (0.068375ms)
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.476041ms)
+✔ A-08 最大数据年龄是固定常量，调用方不能放大 (0.048917ms)
+✔ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.24675ms)
+✔ A-10 交叉对账五条规则各自给出正确诊断标签 (0.427875ms)
+✔ 端口异常按状态未知处理且不记录原始异常文本 (0.127666ms)
+✔ A-13 实盘相关运行时文案不含禁用词 (1.734625ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 62.639375
+
+✖ failing tests:
+
+test at test/trade-live-sync.test.mjs:238:1
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.476041ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'consistent'
+  - 'unknown'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:244:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'consistent',
+    expected: 'unknown',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

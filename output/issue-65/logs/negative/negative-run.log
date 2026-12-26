@@ -1,0 +1,102 @@
+===== CASE m1_persisted =====
+mutated src/trade/live-sync.ts persisted occurrences 2
+test-exit=1
+✖ A-02 服务层跑通四类只读同步且结论一致 (3.015208ms)
+✖ 主进程脱敏日志不含账户号明文、金额与凭证 (2.025459ms)
+✖ A-12 零落库：同步后六张表行数均不变且无审计事件 (5.616167ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.635333ms)
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.175625ms)
+ℹ tests 23
+ℹ pass 18
+ℹ fail 5
+✖ failing tests:
+✖ A-02 服务层跑通四类只读同步且结论一致 (3.015208ms)
+✖ 主进程脱敏日志不含账户号明文、金额与凭证 (2.025459ms)
+✖ A-12 零落库：同步后六张表行数均不变且无审计事件 (5.616167ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.635333ms)
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.175625ms)
+===== CASE m2_freshness =====
+mutated src/trade/live-sync.ts freshness occurrences 1
+test-exit=1
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.492833ms)
+ℹ tests 14
+ℹ pass 13
+ℹ fail 1
+✖ failing tests:
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.492833ms)
+===== CASE m3_position =====
+mutated src/trade/live-sync.ts position occurrences 1
+test-exit=1
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.583208ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.276791ms)
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.176042ms)
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.330834ms)
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.312541ms)
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.130167ms)
+ℹ tests 14
+ℹ pass 8
+ℹ fail 6
+✖ failing tests:
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.583208ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.276791ms)
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.176042ms)
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.330834ms)
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.312541ms)
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.130167ms)
+===== CASE m4_fillrule =====
+mutated src/trade/live-sync.ts fillrule occurrences 1
+test-exit=1
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (3.017208ms)
+✖ A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知 (0.517959ms)
+ℹ tests 14
+ℹ pass 12
+ℹ fail 2
+✖ failing tests:
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (3.017208ms)
+✖ A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知 (0.517959ms)
+===== CASE m5_scanctl =====
+mutated scripts/scan-live-readonly-boundary.mjs scanctl occurrences 1
+test-exit=1
+✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (37.144083ms)
+ℹ tests 5
+ℹ pass 4
+ℹ fail 1
+✖ failing tests:
+✖ A-03 静态零写扫描：写接口标识 0 命中且阳性对照命中 (37.144083ms)
+===== CASE m6_activeonly =====
+mutated src/trade/live-sync.ts activeonly occurrences 1
+test-exit=1
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.830417ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.271875ms)
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.15975ms)
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (2.045083ms)
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.29125ms)
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.138125ms)
+ℹ tests 14
+ℹ pass 8
+ℹ fail 6
+✖ failing tests:
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.830417ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.271875ms)
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.15975ms)
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (2.045083ms)
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.29125ms)
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.138125ms)
+===== RESTORED: proof =====
+--- git diff --stat ---
+--- git diff (byte count) ---
+       0
+--- sha256 before/after ---
+3aed398474336df6dd9218f9fc97fd7ba29e9878428c9f21609f46abe7ae0853  src/trade/live-sync.ts
+c3bd22f4b420173eaa49fb443a997c11bb2f9d411d9713b8ec2d175e144c349f  scripts/scan-live-readonly-boundary.mjs
+3aed398474336df6dd9218f9fc97fd7ba29e9878428c9f21609f46abe7ae0853  apps/desktop/src/trade/live-sync.ts
+c3bd22f4b420173eaa49fb443a997c11bb2f9d411d9713b8ec2d175e144c349f  apps/desktop/scripts/scan-live-readonly-boundary.mjs
+--- git status --porcelain ---
+?? apps/desktop/node_modules
+===== RESTORED: full suite =====
+full-suite-exit=0
+ℹ tests 947
+ℹ pass 947
+ℹ fail 0
+ℹ skipped 0
+ℹ todo 0

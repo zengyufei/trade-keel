@@ -1,0 +1,120 @@
+(node:44226) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ A-02 服务层跑通四类只读同步且结论一致 (3.015208ms)
+✔ A-02 服务层可用注入的合成数据集与只读端口 (0.213917ms)
+✖ 主进程脱敏日志不含账户号明文、金额与凭证 (2.025459ms)
+✖ A-12 零落库：同步后六张表行数均不变且无审计事件 (5.616167ms)
+✔ A-04 默认路径不读取任何凭证文件 (0.277375ms)
+✔ A-04 凭证按需取用：只交 okx 连接器，未知字段被拒 (0.874708ms)
+✔ A-04 装配真实只读端口时按需读凭证，且拒绝带写能力的端口 (0.868625ms)
+✔ A-06 槽位不回退：live 槽缺失、sandbox 槽、legacy v1 profile 一律被拒 (0.778667ms)
+✔ A-06 服务层读取的凭证值不进入返回结构 (0.380542ms)
+✔ A-01 只读端口在类型与运行期都没有写能力 (3.096ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.635333ms)
+✔ A-11 新增风险保持关闭（一致与未知两种结论） (0.237042ms)
+✔ A-07 快照命名空间与请求不符时拒绝（不降级为查询失败） (0.298292ms)
+✔ A-07 端口抛出的命名空间越界原样重抛 (0.121041ms)
+✔ A-07 非实盘命名空间的读取被拒绝 (0.086084ms)
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.175625ms)
+✔ A-08 最大数据年龄是固定常量，调用方不能放大 (0.063833ms)
+✔ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.315083ms)
+✔ A-10 交叉对账五条规则各自给出正确诊断标签 (0.473ms)
+✔ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.146917ms)
+✔ A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知 (0.093833ms)
+✔ 端口异常按状态未知处理且不记录原始异常文本 (0.124041ms)
+✔ A-13 实盘相关运行时文案不含禁用词 (1.849792ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 18
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 81.845334
+
+✖ failing tests:
+
+test at test/live-sync-service.test.mjs:80:1
+✖ A-02 服务层跑通四类只读同步且结论一致 (3.015208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:86:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/live-sync-service.test.mjs:105:1
+✖ 主进程脱敏日志不含账户号明文、金额与凭证 (2.025459ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+    assert.ok(outcome.log_line.includes('persisted=false'))
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:112:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/live-sync-service.test.mjs:116:1
+✖ A-12 零落库：同步后六张表行数均不变且无审计事件 (5.616167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/live-sync-service.test.mjs:133:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:203:1
+✖ A-02 四类只读同步结论一致且不落库 (0.635333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:212:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:277:1
+✖ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.175625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:285:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

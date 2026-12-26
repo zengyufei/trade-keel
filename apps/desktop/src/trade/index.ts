@@ -369,6 +369,27 @@ export {
 } from './demo-sync';
 
 export {
+  LIVE_READ_ONLY_PORT_IS_WRITE_FREE,
+  LIVE_SYNC_MAX_DATA_AGE_MS,
+  LIVE_SYNC_SNAPSHOT_SOURCE,
+  runLiveSync,
+  type LiveAccountReport,
+  type LiveAccountSummary,
+  type LiveConfirmation,
+  type LiveFill,
+  type LiveOrder,
+  type LivePosition,
+  type LiveReadOnlyPortIsWriteFree,
+  type LiveReadOnlyQueryPort,
+  type LiveSnapshot,
+  type LiveSyncDiagnostic,
+  type LiveSyncGateReasonCode,
+  type LiveSyncInput,
+  type LiveSyncResult,
+  type LiveSyncUnknown,
+} from './live-sync';
+
+export {
   computeRTrade,
   feeBreakevenPrice,
   netGainPerUnit,

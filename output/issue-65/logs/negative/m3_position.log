@@ -1,0 +1,138 @@
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.583208ms)
+✖ A-02 四类只读同步结论一致且不落库 (0.276791ms)
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.176042ms)
+✔ A-07 快照命名空间与请求不符时拒绝（不降级为查询失败） (0.267125ms)
+✔ A-07 端口抛出的命名空间越界原样重抛 (0.099291ms)
+✔ A-07 非实盘命名空间的读取被拒绝 (0.079ms)
+✔ A-08 快照超龄、观测时刻在未来、来源不符一律 fail closed (0.149458ms)
+✔ A-08 最大数据年龄是固定常量，调用方不能放大 (0.057708ms)
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.330834ms)
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.312541ms)
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.130167ms)
+✔ A-10 (b) 委托集合缺失该已终结委托 → fill_without_order → 结论未知 (0.08575ms)
+✔ 端口异常按状态未知处理且不记录原始异常文本 (0.324834ms)
+✔ A-13 实盘相关运行时文案不含禁用词 (1.769916ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 8
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 64.43025
+
+✖ failing tests:
+
+test at test/trade-live-sync.test.mjs:165:1
+✖ A-01 只读端口在类型与运行期都没有写能力 (2.583208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown'
+  - 'consistent'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:196:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown',
+    expected: 'consistent',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:203:1
+✖ A-02 四类只读同步结论一致且不落库 (0.276791ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown'
+  - 'consistent'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:209:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown',
+    expected: 'consistent',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:221:1
+✖ A-11 新增风险保持关闭（一致与未知两种结论） (0.176042ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown_state_reconcile_required'
+  - 'risk_trading_disarmed'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:224:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown_state_reconcile_required',
+    expected: 'risk_trading_disarmed',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:311:1
+✖ A-09 无法识别的仓位进入未知清单且不被丢弃 (0.330834ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'consistent'
+  - 'unknown'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:336:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'consistent',
+    expected: 'unknown',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:342:1
+✖ A-10 交叉对账五条规则各自给出正确诊断标签 (0.312541ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'consistent'
+  - 'unknown'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:364:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'consistent',
+    expected: 'unknown',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/trade-live-sync.test.mjs:392:1
+✖ A-10 (a) 委托集合含已终结（filled）委托及其成交 → 结论一致，不判 fill_without_order (0.130167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + 'unknown'
+  - 'consistent'
+
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-65-live-readonly/apps/desktop/test/trade-live-sync.test.mjs:403:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'unknown',
+    expected: 'consistent',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
