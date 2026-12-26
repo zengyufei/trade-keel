@@ -1,42 +1,239 @@
 {
   "issue": 66,
   "contract": {
-    "version": "v1",
-    "lines": 520,
-    "sha256": "cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb",
-    "path": "/tmp/archbot-66-implementation-contract.md",
+    "version": "v1 + R2 + R3 + R4 + R5 + R6",
+    "chain": [
+      {
+        "version": "v1",
+        "lines": 520,
+        "bytes": 34446,
+        "sha256": "cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb",
+        "path": "/tmp/archbot-66-implementation-contract.md"
+      },
+      {
+        "version": "R2",
+        "lines": 235,
+        "bytes": 21397,
+        "sha256": "6ddff7d6fb442054bee0ab70f3fe3bee6fb905f66cbc567f139e755654ac460f",
+        "path": "/tmp/archbot-66-implementation-contract-r2.md"
+      },
+      {
+        "version": "R3",
+        "lines": 68,
+        "bytes": 8383,
+        "sha256": "523374be6597398a9e41706e37a5781b3078b55171f940bfd904e12ffd37717d",
+        "path": "/tmp/archbot-66-implementation-contract-r3.md"
+      },
+      {
+        "version": "R4",
+        "lines": 117,
+        "bytes": 9147,
+        "sha256": "7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc",
+        "path": "/tmp/archbot-66-implementation-contract-r4.md"
+      },
+      {
+        "version": "R5",
+        "lines": 220,
+        "bytes": 18341,
+        "sha256": "687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab",
+        "path": "/tmp/archbot-66-implementation-contract-r5.md"
+      },
+      {
+        "version": "R6",
+        "lines": 207,
+        "bytes": 17051,
+        "sha256": "2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb",
+        "path": "/tmp/archbot-66-implementation-contract-r6.md"
+      }
+    ],
     "checked_before_start": true
   },
   "baseline": "827529a142809bb87516eb0b4471f8eecdb0c30f",
   "branch": "zengyufei/trade-keel-66-live-health",
-  "implementation_head": "14eb8a24473557ab62672eb467038cb359c20078",
-  "implementation_tree": "e246ad26ebc110c38e571b4ee38b7ebf7fb45c45",
+  "code_head": "469cb5db249f009e403ce286a2f4555f0b268c34",
+  "code_tree": "407d6f6d4d4c79fb3159d34bb817a81ea54f9aea",
+  "parent_chain": [
+    "469cb5db249f009e403ce286a2f4555f0b268c34 db1e5a670308d540df483bf6cf3d8423f0990625",
+    "db1e5a670308d540df483bf6cf3d8423f0990625 69765ae0738076aa78c74ed4c0be52cc58b71e74",
+    "69765ae0738076aa78c74ed4c0be52cc58b71e74 7a4cddd4a855eb004557b4f21fbe7eda2144eaf2",
+    "7a4cddd4a855eb004557b4f21fbe7eda2144eaf2 14eb8a24473557ab62672eb467038cb359c20078",
+    "14eb8a24473557ab62672eb467038cb359c20078 827529a142809bb87516eb0b4471f8eecdb0c30f"
+  ],
   "sandbox": "sandbox-exec -p '(version 1) (deny network*) (allow default)'",
   "gates": [
-    { "id": 1, "name": "typecheck", "command": "npm run typecheck", "exit_code": 0, "log": "logs/gate-01-typecheck.txt" },
-    { "id": 2, "name": "npm-test", "command": "npm test", "exit_code": 0, "tests": 1038, "pass": 1038, "fail": 0, "baseline_tests": 1017, "log": "logs/gate-02-npm-test.txt" },
-    { "id": 3, "name": "scan-credential", "command": "npm run scan:credential", "exit_code": 0, "positive_control": "3/3", "log": "logs/gate-03-scan-credential.txt" },
-    { "id": 4, "name": "scan-live", "command": "npm run scan:live", "exit_code": 0, "positive_control_hits": 7, "log": "logs/gate-04-scan-live.txt" },
-    { "id": 5, "name": "scan-safety", "command": "npm run scan:safety", "exit_code": 0, "positive_control_classes": 14, "positive_control_hits": 22, "log": "logs/gate-05-scan-safety.txt" },
-    { "id": 6, "name": "scan-compat", "command": "npm run scan:compat", "exit_code": 0, "positive_control_classes": 17, "positive_control_hits": 23, "log": "logs/gate-06-scan-compat.txt" },
-    { "id": 7, "name": "scan-health", "command": "npm run scan:health", "exit_code": 0, "violations": 0, "positive_control_classes": 18, "positive_control_hits": 19, "log": "logs/gate-07-scan-health.txt" },
-    { "id": 8, "name": "evidence-marker", "command": "npm run evidence:marker", "exit_code": 0, "log": "logs/gate-08-evidence-marker.txt" },
-    { "id": 9, "name": "drill-live-health", "command": "npm run drill:live-health", "exit_code": 0, "scenarios": 10, "log": "logs/gate-09-drill-live-health.txt" },
-    { "id": 10, "name": "build", "command": "npm run build", "exit_code": 0, "log": "logs/gate-10-build.txt" },
-    { "id": 11, "name": "whitelist", "command": "git diff --name-only <base>..HEAD + 禁区抽查", "exit_code": 0, "outside_whitelist": 0, "merge_commits": 0, "pushed": false, "working_tree_clean": true, "log": "logs/gate-11-whitelist.txt" },
-    { "id": 12, "name": "redaction-and-tables", "command": "证据包脱敏扫描 + 表计数复核", "exit_code": 0, "credential_canary_hits": 0, "credential_literal_hits": 0, "positive_control_hits": 2, "tables_0_to_0": true, "log": "logs/gate-12-redaction-tables.txt" }
+    {
+      "id": 1,
+      "name": "typecheck",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "log": "logs/gate-01-typecheck.txt"
+    },
+    {
+      "id": 2,
+      "name": "npm-test",
+      "command": "npm test",
+      "exit_code": 0,
+      "tests": 1063,
+      "pass": 1063,
+      "fail": 0,
+      "baseline_tests": 1017,
+      "v1_tests": 1038,
+      "log": "logs/gate-02-npm-test.txt"
+    },
+    {
+      "id": 3,
+      "name": "scan-credential",
+      "command": "npm run scan:credential",
+      "exit_code": 0,
+      "positive_control": "3/3",
+      "log": "logs/gate-03-scan-credential.txt"
+    },
+    {
+      "id": 4,
+      "name": "scan-live",
+      "command": "npm run scan:live",
+      "exit_code": 0,
+      "positive_control_hits": 7,
+      "log": "logs/gate-04-scan-live.txt"
+    },
+    {
+      "id": 5,
+      "name": "scan-safety",
+      "command": "npm run scan:safety",
+      "exit_code": 0,
+      "positive_control_classes": 14,
+      "positive_control_hits": 22,
+      "log": "logs/gate-05-scan-safety.txt"
+    },
+    {
+      "id": 6,
+      "name": "scan-compat",
+      "command": "npm run scan:compat",
+      "exit_code": 0,
+      "positive_control_classes": 17,
+      "positive_control_hits": 23,
+      "log": "logs/gate-06-scan-compat.txt"
+    },
+    {
+      "id": 7,
+      "name": "scan-health",
+      "command": "npm run scan:health",
+      "exit_code": 0,
+      "violations": 0,
+      "domain_files": "3+3",
+      "ui_files": "2+2",
+      "renderer_files": 15,
+      "renderer_health_files": "0（切片 B 尚未落地 ⇒ 落地后需复跑）",
+      "positive_control_classes": 24,
+      "positive_control_hits": 29,
+      "log": "logs/gate-07-scan-health.txt"
+    },
+    {
+      "id": 8,
+      "name": "evidence-marker",
+      "command": "npm run evidence:marker",
+      "exit_code": 0,
+      "log": "logs/gate-08-evidence-marker.txt"
+    },
+    {
+      "id": 9,
+      "name": "drill-live-health",
+      "command": "npm run drill:live-health",
+      "exit_code": 0,
+      "scenarios": 10,
+      "log": "logs/gate-09-drill-live-health.txt"
+    },
+    {
+      "id": 10,
+      "name": "build",
+      "command": "npm run build",
+      "exit_code": 0,
+      "log": "logs/gate-10-build.txt"
+    },
+    {
+      "id": 11,
+      "name": "whitelist",
+      "command": "git diff --name-only <base>..HEAD + 禁区抽查（干净工作树）",
+      "exit_code": "pass",
+      "outside_whitelist": 0,
+      "forbidden_diff": 0,
+      "merge_commits": 0,
+      "pushed": false,
+      "working_tree_clean": true,
+      "log": "logs/gate-11-whitelist.txt"
+    },
+    {
+      "id": 12,
+      "name": "redaction-and-tables",
+      "command": "证据包脱敏扫描 + 表计数复核",
+      "exit_code": "pass",
+      "credential_canary_hits": 0,
+      "credential_literal_hits": 0,
+      "positive_control_canary_hits": 1,
+      "positive_control_literal_hits": 1,
+      "tables_0_to_0": true,
+      "log": "logs/gate-12-redaction-tables.txt"
+    },
+    {
+      "id": 13,
+      "name": "ipc-channel-and-view",
+      "command": "node --test 六个测试文件 + 清单探针 + npm run scan:ipc",
+      "exit_code": "pass",
+      "tests": 75,
+      "pass": 75,
+      "fail": 0,
+      "live_health_channels": 1,
+      "manifest_length": 13,
+      "renderer_callable": 12,
+      "i7_file_unmodified": true,
+      "log": "logs/gate-13-ipc-channel.txt"
+    },
+    {
+      "id": 14,
+      "name": "doc-append-verbatim",
+      "command": "python3 -I tk66-doc-verify.py（R5 §4.3 + R4 §2.1/§2.2 逐字节比对）",
+      "exit_code": "pass",
+      "row_3_sha256": "618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6",
+      "row_5_sha256": "a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c",
+      "section_10_7_sha256": "11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5",
+      "docs_numstat": "37/0",
+      "position_match": true,
+      "log": "logs/gate-14-doc-append.txt"
+    }
   ],
   "acceptance": {
-    "A-01": "pass", "A-02": "pass", "A-03": "pass", "A-04": "pass", "A-05": "pass",
-    "A-06": "pass", "A-07": "pass", "A-08": "pass", "A-09": "pass", "A-10": "pass",
-    "A-11": "pass", "A-12": "pass", "A-13": "pass", "A-14": "pass", "A-15": "pass",
-    "A-16": "pass"
+    "A-01": "pass",
+    "A-02": "pass",
+    "A-03": "pass",
+    "A-04": "pass",
+    "A-05": "pass",
+    "A-06": "pass",
+    "A-07": "pass",
+    "A-08": "pass",
+    "A-09": "pass",
+    "A-10": "pass",
+    "A-11": "pass",
+    "A-12": "pass",
+    "A-13": "pass",
+    "A-14": "pass",
+    "A-15": "pass",
+    "A-16": "pass",
+    "A-17": "pass"
   },
   "negative": {
-    "N-01": "pass", "N-02": "pass", "N-03": "pass", "N-04": "pass",
-    "N-05": "pass", "N-06": "pass", "N-07": "pass", "N-08": "pass",
-    "detail": "logs/negative/negative-summary.json"
+    "N-01": "pass",
+    "N-02": "pass",
+    "N-03": "pass",
+    "N-04": "pass",
+    "N-05": "pass",
+    "N-06": "pass",
+    "N-07": "pass",
+    "N-08": "pass",
+    "N-09": "pass",
+    "MY-01": "pass",
+    "MY-02": "pass"
   },
+  "negative_detail": "logs/negative/negative-summary.json",
   "git_actions": {
     "pushed": false,
     "pull_request": false,
