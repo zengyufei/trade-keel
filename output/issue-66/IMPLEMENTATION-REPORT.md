@@ -175,5 +175,5 @@
 ## 7. git 动作声明
 
 - 未 push、未建 PR、未合并、未改 `origin/main`、未关 issue。
-- 0 merge 提交；单亲链：`db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a`；不换基线、不折叠历史、不 amend。
+- 0 merge 提交；单亲链（截至门禁记录提交）：`89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a`；共 6 个提交（v1 2 + 切片 A 代码/文档 2 + 证据/门禁 2）；不换基线、不折叠历史、不 amend。
 - 提交只用显式路径 `git add <file>`；`node_modules` 临时软链已删除、未进提交。

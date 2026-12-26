@@ -48,8 +48,10 @@
 | v1 证据提交 | `7a4cddd4a855eb004557b4f21fbe7eda2144eaf2`（tree `45eb698c710d201c0750eef4bb3f266bb1eaec2a`） |
 | R2/R3 切片 A 提交 | `69765ae0738076aa78c74ed4c0be52cc58b71e74`（tree `62c4b1030511f54d868a306effdb80b4ac4005f7`） |
 | R4/R5 收尾提交 | `db1e5a670308d540df483bf6cf3d8423f0990625`（tree `c24765366c18231ad5b0cf9692ccf38b6914467d`） |
-| 父链 | 单亲链：`db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
-| 提交数 | 4（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾） |
+| 证据包提交 | `469cb5db249f009e403ce286a2f4555f0b268c34`（tree `407d6f6d4d4c79fb3159d34bb817a81ea54f9aea`） |
+| 门禁 11 记录 + 汇总提交 | `89bef2ba1901f44c4a95dba1ece5fb720735ba98`（tree `34a3961d5b963ace9ac3634e278c060e27820552`） |
+| 父链 | 单亲链：`89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
+| 提交数 | 6（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾 + 证据包 + 门禁记录） |
 | merge 提交 | 0 |
 | 推送 | 未推送（分支无上游跟踪，未执行 push / PR / merge） |
 
