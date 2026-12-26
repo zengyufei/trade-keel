@@ -709,3 +709,14 @@ export {
   type LiveProductModeEntity,
   type LiveProductType,
 } from './account-mode-compat';
+
+export {
+  evaluateLiveHealth,
+  LiveHealthTracker,
+  type LiveHealthAlert,
+  type LiveHealthAlertCategory,
+  type LiveHealthDiagnostic,
+  type LiveHealthInput,
+  type LiveHealthLevel,
+  type LiveHealthSnapshot,
+} from './live-health';

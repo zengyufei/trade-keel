@@ -1,0 +1,23 @@
+{
+  "scenario": "unknowns",
+  "note": "未知条目：diagnostic / entity / detail 抄自 #65 unknowns[] 的同名字段（未改写标签、未另建文案）。",
+  "cases": [
+    {
+      "name": "unknown_entries",
+      "observed_at_mode": "now",
+      "unknowns": [
+        {
+          "diagnostic": "entity_not_confirmed",
+          "entity": "ord_live_local_0001",
+          "detail": "实体未标记为已确认"
+        },
+        {
+          "diagnostic": "position_quantity_mismatch",
+          "entity": "pos_live_local_0001",
+          "detail": "持仓数量与关联成交不自洽"
+        }
+      ],
+      "rule_checks_evaluated": true
+    }
+  ]
+}

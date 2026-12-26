@@ -1,0 +1,19 @@
+{
+  "scenario": "stale",
+  "note": "快照级观测时刻超龄（超过 #65 的 30_000 ms 上界）与观测时刻不可解析两种形态。",
+  "cases": [
+    {
+      "name": "stale_snapshot",
+      "observed_at_mode": "age",
+      "age_ms": 45000,
+      "unknowns": [],
+      "rule_checks_evaluated": true
+    },
+    {
+      "name": "invalid_observed_at",
+      "observed_at_mode": "invalid",
+      "unknowns": [],
+      "rule_checks_evaluated": true
+    }
+  ]
+}
