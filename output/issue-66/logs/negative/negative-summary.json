@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T22:44:14.289Z",
+  "generated_at": "2026-12-26T23:16:17.653Z",
   "mutations": [
     {
       "id": "N-01",
@@ -141,6 +141,57 @@
       ],
       "restore_sha256_before": "22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c",
       "restore_sha256_after": "22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-09",
+      "title": "移除快照级新鲜度去重（快照级 stale 与 #65 同 diagnostic 条目重复上报）",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-17（去重：快照级 stale 与 #65 同 diagnostic 条目只报一次）",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "MY-01",
+      "title": "移除 tracker 的跨命名空间守卫（别的事件写进本持有者）",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "最后成功对账时间按命名空间分别持有，跨命名空间不串用",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "最后成功对账时间按命名空间分别持有，跨命名空间不串用"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "MY-02",
+      "title": "greenSafetyAllowed 由 level === healthy 改为 level !== unknown",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
       "restore_sha256_identical": true,
       "restore_git_diff_empty": true,
       "green_exit_code": 0,

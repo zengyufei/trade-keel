@@ -1,80 +1,105 @@
-# #66 验证记录 — 门禁 12 条、A-01…A-16、N-01…N-08
+# #66 验证记录 — 门禁 14 条、A-01…A-17、N-01…N-09 / MY-01 / MY-02、V 主进程侧
 
-口径来源：实现契约 v1（520 行，sha256 `cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb`）。所有命令在 `apps/desktop` 下以 `sandbox-exec -p '(version 1) (deny network*) (allow default)'` 执行。
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6**（冲突处以 R6 为准）。逐份实算核对（开工前与收尾各一次）：
 
-## 1. 门禁 12 条（真实退出码）
+| 版本 | 行数 | 字节 | sha256 |
+| --- | ---: | ---: | --- |
+| v1 | 520 | 34446 | `cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb` |
+| R2 | 235 | 21397 | `6ddff7d6fb442054bee0ab70f3fe3bee6fb905f66cbc567f139e755654ac460f` |
+| R3 | 68 | 8383 | `523374be6597398a9e41706e37a5781b3078b55171f940bfd904e12ffd37717d` |
+| R4 | 117 | 9147 | `7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc` |
+| R5 | 220 | 18341 | `687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab` |
+| R6 | 207 | 17051 | `2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb` |
+
+所有命令在 `apps/desktop` 下以 `sandbox-exec -p '(version 1) (deny network*) (allow default)'` 执行。
+
+## 1. 门禁 14 条（真实退出码）
 
 | # | 命令 | 通过标准 | 实测退出码 | 实测结果 | 日志 |
 | --- | --- | --- | ---: | --- | --- |
 | 1 | `npm run typecheck` | 0 错误 | **0** | 无输出（`tsc --noEmit` 通过） | `logs/gate-01-typecheck.txt` |
-| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1038 / pass 1038 / fail 0`（基线 1017 **+21** 新用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
+| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1063 / pass 1063 / fail 0`（v1 1038 → **+25** 新用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
 | 3 | `npm run scan:credential` | 0 违规，阳性 3/3 | **0** | 阳性对照 3/3；SQLite 字节扫描命中 0 | `logs/gate-03-scan-credential.txt` |
 | 4 | `npm run scan:live` | 0 违规，阳性 7 | **0** | 阳性对照命中 7 | `logs/gate-04-scan-live.txt` |
 | 5 | `npm run scan:safety` | 0 违规，阳性 14 类 / 22 命中 | **0** | 阳性对照 14 类 / 22 命中 | `logs/gate-05-scan-safety.txt` |
 | 6 | `npm run scan:compat` | 0 违规，阳性 17 类 / 23 命中 | **0** | 阳性对照 17 类 / 23 命中 | `logs/gate-06-scan-compat.txt` |
-| 7 | `npm run scan:health`（新） | 0 违规，阳性对照 ≥1 | **0** | 违规 0；阳性对照 **18 类全部命中**（19 命中）；新增文件与 `dist/` 产物各 3 个，命中 0 | `logs/gate-07-scan-health.txt` |
+| 7 | `npm run scan:health`（R2 扩展） | 0 违规，阳性对照 ≥1 | **0** | 违规 0；阳性对照 **24 类 / 29 命中**；覆盖 domain 3+3、ui 2+2、renderer 15 个源文件，逐文件命中 0；`renderer health files: 0（切片 B 尚未落地 ⇒ 落地后需复跑）` | `logs/gate-07-scan-health.txt` |
 | 8 | `npm run evidence:marker` | 0 | **0** | 合成标记未出现在快照 / IPC 错误 / 主进程日志 / DOM 文本 | `logs/gate-08-evidence-marker.txt` |
-| 9 | `npm run drill:live-health`（新） | 十场景全过 | **0** | 十场景全过 + 事件流上限压力步；业务表与 `audit_events` 0 → 0 | `logs/gate-09-drill-live-health.txt`、`logs/drill-live-health.out.txt` |
+| 9 | `npm run drill:live-health`（v1 新） | 十场景全过 | **0** | 十场景全过 + 事件流上限压力步；业务表与 `audit_events` 0 → 0 | `logs/gate-09-drill-live-health.txt`、`logs/drill-live-health.out.txt` |
 | 10 | `npm run build` | 0 | **0** | `tsc` + esbuild 打包通过 | `logs/gate-10-build.txt` |
-| 11 | 白名单 / 禁区核对 | diff 逐条落在 §9.1；禁区 0 diff；0 merge；未推；工作树干净 | **pass** | 白名单外 0；禁区各项 0；merge 0；上游未配置（未推送）；`git status --porcelain` 0 行 | `logs/gate-11-whitelist.txt` |
-| 12 | 脱敏与表计数复核 | 证据包 0 凭证命中 + 阳性对照命中；六表 0 → 0 | **pass** | 证据文件 canary 命中 0、凭证形态字面量命中 0；阳性对照 canary 1 命中、凭证字面量 1 命中；七张表全部 0 → 0 | `logs/gate-12-redaction-tables.txt` |
+| 11 | 白名单 / 禁区核对（R2 §18.5 / R4 §2 / R5 §7.4 版） | diff 逐条落在白名单；禁区 0 diff；0 merge；未推；工作树干净 | **pass** | 白名单外 0；禁区 diff 合计 0（含 `preload.ts`、其它 `docs/**` 0）；merge 0；上游未配置（未推送）；`git status --porcelain` 0 行（证据包已先行提交，检查时点无未提交改动） | `logs/gate-11-whitelist.txt` |
+| 12 | 脱敏与表计数复核 | 证据包 0 凭证命中 + 阳性对照命中；七表 0 → 0 | **pass** | 证据文件 canary 0、凭证形态字面量 0；阳性对照 canary 1、字面量 1；七张表全部 0 → 0 | `logs/gate-12-redaction-tables.txt` |
+| 13 | R2 通道登记与视图测试（新） | 六测试文件全绿；通道数 1；manifest 与文档末位一致；`scan:ipc` 0 | **pass** | `node --test` 六文件 `tests 75 / pass 75 / fail 0`；`live:health` 恰好 1 条 / 清单共 13 条；`IPC_MANIFEST` 末位 = 文档 §3 表末行 = `live:health`；`trade-time-gate-set-ipc.test.mjs` 未修改且 I-1 / I-7 自然转绿；`scan:ipc` 0 | `logs/gate-13-ipc-channel.txt` |
+| 14 | 文档三处逐字追加核对（新，R5 §7.4） | 三处文本逐字节等于契约；位置一致；docs 只此一文件 | **pass** | `row-3` = `618050b8…ce6fb6`、`row-5` = `a81c5d27…fe5b5c`、`section-10.7-v2` = `11ddc4ac…0cd2b5`（expected 与 doc 两侧 sha256 相同）；docs numstat 37 / 0；位置一致 | `logs/gate-14-doc-append.txt` |
 
-既有门禁（`scan:ipc` / `scan:storage` / `scan:trade` / `scan:credential` / `scan:live` / `scan:safety` / `scan:compat`）的语义与断言**未改动、未放宽**；新脚本**未并入** `npm test` 主链（契约 §7.5 后项）。
+既有门禁（`scan:ipc` / `scan:storage` / `scan:trade` / `scan:credential` / `scan:live` / `scan:safety` / `scan:compat`）的语义与断言**未改动、未放宽**；`scan:health` 由 v1 扩展到视图 / preload 桥 / 渲染层，v1 规则一条未删；`scan:health` / `drill:live-health` **未并入** `npm test` 主链（契约 §7.5 后项）。
 
-## 2. A-01…A-16 逐条结论
+## 2. A-01…A-17 逐条结论
 
 | 编号 | 断言 | 实测 | 证据 |
 | --- | --- | --- | --- |
 | A-01 | 一致且新鲜 ⇒ `healthy` / `alerts=[]` / 绿色安全 / 不授予新增风险 / 不托管 | ✅ | `test/live-health.test.mjs`「A-01 一致且新鲜 ⇒ healthy / 无告警 / 允许绿色安全 / 永不授予新增风险」 |
-| A-02 | 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全 | ✅ | 同文件「A-02 无历史且本轮非 healthy …」 |
+| A-02 | 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全 | ✅ | 同文件「A-02 无历史且本轮非 healthy …」；R3 合成 degraded 用例（A-16/A-02）同断言 |
 | A-03 | 读取失败 ⇒ `connection`/`query_failed` + `unknown` + 不给绿色安全；异常原文不进 `detail` | ✅ | `test/live-health-service.test.mjs`「A-03 端口读取抛错 …」；演练场景 3 |
 | A-04 | `> 30_000` ⇒ `freshness`/`snapshot_stale` + `unknown` | ✅ | 领域层「A-04 快照超龄（>30_000 ms）…」；演练场景 4 |
 | A-05 | 恰好 `= 30_000` **不**判过期；`30_001` 判过期 | ✅ | 领域层「A-05 新鲜度阈值是上界 …」；负向 N-01 / N-02 分别命中 A-05 / A-04 |
 | A-06 | `observed_at` 缺失 / 不可解析 / `now < observed_at` ⇒ `snapshot_time_invalid` + `unknown` | ✅ | 领域层「A-06 观测时刻缺失 / 不可解析 / 落在判定时刻之后 …」；演练场景 5 |
-| A-07 | `unknowns` 非空 ⇒ `consistency` 告警逐条，诊断 / 实体 / 文案与 #65 同名字段逐一相等，条数相等 | ✅ | 领域层「A-07 未知条目 ⇒ consistency 告警逐条 …」；演练场景 6（2 条 = 2 条） |
+| A-07（R3 修订为条件式） | 一致性告警的 `diagnostic` / `entity` / `detail` 与 #65 `unknowns[]` 同名字段逐一相等；**条数** = `unknowns` 条数**扣除**被本轮快照级新鲜度告警抑制的同 diagnostic 条数后的数量；被抑制条数 ≥ 0；抑制发生时 `level` 仍 `unknown`、`green_safety_allowed` 仍 `false` | ✅（条件式：无抑制时条数相等；有抑制时按 A-17 计数） | 领域层「A-07 未知条目 ⇒ consistency 告警逐条 …」；演练场景 6（2 条 = 2 条，无抑制）；去重形态由 A-17 钉死 |
 | A-08 | `rule_checks_evaluated=false` ⇒ `completeness` 告警 + `unknown`，不得声称健康 | ✅ | 领域层「A-08 对账未实际执行 …」；演练场景 7 |
 | A-09 | 先 healthy（记 t1）再失败 ⇒ 成功时间仍 = t1 + `unknown` + 不给绿色安全 | ✅ | 服务层「A-09 先 healthy（记 t1）再失败 …」；负向 N-04 命中 A-09 |
 | A-10 | 恢复后 healthy ⇒ 成功时间更新为恢复后时刻（≥ t1 且 ≠ t1） | ✅ | 服务层「A-10 恢复后 healthy …」；负向 N-05 命中 A-10；演练场景 8 / 9 |
 | A-11 | 每条告警 `mode` 与 scope 一致、`occurred_at` 合法 ISO 8601 UTC、`request_id` 非空 | ✅ | 领域层「A-11 每条告警的 mode 与 scope 一致 …」 |
 | A-12 | 注入合成凭证 canary 与凭证形态字面量 ⇒ 快照 / 告警 / 日志 0 命中；`request_id` 不含凭证键名 | ✅ | 服务层「A-12 注入合成凭证 canary …」；演练场景 10；门禁 12 证据包 0 命中 |
 | A-13 | `audit_events` 与六业务表全程 0 → 0 | ✅ | 演练 `logs/drill-table-counts.json`（七张表 0 → 0）；测试「A-13 健康层零写入：三文件无任何落库调用标识」；负向 N-08 命中 A-13 |
-| A-14 | 全场景 `new_risk_allowed=false` / `managed=false` | ✅ | 领域层与服务层各一条 A-14；演练「全场景不变式」段 |
+| A-14 | 全场景 `new_risk_allowed=false` / `managed=false` | ✅ | 领域层与服务层各一条 A-14；演练「全场景不变式」段；视图测试断言两字段恒 `false` |
 | A-15 | `LIVE_HEALTH_PORT_IS_WRITE_FREE === true`（类型级 + 运行时）；健康三文件 0 写接口标识 / 0 凭证读取 / 0 落库调用 | ✅ | 服务层「A-15 端口类型级只读 …」；`scan:health` 零命中；类型级断言由 `npm run typecheck` 覆盖 |
-| A-16 | 一次评估内告警按 `(category, diagnostic, entity, occurred_at)` 唯一；重复评估不产生重复条目 | ✅ | 领域层与服务层各一条 A-16；事件流去重与 100 上限压力步 |
+| A-16（R3 扩到三分支） | 一次评估内告警按 `(category, diagnostic, entity, occurred_at)` 唯一；重复评估不产生重复条目；**覆盖 healthy / degraded / unknown 三分支** | ✅ 三分支 | 领域层「A-16 同一次评估内告警按四元组唯一」；「A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在」；「A-16 三分支（healthy / degraded / unknown）各自告警唯一」；服务层 A-16；事件流 100 上限压力步 |
+| A-17（R3 新增） | 快照已过期 + `unknowns` 含一条同 `diagnostic` + 一条其它 diagnostic ⇒ `snapshot_stale` **只出现一次**（快照级那条），另一条仍逐条；`level='unknown'`；`green_safety_allowed=false` | ✅ | 领域层「A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条」；「A-17 去重互不抑制：快照级 stale 不抑制 #65 的 snapshot_time_invalid 条目」；负向 N-09 命中前一条 |
 
-## 3. N-01…N-08 负向验证
+> A-16 的 degraded 分支用例是**合成形态**：`unknowns` 非空而 `unknown_state === false` 在真实 #65 路径上不可达（契约 R3 §2.1 已登记）。用例名显式标注「合成 degraded（真实路径不可达）」，只用于把「绿色安全真值来源 = `level === 'healthy'`」在 degraded 分支钉死。
 
-方法：`cp` 备份 → 精确锚点注入（锚点唯一命中）→ 重建 → 跑两个新测试文件（记录**变红用例名**）→ 原样还原 → 重建 → sha256 前后一致 + `git diff -- <file>` 为空 → 复跑全绿。日志见 `logs/negative/N-01…N-08.log` 与 `logs/negative/negative-summary.json`。
+## 3. V-01…V-10 的主进程侧部分（R2 §18.3 / §18.4 / §18.9）
+
+切片 A 不写渲染层；下表只列主进程侧已落地的可验证项。界面呈现（V-04 / V-08 / V-10 与 V-01…V-03 的视觉部分）归切片 B，本包**不声称**已完成。
+
+| 编号 | 主进程侧落点 | 实测 | 证据 |
+| --- | --- | --- | --- |
+| V-01 / V-02 / V-03（真值来源） | 视图模型**原样透传** `green_safety_allowed` / `has_reconcile_result` / `level`，主进程不二次判定、不新增 `ok` / `stale` 字段 | ✅ | `test/live-health-view.test.mjs`「green_safety_allowed 真值透传：healthy+false 仍 false、unknown+true 仍 true」「无新增判定字段（无 stale / ok）」；字段白名单 10 项 / 告警 5 项 |
+| V-05（掩码） | `maskLiveAccountId`：保留 `acct_` 前缀与末 4 位、其余等长 `*`；非法输入固定 `acct_****`；视图只含 `account_masked` | ✅ | `test/live-health-view.test.mjs` 掩码表 4 例 + 短体 5 例 + 非法输入 10 例；端到端断言 JSON 中无 `acct_live` 明文 |
+| V-06（无成功记录） | `last_successful_reconcile_at` / `has_reconcile_result` 取自 tracker；无历史为 `null` / `false` | ✅ | 合成 degraded 用例断言 `null` / `false`；服务层 A-02 / A-09 |
+| V-07（拉取失败） | 通道失败只回既有稳定码 `ipc_internal` / `ipc_bad_args`，不伪造 healthy、不新增错误码 | ✅ | `test/host-ipc.test.mjs`：服务未注入 / 端口抛错 / `mode` 非 live ⇒ `ipc_internal`，参数 ⇒ `ipc_bad_args`；`test/preload-contract.test.mjs`：跨进程错误归一成固定短句 |
+| V-09（阈值） | 渲染层 / preload 桥不出现任何健康阈值常量 | ✅ | `scan:health`「渲染层健康阈值常量」规则（ui + renderer 面）0 命中 |
+| 字段最小化（§18.3 差异 5 条） | 无 `account_id` 明文、无 `request_id`、无 `unknowns[]` 原始数组、`entity` → `entity_masked`、无新增判定字段 | ✅ | 视图测试源码级字段解析（`account_id` / `request_id` 零出现）+ 运行时对象键断言 |
+
+## 4. N-01…N-09 / MY-01 / MY-02 负向验证
+
+方法：备份 → 精确锚点注入（锚点唯一命中）→ 重建 → 跑受影响测试文件（记录**变红用例名**）→ 原样还原 → 重建 → sha256 前后一致 + `git diff -- <file>` 为空 → 复跑全绿。日志见 `logs/negative/*.log` 与 `logs/negative/negative-summary.json`。
 
 | 编号 | 变异 | 预期变红 | 实测变红用例 | 变红退出码 | 还原后 sha256 一致 | 还原后 `git diff` 空 | 复跑退出码 |
 | --- | --- | --- | --- | ---: | --- | --- | ---: |
-| N-01 | 新鲜度 `>` 改 `>=` | A-05 | A-01、A-05（+ 两条 tracker 用例因阈值同时被影响） | 1 | 是 | 是 | 0 |
+| N-01 | 新鲜度 `>` 改 `>=` | A-05 | A-01、A-05、两条 tracker 用例 | 1 | 是 | 是 | 0 |
 | N-02 | 阈值放大到 60_000 | A-04 | A-04、A-05 | 1 | 是 | 是 | 0 |
 | N-03 | provider 抛错被吞成 healthy | A-03 | A-03、A-09、事件流上限用例 | 1 | 是 | 是 | 0 |
 | N-04 | 失败时清空 `last_successful_reconcile_at` | A-09 | A-09、tracker 用例 | 1 | 是 | 是 | 0 |
-| N-05 | 恢复后不更新成功时间 | A-10 | A-10、A-09、tracker 用例 | 1 | 是 | 是 | 0 |
+| N-05 | 恢复后不更新成功时间 | A-10 | A-09、A-10、两条 tracker 用例 | 1 | 是 | 是 | 0 |
 | N-06 | 告警 `detail` 拼接原始异常文本 | A-03、A-12 | A-03、A-12 | 1 | 是 | 是 | 0 |
 | N-07 | `green_safety_allowed` 直接取 true | A-02、A-09 | A-02、A-03、A-04、A-07、A-08、A-09 | 1 | 是 | 是 | 0 |
 | N-08 | 健康层写入 `audit_events` | A-13 | A-13、A-15 | 1 | 是 | 是 | 0 |
+| N-09（R3） | 移除快照级新鲜度去重 | A-17 | A-17 去重用例（且仅此一条） | 1 | 是 | 是 | 0 |
+| MY-01（自查） | 移除 tracker 的跨命名空间守卫 | 命名空间用例 | 「最后成功对账时间按命名空间分别持有，跨命名空间不串用」（且仅此一条） | 1 | 是 | 是 | 0 |
+| MY-02（R3 负向②复跑） | `greenSafetyAllowed` 改为 `level !== 'unknown'` | 合成 degraded 用例 | 「A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在」（且仅此一条） | 1 | 是 | 是 | 0 |
 
-还原证明（sha256 前后一致，完整值见 `logs/negative/negative-summary.json`）：
+还原证明（完整 sha256 见 `logs/negative/negative-summary.json`）：
 
-| 编号 | 还原前 sha256 | 还原后 sha256 |
+| 编号 | 目标文件 | 还原前 / 后 sha256 |
 | --- | --- | --- |
-| N-01 | `0ad0c6d2a8e1598d…` | `0ad0c6d2a8e1598d…` |
-| N-02 | `0ad0c6d2a8e1598d…` | `0ad0c6d2a8e1598d…` |
-| N-03 | `22b22c61b78a1966…` | `22b22c61b78a1966…` |
-| N-04 | `0ad0c6d2a8e1598d…` | `0ad0c6d2a8e1598d…` |
-| N-05 | `0ad0c6d2a8e1598d…` | `0ad0c6d2a8e1598d…` |
-| N-06 | `22b22c61b78a1966…` | `22b22c61b78a1966…` |
-| N-07 | `0ad0c6d2a8e1598d…` | `0ad0c6d2a8e1598d…` |
-| N-08 | `22b22c61b78a1966…` | `22b22c61b78a1966…` |
+| N-01 / N-02 / N-04 / N-05 / N-07 / N-09 / MY-01 / MY-02 | `src/trade/live-health.ts` | `0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a`（前后一致） |
+| N-03 / N-06 / N-08 | `src/main/live-health-service.ts` | `22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c`（前后一致） |
 
-> 说明：部分变异会让**多于一条** A 断言变红（例如 N-01 的 `>=` 同时把「恰好 30_000」判成过期，连带 A-01 变红）。契约要求「至少一条 A 断言变红」，多于一条不构成放宽。
+> N-09 / MY-01 / MY-02 的复核状态标注为「BackendBot 自查、ArchBot R3 追认」（见 `negative-summary.json` 的 `review_status` 字段）。
+> 说明：部分变异会让**多于一条** A 断言变红（如 N-01 的 `>=` 连带 A-01）。契约要求「至少一条 A 断言变红」，多于一条不构成放宽；R3 的三条复跑均**只**命中目标用例。
 
-> N-08 的变异形态：以内存 sink 模拟 `appendAuditEvent` 落库调用（健康层出现写审计行的路径）。A-13 的断言是「健康三文件零落库调用标识」，该变异直接使其变红；由于服务层本身不持有数据库连接，落库调用在运行时不可能真正发生，这一点在 `IMPLEMENTATION-REPORT.md` §5 已登记为未验证口径。
-
-## 4. 演练十场景结论（`npm run drill:live-health`，退出码 0）
+## 5. 演练十场景结论（`npm run drill:live-health`，退出码 0）
 
 | # | 场景 | level | 告警 | 绿色安全 | 最后成功对账时间 |
 | --- | --- | --- | --- | --- | --- |
@@ -91,12 +116,28 @@
 
 附加断言：全场景 `new_risk_allowed=false` / `managed=false`；六业务表 + `audit_events` 0 → 0；一次评估内告警四元组唯一；注入 120 次评估后事件流只剩 **100** 条。
 
-## 5. 表计数
+## 6. 表计数
 
 `logs/drill-table-counts.json`：`positions` / `orders` / `order_intents` / `fills` / `risk_state` / `trading_accounts` / `audit_events` 七张表演练前后均为 **0 行**。详见 `table-counts.md`。
 
-## 6. 证据脱敏
+## 7. docs 三处 diff（R5 §7.4.1）
+
+唯一改动文件 `docs/architecture/desktop-ipc-contract.md`，相对切片 A 起点 `7a4cddd` **37 插入 / 0 删除**，仅三处：
+
+| 位置 | 文本来源 | 逐字节比对 |
+| --- | --- | --- |
+| §3 通道表末行 | R4 §2.1（`[[COPY-BEGIN row-3]]` 区间） | `[PASS]` sha256 `618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6` |
+| §5 参数校验表末行 | R4 §2.2（`[[COPY-BEGIN row-5]]` 区间） | `[PASS]` sha256 `a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c` |
+| 文件末尾 §10.7 整节 | R5 §4.3（`section-10.7-v2` 区间；R4 §2.3 已作废） | `[PASS]` sha256 `11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5` |
+
+- 位置一致：`IPC_MANIFEST` 末项 == 文档 §3 表末行 == `live:health`。
+- 其它 `docs/**` 文件 diff 数 **0**；`contracts/**` / `GLOSSARY.md` / `AGENTS.md` 零 diff。
+- 机械提取由脚本完成（`/tmp/tk66-r5-doc-replace.py`、`/tmp/tk66-doc-verify.py`，均在仓库外运行、不入提交）；COPY 标记行未写入文档。
+- 完整 diff 见 `logs/gate-14-doc-append.txt`「docs 三处 diff」段。
+- R6 仅更正 R5 §7.1 的分支名笔误（以 `zengyufei/trade-keel-66-live-health` 为准），**不改** §3 行 / §5 行 / §10.7 文本，因此门禁 14 的比对对象仍为 R5 §4.3 + R4 §2.1 / §2.2，结论沿用。
+
+## 8. 证据脱敏
 
 - 证据包（`output/issue-66/**`）对合成凭证 canary 命中 **0**、对凭证形态字面量命中 **0**（门禁 12 实测，逐文件计数见 `logs/gate-12-redaction-tables.txt`）。
 - 阳性对照：同一检测规则对探针文本命中 canary **1** 次、凭证形态字面量 **1** 次，证明零命中不是空转。
-- 演练与日志中的账户号只以命名空间标签出现（`实盘/acct#17`，即模式名 + 账户号长度），不回显账户号明文。
+- 演练与日志中的账户号只以命名空间标签出现（`实盘/acct#17`，即模式名 + 账户号长度），不回显账户号明文；视图测试断言 `getLiveHealth` 返回 JSON 不含 `acct_live` 明文。

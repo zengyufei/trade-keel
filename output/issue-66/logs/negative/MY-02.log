@@ -1,0 +1,58 @@
+# MY-02 — greenSafetyAllowed 由 level === healthy 改为 level !== unknown
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在
+- 复核状态: BackendBot 自查、ArchBot R3 追认
+
+## 注入的变异
+
+```diff
+-   const greenSafetyAllowed = level === 'healthy';
++   const greenSafetyAllowed = level !== 'unknown';
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在
+
+```text
+✖ A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在 (0.381542ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60.298417
+✖ failing tests:
+✖ A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在 (0.381542ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 59.953459
+```
+

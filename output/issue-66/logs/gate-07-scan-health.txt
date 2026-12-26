@@ -11,20 +11,43 @@
 
 # live health boundary scan
 
-- scanned source files: 3
-- scanned build files: 3
+- scanned domain source files: 3
+- scanned domain build files: 3
+- scanned ui source files: 2
+- scanned ui build files: 2
+- scanned renderer source files: 15
+- renderer health files: 0（切片 B 尚未落地 ⇒ 落地后需复跑）
 - violation hits: 0
-- positive-control classes: 18
-- positive-control hits: 19
+- positive-control classes: 24
+- positive-control hits: 29
 
-| file | hits |
-| --- | ---: |
-| src/trade/live-health.ts | 0 |
-| src/main/live-health-service.ts | 0 |
-| src/main/live-health-fixture.ts | 0 |
-| dist/trade/live-health.js | 0 |
-| dist/main/live-health-service.js | 0 |
-| dist/main/live-health-fixture.js | 0 |
+| file | scope | hits |
+| --- | --- | ---: |
+| src/trade/live-health.ts | domain | 0 |
+| src/main/live-health-service.ts | domain | 0 |
+| src/main/live-health-fixture.ts | domain | 0 |
+| dist/trade/live-health.js | domain | 0 |
+| dist/main/live-health-service.js | domain | 0 |
+| dist/main/live-health-fixture.js | domain | 0 |
+| src/main/live-health-view.ts | ui | 0 |
+| src/preload/host-api.ts | ui | 0 |
+| dist/main/live-health-view.js | ui | 0 |
+| dist/preload/host-api.js | ui | 0 |
+| src/renderer/renderer.ts | renderer | 0 |
+| src/renderer/signal-evidence.ts | renderer | 0 |
+| src/renderer/time-gate-api.ts | renderer | 0 |
+| src/renderer/time-gate-audit-card.ts | renderer | 0 |
+| src/renderer/time-gate-clock-row.ts | renderer | 0 |
+| src/renderer/time-gate-confirm-dialog.ts | renderer | 0 |
+| src/renderer/time-gate-contract.ts | renderer | 0 |
+| src/renderer/time-gate-disable-control.ts | renderer | 0 |
+| src/renderer/time-gate-dom.ts | renderer | 0 |
+| src/renderer/time-gate-domain-row.ts | renderer | 0 |
+| src/renderer/time-gate-error-note.ts | renderer | 0 |
+| src/renderer/time-gate-notice-line.ts | renderer | 0 |
+| src/renderer/time-gate-panel.ts | renderer | 0 |
+| src/renderer/time-gate-state-line.ts | renderer | 0 |
+| src/renderer/time-gate-unlock-row.ts | renderer | 0 |
 
 | positive control | hits |
 | --- | ---: |
@@ -42,10 +65,16 @@
 | 业务表落库调用 | 1 |
 | 业务表写引用 | 1 |
 | 仓储与审计写入模块引用 | 1 |
-| IPC 通道引用 | 1 |
-| 新阈值常量 | 1 |
+| IPC 通道引用 | 2 |
+| 新阈值常量 | 2 |
 | 端口无写方法（类型级） | 1 |
 | 只读断言必须为 true | 1 |
+| preload/renderer 出现 ipcRenderer | 1 |
+| preload/renderer 通用 invoke 逃生口 | 1 |
+| 账户标识明文常量或字面量 | 1 |
+| 渲染层健康阈值常量 | 2 |
+| 渲染层自行判定绿色安全 | 1 |
+| 视图模型出现账户 / 请求追踪字段名 | 2 |
 
 - conclusion: pass
 

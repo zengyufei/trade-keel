@@ -1,0 +1,58 @@
+# N-09 — 移除快照级新鲜度去重（快照级 stale 与 #65 同 diagnostic 条目重复上报）
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: A-17（去重：快照级 stale 与 #65 同 diagnostic 条目只报一次）
+- 复核状态: BackendBot 自查、ArchBot R3 追认
+
+## 注入的变异
+
+```diff
+-     if (category === 'freshness' && freshness === entry.diagnostic) continue;
++     // 变异：移除快照级新鲜度去重（N-09）。
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条
+
+```text
+✖ A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条 (0.399333ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 62.175708
+✖ failing tests:
+✖ A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条 (0.399333ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 59.028958
+```
+

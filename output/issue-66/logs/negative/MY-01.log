@@ -1,0 +1,61 @@
+# MY-01 — 移除 tracker 的跨命名空间守卫（别的事件写进本持有者）
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: 最后成功对账时间按命名空间分别持有，跨命名空间不串用
+- 复核状态: BackendBot 自查、ArchBot R3 追认
+
+## 注入的变异
+
+```diff
+-     if (snapshot.mode !== this.boundScope.mode || snapshot.account_id !== this.boundScope.account_id) {
+-       // 跨命名空间不串用：别的事件不写进本持有者。
+-       return;
+-     }
++     // 变异：移除跨命名空间守卫（MY-01）。
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: 最后成功对账时间按命名空间分别持有，跨命名空间不串用
+
+```text
+✖ 最后成功对账时间按命名空间分别持有，跨命名空间不串用 (0.424416ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 63.62875
+✖ failing tests:
+✖ 最后成功对账时间按命名空间分别持有，跨命名空间不串用 (0.424416ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 64.755958
+```
+

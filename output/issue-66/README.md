@@ -1,23 +1,32 @@
-# #66 证据包 — 实盘只读健康快照、可追踪告警与最后成功对账时间（REQ-T7-03）
+# #66 证据包 — 实盘只读健康快照、可追踪告警、最后成功对账时间与只读健康视图（REQ-T7-03）
 
-本包交付的是**只读**健康快照：表达模式、连接/同步健康、可追踪告警与「最后成功对账时间」，并在**缺少结果时不给绿色「安全」**结论。
+本包交付的是**只读**健康面：主进程健康快照（模式、连接 / 同步健康、可追踪告警、最后成功对账时间），以及**渲染进程可见的只读视图模型** `LiveHealthView` 与唯一一条 `live:health` 拉取通道。缺少结果时**不给绿色「安全」**。
 
-它**不是**「实盘托管已就绪」，也**不是**「真实账户健康已验证」：live 只读从不授予新增风险（`new_risk_allowed` 恒 `false`）、不开启托管（`managed` 恒 `false`）、不落任何业务表、不写 `audit_events`、不进 IPC。真实 OKX 只读适配器与真实连接健康信号属后项（需 owner 授权读真实凭证）。
+它**不是**「实盘托管已就绪」，也**不是**「真实账户健康已验证」：live 只读从不授予新增风险（`new_risk_allowed` 恒 `false`）、不开启托管（`managed` 恒 `false`）、不落任何业务表、不写 `audit_events`；唯一 IPC 变更是**一条只读 `invoke` 通道**（无参数、无订阅推送、无自动轮询）。真实 OKX 只读适配器与真实连接健康信号属后项（需 owner 授权读真实凭证）。
 
-口径来源：实现契约 v1（**520 行**，sha256 `cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb`，路径 `/tmp/archbot-66-implementation-contract.md`，开工前实算核对一致）。
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6**（冲突处以 R6 为准）。各份实算核对：
+
+| 版本 | 行数 | 字节 | sha256 |
+| --- | ---: | ---: | --- |
+| v1 | 520 | 34446 | `cb303393ca6c97464bd62a4a53d78c4a855232abc94d0e7de328006e7f3ec6cb` |
+| R2 | 235 | 21397 | `6ddff7d6fb442054bee0ab70f3fe3bee6fb905f66cbc567f139e755654ac460f` |
+| R3 | 68 | 8383 | `523374be6597398a9e41706e37a5781b3078b55171f940bfd904e12ffd37717d` |
+| R4 | 117 | 9147 | `7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc` |
+| R5 | 220 | 18341 | `687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab` |
+| R6 | 207 | 17051 | `2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb` |
 
 ## 本包内容
 
 | 文件 | 内容 |
 | --- | --- |
 | `README.md` | 本索引、冻结身份与证据等级说明 |
-| `verification.md` | 门禁 12 条退出码与计数、A-01…A-16 逐条结论、N-01…N-08 负向验证与还原证明 |
-| `IMPLEMENTATION-REPORT.md` | 实现说明、契约条款对照、偏差与未验证项、「本版不做」清单 |
+| `verification.md` | 门禁 14 条退出码与计数、A-01…A-17 逐条结论、V 主进程侧、N-01…N-09 / MY-01 / MY-02 负向验证、docs 三处比对 |
+| `IMPLEMENTATION-REPORT.md` | 实现说明、R2/R5 落地对照、测试追加行号、偏差与未验证项、「本版不做」清单 |
 | `alerts-samples.md` | 十场景告警样例（脱敏） |
 | `table-counts.md` | 六个业务表与 `audit_events` 行数前后对比 |
-| `known-issues.md` | 未决项（Q-OWN-1/2/3）、后项与已知不可达形态 |
-| `logs/` | 门禁 12 条原始输出、演练产物、负向验证日志与还原证明 |
-| `logs/negative/` | N-01…N-08 变红日志、还原后 sha256 对照与复跑结果 |
+| `known-issues.md` | R3 去重边界、文档归属定稿、Q-OWN 项、跨票后项与已知不可达形态 |
+| `logs/` | 门禁 14 条原始输出、演练产物、负向验证日志与还原证明 |
+| `logs/negative/` | N-01…N-09 / MY-01 / MY-02 变红日志、还原后 sha256 对照与复跑结果 |
 
 ## 演练产物（`logs/`）
 
@@ -25,24 +34,28 @@
 - `drill-snapshots.json`：10 个场景的快照结论（不含账户号明文）
 - `drill-alerts.json`：各场景告警清单（脱敏）
 - `drill-table-counts.json`：六个业务表与 `audit_events` 行数前后对比（全部 0 → 0）
-- `gate-01…12-*.txt`：门禁原始输出与真实退出码
-- `gate-summary.json`：门禁 12 条汇总（命令 + 退出码）
-- `negative/N-01…N-08.log`、`negative/negative-summary.json`：负向验证与还原证明
+- `gate-01…14-*.txt`：门禁原始输出与真实退出码
+- `gate-summary.json`：门禁 14 条汇总（命令 + 退出码 + 关键计数）
+- `negative/*.log`、`negative/negative-summary.json`：负向验证与还原证明
 
-## 冻结身份
+## 冻结身份（切片 A）
 
 | 项 | 值 |
 | --- | --- |
 | 基线 | `827529a142809bb87516eb0b4471f8eecdb0c30f`（= `origin/main`，含 #65 / #67 / #69） |
 | 分支 | `zengyufei/trade-keel-66-live-health` |
-| 实现提交（head） | `14eb8a24473557ab62672eb467038cb359c20078` |
-| tree | `e246ad26ebc110c38e571b4ee38b7ebf7fb45c45` |
-| 父链 | 单亲链：`14eb8a2` ← `827529a` |
-| 提交数 | 1（实现）+ 1（证据包） |
+| v1 实现提交 | `14eb8a24473557ab62672eb467038cb359c20078`（tree `e246ad26ebc110c38e571b4ee38b7ebf7fb45c45`） |
+| v1 证据提交 | `7a4cddd4a855eb004557b4f21fbe7eda2144eaf2`（tree `45eb698c710d201c0750eef4bb3f266bb1eaec2a`） |
+| R2/R3 切片 A 提交 | `69765ae0738076aa78c74ed4c0be52cc58b71e74`（tree `62c4b1030511f54d868a306effdb80b4ac4005f7`） |
+| R4/R5 收尾提交 | `db1e5a670308d540df483bf6cf3d8423f0990625`（tree `c24765366c18231ad5b0cf9692ccf38b6914467d`） |
+| 父链 | 单亲链：`db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
+| 提交数 | 4（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾） |
 | merge 提交 | 0 |
 | 推送 | 未推送（分支无上游跟踪，未执行 push / PR / merge） |
 
-> 实现提交 `14eb8a2` 是**代码冻结点**；证据包落在其后的一个提交中。最终 head 见 ArchBot 冻结复跑时的实测值。
+> `db1e5a6` 是**代码 + 文档冻结点**；证据包落在其后的提交中。最终 head 见 ArchBot 冻结复跑时的实测值。
+
+> R6 对本切片（A）的唯一影响是**分支名勘误**：以 `zengyufei/trade-keel-66-live-health` 为准（与本工作区实际分支 `refs/heads/zengyufei/trade-keel-66-live-health` 一致）；R6 的其余条款（设计契约基线、切片 B 断言范围与文案）不改变切片 A 的代码、测试、docs 三处与门禁。
 
 ## 复跑命令
 
@@ -64,23 +77,39 @@ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run build
 rm node_modules
 ```
 
+门禁 13 / 14 的核对脚本在仓库外运行、不进提交：
+
+```sh
+# 门禁 13：六测试文件 + 清单探针 + scan:ipc
+node /tmp/tk66-gates-13-14.mjs
+# 门禁 14：docs 三处逐字节比对（R5 §4.3 + R4 §2.1 / §2.2）
+python3 -I /tmp/tk66-doc-verify.py /tmp/archbot-66-implementation-contract-r5.md \
+  /tmp/archbot-66-implementation-contract-r4.md \
+  docs/architecture/desktop-ipc-contract.md /tmp/tk66-r5-cmp
+```
+
+> 两个脚本的路径与内容属于本次核对工具，不是仓库产物；若脚本丢失，可用 `verification.md` §7 记录的 sha256 与 `logs/gate-14-doc-append.txt` 的完整 diff 复现比对结论。
+
 ## 结论
 
-- 门禁 12 条全部退出码 0（详见 `verification.md`）。
-- A-01…A-16 逐条断言全部通过（领域层与服务层两套测试，共 21 条新用例）。
-- N-01…N-08 每条变异都让至少一条 A 断言变红，原样还原后 sha256 前后一致、`git diff` 为空、复跑全绿。
+- 门禁 14 条全部通过（12 条 v1 基线 + R2 通道登记 + R5 文档逐字核对）。
+- `npm test` 1063 / 1063 通过、0 失败（v1 1038 → +25）；`trade-time-gate-set-ipc.test.mjs` **未修改**，I-1 / I-7 自然转绿。
+- `live:health` 恰好一条（清单共 13 条、renderer 可调用 12 条）；`IPC_MANIFEST` 末项 == 文档 §3 表末行。
+- A-01…A-17 逐条通过；R3 追加的 A-17 与合成 degraded 用例已落地；A-07 按 R3 为条件式。
+- N-01…N-09 / MY-01 / MY-02 每条变异都让目标断言变红（R3 三条只命中目标用例），原样还原后 sha256 前后一致、`git diff` 为空、复跑全绿。
 - 演练十场景全过：全场景 `new_risk_allowed=false`、`managed=false`；六业务表与 `audit_events` 0 → 0；事件流上限 100 生效。
+- docs 三处逐字节等于契约文本（`row-3` / `row-5` / `section-10.7-v2` 三处 PASS）；docs numstat 37 / 0，其它 `docs/**` 零 diff。
 
 ## 证据等级
 
-- **直接证据**：门禁退出码与原始输出、测试用例通过清单、演练产物、表行数、sha256 还原对照。
+- **直接证据**：门禁退出码与原始输出、测试用例通过清单、演练产物、表行数、sha256 还原对照、docs 逐字节比对与 diff。
 - **推断**：由命令输出推导的覆盖结论（例如「只读端口类型上无写方法」由类型断言 + 运行时成员检查 + 静态扫描三者共同支撑）。
-- **未知（本版未验证）**：真实 OKX 侧连接健康信号与 wire 形态、真实凭证读取、任何交易所写接口、托管任务、生产 GUI / 打包验证。详见 `IMPLEMENTATION-REPORT.md` 与 `known-issues.md`。
+- **未知（本版未验证）**：真实 OKX 侧连接健康信号与 wire 形态、真实凭证读取、任何交易所写接口、托管任务、界面呈现（切片 B）、生产 GUI / 打包验证。详见 `IMPLEMENTATION-REPORT.md` 与 `known-issues.md`。
 
 ## 硬边界
 
 - 不联网（所有 `apps/desktop` 命令在 `sandbox-exec` 下执行）。
 - 不读真实凭证；只使用合成替身，证据与日志对合成凭证 canary 与凭证形态字面量零出现（门禁 12 实测）。
 - 无下单 / 撤单 / 改单 / 保护单写 / 账户配置写 / 设置杠杆 / 提币 / 划转调用；`scan:health` 对新源与产物零命中。
-- 不新增 IPC 通道、不做 renderer / preload / UI、不改既有审计 action、不新增 `TradeErrorCode`、不新增对外 `reason_code`、不新增阈值常量（新鲜度复用 `LIVE_SYNC_MAX_DATA_AGE_MS`）。
+- 只新增一条只读 IPC 通道（`live:health` / `invoke` / 无参数），无订阅推送、无自动轮询、无后台定时器；不写 `src/renderer/**`（界面归切片 B）；不改既有审计 action、不新增 `TradeErrorCode`、不新增对外 `reason_code`、不新增阈值常量（新鲜度复用 `LIVE_SYNC_MAX_DATA_AGE_MS`）。
 - 零写入：不落业务表、不写 `audit_events`、不写 `risk_state`。
