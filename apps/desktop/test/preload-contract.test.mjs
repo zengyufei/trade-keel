@@ -165,6 +165,7 @@ test('每个具名方法都路由到清单里对应的通道', async () => {
     [IPC_CHANNELS.snapshot]: { host_state: 'ready' },
     [IPC_CHANNELS.launchAtLoginGet]: false,
     [IPC_CHANNELS.launchAtLoginSet]: true,
+    [IPC_CHANNELS.liveHealth]: liveHealthViewFixture(),
     [IPC_CHANNELS.signalEvidence]: {
       record_id: 'S57-S16',
       output: {},
@@ -182,6 +183,7 @@ test('每个具名方法都路由到清单里对应的通道', async () => {
   await api.getLaunchAtLogin();
   await api.setLaunchAtLogin(true);
   await api.getSignalEvidence();
+  await api.getLiveHealth();
   api.requestExplicitQuit();
   api.hideWindow();
   api.onSnapshot(() => undefined);
@@ -199,6 +201,7 @@ test('每个具名方法都路由到清单里对应的通道', async () => {
     IPC_CHANNELS.snapshot,
     IPC_CHANNELS.launchAtLoginGet,
     IPC_CHANNELS.launchAtLoginSet,
+    IPC_CHANNELS.liveHealth,
     IPC_CHANNELS.signalEvidence,
   ]);
   assert.deepEqual(sendChannels.sort(), [IPC_CHANNELS.explicitQuit, IPC_CHANNELS.hideWindow]);

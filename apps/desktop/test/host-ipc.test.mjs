@@ -146,6 +146,7 @@ test('参数校验：无参通道收到任何参数即 ipc_bad_args', async () =
   for (const channel of [
     IPC_CHANNELS.snapshot,
     IPC_CHANNELS.launchAtLoginGet,
+    IPC_CHANNELS.liveHealth,
   ]) {
     await assert.rejects(
       () => ipcMain.invoke(channel, event, 'extra'),

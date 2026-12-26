@@ -355,9 +355,9 @@ TradeTimeGateSetResult
 - 该通道只写本机状态库的 `time_gate_config` 与 `config.change` 审计；不发起网络请求、不读凭证。
 - 关闭后状态以服务端**下一次快照**为准：本通道返回的是审计结果，不携带也不改 `TradeSnapshot.time_gate`。
 
-## 10.7 `live:health` 返回字段白名单（#66 / REQ-T7-03）
+### 10.7 `live:health` 返回字段白名单（#66 / REQ-T7-03）
 
-> 契约来源：`docs/adr/0009-desktop-ipc-boundary.md`（Accepted）与 #66 实现契约 v1 + R2 + R3。
+> 契约来源：`docs/adr/0009-desktop-ipc-boundary.md`（Accepted）与 #66 实现契约 v1 + R2 + R3 + R4 + R5。
 > 通道名唯一事实源是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。
 > 本通道**只读**：不写任何表、不写 `audit_events`、不新增审计 action、不新增对外原因码与阈值常量。
 
