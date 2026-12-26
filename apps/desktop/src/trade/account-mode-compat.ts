@@ -126,6 +126,15 @@ export const LIVE_COMPATIBILITY_RULES: readonly LiveCompatibilityRule[] = [
   },
 ];
 
+/**
+ * 首版受支持的账户模式集合（R3）：账户级独立判定的唯一依据。
+ *
+ * 账户模式不在此集合内（`multi_currency_margin` / `portfolio_margin` / `other`）时，
+ * **账户级不兼容独立于产品集合成立**（产品集合为空同样成立），差异只产出那一条
+ * 账户级差异，不逐产品重复。
+ */
+export const LIVE_SUPPORTED_ACCOUNT_LEVELS: readonly LiveAccountLevel[] = ['spot', 'contract'];
+
 /** 规则表已覆盖的产品类型（不支持的产品类型的 `expected` 取自这里）。 */
 const SUPPORTED_PRODUCT_TYPES: readonly string[] = LIVE_COMPATIBILITY_RULES.map(
   rule => rule.product_type,
@@ -255,8 +264,11 @@ function unconfirmedDimension(
  * 判定顺序（fail-closed）：
  * 1. **信封校验**：`mode` / `account_id` 与 scope 不符 ⇒ `unknown_state=true`、
  *    全部产品 `compatible=false`、差异 `kind='missing'`；
- * 2. **账户级**：取账户快照中首个 `confirmation==='confirmed'` 的实体；
+ * 2. **账户级取值**：取账户快照中首个 `confirmation==='confirmed'` 的实体；
  *    缺项 ⇒ `kind='missing'`、未确认 ⇒ `kind='unconfirmed'`（均 ⇒ 全部产品拒）；
+ * 2b. **账户级独立判定（R3）**：账户模式 ∉ `LIVE_SUPPORTED_ACCOUNT_LEVELS` ⇒ 账户级不兼容，
+ *    产出**恰好一条**账户级差异（`inst_id=null`、`expected=['spot','contract']`），
+ *    该结论**独立于产品集合是否为空**；
  * 3. **产品级**：按 `inst_type` 查规则表；无规则 ⇒ `kind='unsupported_product'`；
  *    有规则 ⇒ 逐字段比对（规则为 `null` 的字段跳过），任一不符 ⇒ `kind='unexpected'`。
  *
@@ -360,10 +372,29 @@ export function evaluateAccountModeCompatibility(input: {
     });
   }
 
+  // ---- 2b. 账户级独立判定（R3，先于产品级） ----
+  // 账户模式是否属受支持集合，是**账户级独立判定**：不依赖产品集合是否非空
+  // （产品集合为空时同样成立，契约 §3.1 R3）。
+  const accountLevelSupported =
+    accountLevel !== null && LIVE_SUPPORTED_ACCOUNT_LEVELS.includes(accountLevel);
+  /** 账户级判定对全部产品生效：账户级不兼容 ⇒ 全部产品不兼容。 */
+  let accountVerdictCompatible = true;
+  if (accountLevel !== null && !accountLevelSupported) {
+    // 账户级差异**只产出这一条**（inst_id 为空），不逐产品重复生成
+    // `field='account_level'` 的差异。
+    differences.push({
+      scope_dim: 'account',
+      inst_id: null,
+      field: 'account_level',
+      actual: accountLevel,
+      expected: LIVE_SUPPORTED_ACCOUNT_LEVELS,
+      kind: 'unexpected',
+    });
+    accountVerdictCompatible = false;
+  }
+
   // ---- 3. 产品级：逐产品比对 ----
   const productResults: LiveProductCompatibility[] = [];
-  /** 账户级判定对全部产品生效：任一产品不符 ⇒ 全部产品不兼容。 */
-  let accountVerdictCompatible = true;
 
   for (const entity of productEntities) {
     const instId = textOrNull(entity.inst_id);
@@ -450,7 +481,12 @@ export function evaluateAccountModeCompatibility(input: {
           productRejected = true;
         }
         // 账户模式比对（账户级差异带 `inst_id`，便于定位到产品）。
-        if (accountLevel !== null && accountLevel !== rule.required_account_level) {
+        // 账户级独立判定已判不兼容时不再逐产品重复该维度差异。
+        if (
+          accountLevel !== null &&
+          accountLevelSupported &&
+          accountLevel !== rule.required_account_level
+        ) {
           local.push({
             scope_dim: 'account',
             inst_id: instId,

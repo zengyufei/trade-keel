@@ -17,8 +17,10 @@
  * 4. 未知场景（未确认 / 缺字段）；
  * 5. 信封不符场景（端口返回他账户信封）；
  * 6. 不支持产品场景；
- * 7. 审计可追溯 + 六业务表行数不变 + 只读就绪不变式；
- * 8. 写证据（账户号明文与凭证值零出现）。
+ * 7. 账户级不受支持 + 空产品集场景（R3 账户级独立判定 / F1 回归点）；
+ * 8. 重放一致性场景（R3 幂等以落库事件为准 / O1 回归点）；
+ * 9. 审计可追溯 + 六业务表行数不变 + 只读就绪不变式；
+ * 10. 写证据（账户号明文与凭证值零出现）。
  *
  * 用法：`node scripts/drill-account-mode-compat.mjs`（失败退出码 1，证据尽量保留）。
  */
@@ -94,6 +96,7 @@ function auditSummary(repository) {
 function scenarioOf(report) {
   return {
     compatible: report.compatible,
+    account_level: report.account_level,
     unknown_state: report.unknown_state,
     new_risk_allowed: report.new_risk_allowed,
     managed: report.managed,
@@ -365,7 +368,147 @@ async function main() {
     say('- 该产品 compatible: false');
     say('');
 
-    // ---- 7. 审计、落库与只读就绪不变式 ----
+    // ---- 7. 账户级不受支持 + 空产品集场景（R3 / F1 回归点） ----
+    for (const accountLevel of ['multi_currency_margin', 'portfolio_margin', 'other']) {
+      const accountUnsupportedPort = createStaticAccountModePort(SCOPE, {
+        account: {
+          mode: SCOPE.mode,
+          account_id: SCOPE.account_id,
+          source: 'live_account_mode_static',
+          observed_at: NOW,
+          entities: [
+            {
+              entity_id: `acctmode_unsupported_0001`,
+              account_level: accountLevel,
+              confirmation: 'confirmed',
+            },
+          ],
+        },
+        // 产品集合为空：账户级结论仍必须成立。
+        products: {
+          mode: SCOPE.mode,
+          account_id: SCOPE.account_id,
+          source: 'live_account_mode_static',
+          observed_at: NOW,
+          entities: [],
+        },
+      });
+      const accountUnsupportedService = new LiveAccountModeCompatService({
+        repository,
+        port: accountUnsupportedPort,
+        scope: SCOPE,
+        now: () => NOW,
+      });
+      const accountUnsupportedOutcome = await accountUnsupportedService.check({
+        actor: ACTOR,
+        request_id: `drill-account-unsupported-${accountLevel}`,
+        occurred_at: NOW,
+      });
+      assert.equal(
+        accountUnsupportedOutcome.report.compatible,
+        false,
+        `${accountLevel}：账户级不受支持必须不兼容`,
+      );
+      assert.equal(
+        accountUnsupportedOutcome.report.unknown_state,
+        false,
+        `${accountLevel}：这是已知的不兼容，不是未知态`,
+      );
+      assert.equal(accountUnsupportedOutcome.report.account_level, accountLevel);
+      assert.equal(accountUnsupportedOutcome.report.products.length, 0);
+      const accountDiffs = accountUnsupportedOutcome.report.differences;
+      assert.equal(accountDiffs.length, 1, `${accountLevel}：差异清单恰好一条账户级差异`);
+      assert.deepEqual(accountDiffs[0], {
+        scope_dim: 'account',
+        inst_id: null,
+        field: 'account_level',
+        actual: accountLevel,
+        expected: ['spot', 'contract'],
+        kind: 'unexpected',
+      });
+      assert.equal(
+        accountUnsupportedOutcome.audit_event_id,
+        `risk.reject:account_mode:drill-account-unsupported-${accountLevel}`,
+      );
+      const accountUnsupportedRow = repository
+        .listAuditEvents(SCOPE, { limit: 200 })
+        .find(event => event.event_id === accountUnsupportedOutcome.audit_event_id);
+      assert.ok(accountUnsupportedRow);
+      assert.equal(accountUnsupportedRow.action, 'risk.reject', '不得写 config.change');
+      assert.equal(accountUnsupportedRow.reason_code, 'account_mode_incompatible');
+      scenarios[`account_unsupported_${accountLevel}`] = scenarioOf(accountUnsupportedOutcome.report);
+    }
+    say('## 7. 账户级不受支持 + 空产品集场景');
+    say('- 账户模式: multi_currency_margin / portfolio_margin / other');
+    say('- compatible: false；unknown_state: false；products: 空');
+    say('- differences: 恰好一条账户级差异（inst_id=null，expected=[spot, contract]）');
+    say('- 审计: risk.reject@live_account_mode_compat（account_mode_incompatible）');
+    say('');
+
+    // ---- 8. 重放一致性场景（R3 / O1 回归点） ----
+    const replayRequestId = 'drill-replay-1';
+    const replayFirstService = new LiveAccountModeCompatService({
+      repository,
+      port: createStaticAccountModePort(SCOPE, {
+        account: compatible.cases[0].account,
+        products: compatible.cases[0].products,
+      }),
+      scope: SCOPE,
+      now: () => NOW,
+    });
+    const replayFirst = await replayFirstService.check({
+      actor: ACTOR,
+      request_id: replayRequestId,
+      occurred_at: NOW,
+    });
+    assert.equal(replayFirst.report.compatible, true, '首次读得兼容');
+    const eventCountBeforeReplay = repository.listAuditEvents(SCOPE, { limit: 200 }).length;
+    // 重放：端口改读为不兼容（真实状态可能变化），审计面仍只留首次事实。
+    const replaySecondService = new LiveAccountModeCompatService({
+      repository,
+      port: createStaticAccountModePort(SCOPE, {
+        account: incompatible.account,
+        products: incompatible.products,
+      }),
+      scope: SCOPE,
+      now: () => NOW,
+    });
+    const replaySecond = await replaySecondService.check({
+      actor: ACTOR,
+      request_id: replayRequestId,
+      occurred_at: NOW,
+    });
+    assert.equal(
+      replaySecond.audit_event_id,
+      replayFirst.audit_event_id,
+      '重放必须返回首次事件',
+    );
+    assert.equal(
+      repository.listAuditEvents(SCOPE, { limit: 200 }).length,
+      eventCountBeforeReplay,
+      '重放不得新增审计行',
+    );
+    assert.equal(replaySecond.report.compatible, true, '返回结论必须与落库事件一致');
+    assert.equal(replaySecond.report.unknown_state, false);
+    assert.deepEqual(replaySecond.report.differences, []);
+    for (const product of replaySecond.report.products) {
+      assert.equal(product.compatible, true);
+      assert.equal(product.reason_code, null);
+    }
+    const replayRow = repository
+      .listAuditEvents(SCOPE, { limit: 200 })
+      .find(event => event.event_id === replayFirst.audit_event_id);
+    assert.ok(replayRow);
+    assert.equal(replayRow.action, 'config.change');
+    assert.equal(replayRow.reason_code, null);
+    scenarios.replay_consistency = scenarioOf(replaySecond.report);
+    say('## 8. 重放一致性场景');
+    say('- 首次: config.change（兼容就绪）；重放: 端口改读为不兼容');
+    say('- 审计行数不变；返回 event_id 仍为首次事件');
+    say('- 返回结论与落库事件一致（compatible: true；differences: 空）');
+    say('');
+
+    // ---- 9. 审计、落库与只读就绪不变式 ----
     const rows = repository.listAuditEvents(SCOPE, { limit: 200 });
     for (const row of rows) {
       assert.ok(row.actor.length > 0);
@@ -373,7 +516,7 @@ async function main() {
       assert.ok(Number.isFinite(Date.parse(row.occurred_at)));
     }
     const events = auditSummary(repository);
-    assert.ok(events.length >= 6, '演练应写入至少 6 条审计事件');
+    assert.ok(events.length >= 10, '演练应写入至少 10 条审计事件');
     const eventIds = new Set(events.map(row => row.event_id));
     assert.equal(eventIds.size, events.length, 'event_id 必须唯一');
     tableCountsAfter = countRows(driver);
@@ -385,7 +528,7 @@ async function main() {
       assert.equal(scenarios[key].new_risk_allowed, false, '任何场景都不得授予新增风险');
       assert.equal(scenarios[key].managed, false, '任何场景都不得开启托管');
     }
-    say('## 7. 审计与落库');
+    say('## 9. 审计与落库');
     say(`- audit_events: ${tableCountsAfter.audit_events}（event_id 唯一: true）`);
     say(`- 业务表行数: ${BUSINESS_TABLES.map(table => `${table}=${tableCountsAfter[table]}`).join(', ')}`);
     say('- new_risk_allowed: false / managed: false（全部场景）');
@@ -403,7 +546,7 @@ async function main() {
       countOccurrences(`control:${literal}`, literal),
     );
     for (const hits of controlHits) assert.ok(hits > 0, '阳性对照必须命中');
-    say('## 8. 脱敏');
+    say('## 10. 脱敏');
     say(`- 检索账户号明文: 5 个证据文件，命中 0`);
     say(`- 检索凭证形态字面量: ${forbiddenLiterals.length} 类，命中 0`);
     say(`- 阳性对照命中: ${controlHits.length}/${forbiddenLiterals.length}`);

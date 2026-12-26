@@ -218,6 +218,108 @@ test('A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconc
   }
 });
 
+test('A-15 账户级不受支持时审计为 risk.reject（不得 config.change）', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const port = createStaticAccountModePort(SCOPE, {
+      account: {
+        mode: SCOPE.mode,
+        account_id: SCOPE.account_id,
+        source: 'live_account_mode_static',
+        observed_at: NOW,
+        entities: [
+          {
+            entity_id: 'acctmode_mcm_0001',
+            account_level: 'multi_currency_margin',
+            confirmation: 'confirmed',
+          },
+        ],
+      },
+      products: {
+        mode: SCOPE.mode,
+        account_id: SCOPE.account_id,
+        source: 'live_account_mode_static',
+        observed_at: NOW,
+        entities: [],
+      },
+    });
+    const service = serviceFor({ repository, port });
+    const outcome = await service.check({
+      actor: ACTOR,
+      request_id: 'svc-account-unsupported-1',
+      occurred_at: NOW,
+    });
+    assert.equal(outcome.report.compatible, false);
+    assert.equal(outcome.report.unknown_state, false);
+    assert.equal(outcome.report.account_level, 'multi_currency_margin');
+    assert.equal(outcome.report.differences.length, 1);
+    assert.deepEqual(outcome.report.differences[0], {
+      scope_dim: 'account',
+      inst_id: null,
+      field: 'account_level',
+      actual: 'multi_currency_margin',
+      expected: ['spot', 'contract'],
+      kind: 'unexpected',
+    });
+    assert.equal(outcome.audit_event_id, 'risk.reject:account_mode:svc-account-unsupported-1');
+    const row = events(repository).find(
+      event => event.event_id === 'risk.reject:account_mode:svc-account-unsupported-1',
+    );
+    assert.ok(row);
+    assert.equal(row.action, 'risk.reject');
+    assert.equal(row.reason_code, 'account_mode_incompatible');
+    assert.equal(row.before_state, null);
+    assert.equal(row.after_state, null);
+    const payload = JSON.parse(row.payload);
+    assert.equal(payload.status, 'incompatible');
+    assert.equal(payload.account_level, 'multi_currency_margin');
+    assert.equal(payload.unknown_state, false);
+    assert.deepEqual(payload.products, []);
+    assert.equal(payload.differences.length, 1);
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
+test('A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const parsed = fixture('live-account-mode-compatible.json');
+    const compatiblePort = createStaticAccountModePort(SCOPE, {
+      account: parsed.cases[0].account,
+      products: parsed.cases[0].products,
+    });
+    const input = { actor: ACTOR, request_id: 'svc-replay-consistent-1', occurred_at: NOW };
+    const first = await serviceFor({ repository, port: compatiblePort }).check(input);
+    assert.equal(first.report.compatible, true);
+    assert.equal(first.audit_event_id, 'config.change:account_mode:svc-replay-consistent-1');
+    const countAfterFirst = events(repository).length;
+
+    // 重放：端口改读为不兼容（真实状态可能变化），审计面仍只留首次事实。
+    const replay = await serviceFor({
+      repository,
+      port: portFor('live-account-mode-incompatible.json'),
+    }).check(input);
+    assert.equal(replay.audit_event_id, first.audit_event_id, '必须返回首次事件');
+    assert.equal(events(repository).length, countAfterFirst, '重放不得新增审计行');
+    assert.equal(replay.report.compatible, true, '返回结论必须与落库事件一致');
+    assert.equal(replay.report.unknown_state, false);
+    assert.equal(replay.report.account_level, 'spot');
+    assert.deepEqual(replay.report.differences, []);
+    assert.ok(replay.report.products.length >= 1);
+    for (const product of replay.report.products) {
+      assert.equal(product.compatible, true);
+      assert.equal(product.reason_code, null);
+    }
+    assert.equal(replay.report.new_risk_allowed, false);
+    assert.equal(replay.report.managed, false);
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
 test('A-07 审计 payload 与前后状态不含账户号明文与凭证值', async () => {
   const { driver, repository } = openScope();
   try {

@@ -691,6 +691,7 @@ export {
 export {
   LIVE_ACCOUNT_MODE_PORT_IS_WRITE_FREE,
   LIVE_COMPATIBILITY_RULES,
+  LIVE_SUPPORTED_ACCOUNT_LEVELS,
   detectAccountModeEnvelopeMismatch,
   evaluateAccountModeCompatibility,
   type LiveAccountLevel,

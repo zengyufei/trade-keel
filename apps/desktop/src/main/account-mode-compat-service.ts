@@ -22,10 +22,14 @@
 import {
   detectAccountModeEnvelopeMismatch,
   evaluateAccountModeCompatibility,
+  type LiveAccountLevel,
   type LiveAccountModeCompatibilityReport,
   type LiveAccountModeEntity,
   type LiveAccountModeReadOnlyPort,
+  type LiveCompatibilityDifference,
+  type LiveProductCompatibility,
   type LiveProductModeEntity,
+  type LiveProductType,
 } from '../trade/account-mode-compat';
 import { TradeError } from '../trade/errors';
 import { type LiveSnapshot } from '../trade/live-sync';
@@ -37,6 +41,35 @@ const COMPAT_ENTITY_TYPE = 'live_account_mode_compat';
 
 /** `actor` / `request_id` 形态（契约 §6）。 */
 const CONTEXT_IDENTIFIER = /^[A-Za-z0-9_.:@-]{1,128}$/;
+
+/** 语义账户模式取值（重建落库结论时校验；与领域层枚举一致）。 */
+const ACCOUNT_LEVEL_VALUES: readonly string[] = [
+  'spot',
+  'contract',
+  'multi_currency_margin',
+  'portfolio_margin',
+  'other',
+];
+
+/** 语义产品类型取值（重建落库结论时校验；与领域层枚举一致）。 */
+const PRODUCT_TYPE_VALUES: readonly string[] = ['spot', 'swap', 'futures', 'option', 'unknown'];
+
+/** 语义差异维度取值（重建落库结论时校验；与领域层枚举一致）。 */
+const DIFFERENCE_FIELDS: readonly string[] = ['account_level', 'position_mode', 'margin_mode'];
+
+/** 差异种类取值（重建落库结论时校验；与领域层枚举一致）。 */
+const DIFFERENCE_KINDS: readonly string[] = [
+  'missing',
+  'unexpected',
+  'unconfirmed',
+  'unsupported_product',
+];
+
+/** 审计 reason_code 取值（本票只写这两个）。 */
+const REASON_CODES: readonly string[] = [
+  'unknown_state_reconcile_required',
+  'account_mode_incompatible',
+];
 
 // ============================================================ 上下文与类型
 
@@ -86,6 +119,84 @@ function assertContext(context: LiveAccountModeCompatContext): void {
 /** 命名空间标签：只带模式名与账户号长度，不回显账户号本身。 */
 function entityIdOf(scope: TradeScope): string {
   return `${scope.mode}:${scope.account_id}`;
+}
+
+/** 审计 payload 解析：坏 JSON 一律按「未知」处理（不得凭空造结论）。 */
+function parseAuditPayload(text: string | null): Record<string, unknown> | null {
+  if (typeof text !== 'string' || text === '') return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function accountLevelOf(value: unknown): LiveAccountLevel | null {
+  return typeof value === 'string' && ACCOUNT_LEVEL_VALUES.includes(value)
+    ? (value as LiveAccountLevel)
+    : null;
+}
+
+function productTypeOf(value: unknown): LiveProductType {
+  return typeof value === 'string' && PRODUCT_TYPE_VALUES.includes(value)
+    ? (value as LiveProductType)
+    : 'unknown';
+}
+
+/** 由落库 payload 重建产品结论：兼容 ⇒ `null`；不兼容 ⇒ 取落库事件的 reason_code。 */
+function rebuildProducts(
+  raw: unknown,
+  reasonCode: string | null,
+): LiveProductCompatibility[] {
+  if (!Array.isArray(raw)) return [];
+  const products: LiveProductCompatibility[] = [];
+  for (const entry of raw) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    const compatible = item.compatible === true;
+    const code = compatible
+      ? null
+      : REASON_CODES.includes(reasonCode ?? '')
+        ? (reasonCode as LiveProductCompatibility['reason_code'])
+        : 'account_mode_incompatible';
+    products.push({
+      inst_id: typeof item.inst_id === 'string' ? item.inst_id : '',
+      inst_type: productTypeOf(item.inst_type),
+      compatible,
+      reason_code: code,
+    });
+  }
+  return products;
+}
+
+/** 由落库 payload 重建差异清单（逐条，不折叠、不丢弃）。 */
+function rebuildDifferences(raw: unknown): LiveCompatibilityDifference[] {
+  if (!Array.isArray(raw)) return [];
+  const differences: LiveCompatibilityDifference[] = [];
+  for (const entry of raw) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const item = entry as Record<string, unknown>;
+    const scopeDim = item.scope_dim === 'product' ? 'product' : 'account';
+    const field = DIFFERENCE_FIELDS.includes(String(item.field))
+      ? (item.field as LiveCompatibilityDifference['field'])
+      : 'account_level';
+    const kind = DIFFERENCE_KINDS.includes(String(item.kind))
+      ? (item.kind as LiveCompatibilityDifference['kind'])
+      : 'missing';
+    differences.push({
+      scope_dim: scopeDim,
+      inst_id: typeof item.inst_id === 'string' ? item.inst_id : null,
+      field,
+      actual: typeof item.actual === 'string' ? item.actual : null,
+      expected: Array.isArray(item.expected)
+        ? item.expected.filter((value): value is string => typeof value === 'string')
+        : [],
+      kind,
+    });
+  }
+  return differences;
 }
 
 // ============================================================ 合成只读端口
@@ -300,10 +411,13 @@ export class LiveAccountModeCompatService {
       scope_mismatch: scopeMismatch,
     });
 
-    // ---- 幂等：同 request_id 不重复落库 ----
+    // ---- 幂等：同 request_id 不重复落库；返回结论以落库事件为准（R3） ----
     const prior = this.findPriorEvent(input.request_id);
     if (prior !== undefined) {
-      return { report, audit_event_id: prior.event_id };
+      return {
+        report: this.reportFromAuditEvent(prior),
+        audit_event_id: prior.event_id,
+      };
     }
 
     // ---- 写审计 ----
@@ -321,6 +435,8 @@ export class LiveAccountModeCompatService {
     }));
     const payload = JSON.stringify({
       status: report.compatible ? 'compatible' : report.unknown_state ? 'unknown' : 'incompatible',
+      account_level: report.account_level,
+      unknown_state: report.unknown_state,
       products: productPayload,
       differences: report.differences.map(difference => ({
         scope_dim: difference.scope_dim,
@@ -349,6 +465,54 @@ export class LiveAccountModeCompatService {
       payload,
     });
     return { report, audit_event_id: eventId };
+  }
+
+  /**
+   * 由**落库审计事件**重建结论（契约 §5.2 幂等 / R3）。
+   *
+   * 重放必须返回与审计事实一致的结论，不得返回与事件动作 / 原因码相反的结论：
+   *
+   * - `compatible` 取落库事件的 `action`（`config.change` ⇒ 兼容就绪）；
+   * - `account_level` / `unknown_state` / `products` / `differences` 取落库 payload；
+   * - 产品 `reason_code`：兼容 ⇒ `null`；不兼容 ⇒ 取落库事件的 `reason_code`。
+   *
+   * 落库 payload 缺字段（无法重建）时按「未知」处理，不得凭空造结论。
+   */
+  private reportFromAuditEvent(prior: AuditEventRow): LiveAccountModeCompatibilityReport {
+    const scope = this.boundScope;
+    const payload = parseAuditPayload(prior.payload);
+    const complete =
+      payload !== null &&
+      typeof payload.status === 'string' &&
+      typeof payload.unknown_state === 'boolean' &&
+      Array.isArray(payload.products) &&
+      Array.isArray(payload.differences);
+    if (payload === null || !complete) {
+      // 旧事件或坏 payload：按未知处理（fail closed），不编造结论。
+      return {
+        mode: scope.mode,
+        account_id: scope.account_id,
+        compatible: false,
+        account_level: null,
+        products: [],
+        differences: [],
+        unknown_state: true,
+        new_risk_allowed: false,
+        managed: false,
+      };
+    }
+    const unknownState = payload.unknown_state === true;
+    return {
+      mode: scope.mode,
+      account_id: scope.account_id,
+      compatible: prior.action === 'config.change',
+      account_level: accountLevelOf(payload.account_level),
+      products: rebuildProducts(payload.products, prior.reason_code),
+      differences: rebuildDifferences(payload.differences),
+      unknown_state: unknownState,
+      new_risk_allowed: false,
+      managed: false,
+    };
   }
 
   /** 按两个动作面查同一 `request_id` 的既有事件。 */
