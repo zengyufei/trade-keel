@@ -14,6 +14,8 @@
     "scan:trade": "node scripts/scan-trade-boundary.mjs",
     "scan:credential": "node scripts/scan-credential-boundary.mjs",
     "scan:live": "node scripts/scan-live-readonly-boundary.mjs",
+    "scan:safety": "node scripts/scan-live-safety-boundary.mjs",
+    "drill:live-safety": "node scripts/drill-live-safety.mjs",
     "evidence:marker": "node scripts/marker-check.mjs",
     "migrate": "npm run build && node scripts/sqlite-migrate.mjs",
     "start": "npm run build && electron .",
