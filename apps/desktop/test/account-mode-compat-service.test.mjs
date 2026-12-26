@@ -251,6 +251,24 @@ test('A-08 同 request_id 重放不重复落库并返回同一 event_id', async 
   }
 });
 
+test('A-14 三份 fixture 不含真实账户信息形态', () => {
+  for (const name of [
+    'live-account-mode-compatible.json',
+    'live-account-mode-incompatible.json',
+    'live-account-mode-unknown.json',
+  ]) {
+    const text = fs.readFileSync(path.join(projectRoot, 'test', 'fixtures', name), 'utf8');
+    assert.equal(text.includes('ok-api-'), false, `${name} 不得含 API Key 前缀`);
+    assert.equal(text.includes('OK-ACCESS-KEY'), false, `${name} 不得含访问键`);
+    assert.equal(text.includes('SYNTHETIC'), false, `${name} 不得含占位凭证值`);
+    assert.equal(
+      /passphrase\s*[:=]\s*["'][^"']+["']/.test(text),
+      false,
+      `${name} 不得含非空口令字段`,
+    );
+  }
+});
+
 test('A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument', async () => {
   const { driver, repository } = openScope();
   try {

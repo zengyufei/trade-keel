@@ -11,7 +11,7 @@ sha256 `70c1fee2e7ebff2439256357c3a688ea68f84dfbe1afa3d240a72ef857897523`，开�
 | # | 门禁 | 退出码 | 计数 / 结论 | 原始输出 |
 | --- | --- | ---: | --- | --- |
 | 1 | `npm run typecheck` | 0 | 无错误输出 | `logs/gate-01-typecheck.txt` |
-| 2 | `npm test` | 0 | tests 1010 / pass 1010 / fail 0（基线 982 全绿，新增 28） | `logs/gate-02-npm-test.txt` |
+| 2 | `npm test` | 0 | tests 1011 / pass 1011 / fail 0（基线 982 全绿，新增 29） | `logs/gate-02-npm-test.txt` |
 | 3 | `npm run scan:ipc` | 0 | 0 违规 | `logs/gate-03-scan-ipc.txt` |
 | 4 | `npm run scan:storage` | 0 | 0 违规 | `logs/gate-04-scan-storage.txt` |
 | 5 | `npm run scan:trade` | 0 | 0 违规（覆盖 `src/trade/account-mode-compat.ts` 与产物） | `logs/gate-05-scan-trade.txt` |
@@ -42,7 +42,7 @@ sha256 `70c1fee2e7ebff2439256357c3a688ea68f84dfbe1afa3d240a72ef857897523`，开�
 | A-11 不支持的产品 | ✅ | `A-11 产品类型不在规则表内时 unsupported_product 且该产品拒`：差异 `kind='unsupported_product'`、该产品 `compatible=false` |
 | A-12 零业务落库 | ✅ | `A-12 只增 audit_events，六个业务表行数不变`；演练前后六表 0→0、`audit_events` 0→6（`logs/drill-table-counts.json`） |
 | A-13 门禁 | ✅ | 上表十二条门禁退出码全 0；白名单外 0 diff；工作树干净 |
-| A-14 演练与证据 | ✅ | `npm run drill:account-mode-compat` 退出 0；证据包含差异清单、审计摘要、表行数对比、已知问题与「本版不做」清单；三份 fixture 不含 API Key 前缀 / 访问键 / 非空 `passphrase` / 占位凭证值形态（由 `scan:compat` 凭证形态规则 + 用例断言覆盖） |
+| A-14 演练与证据 | ✅ | `npm run drill:account-mode-compat` 退出 0；证据包含差异清单、审计摘要、表行数对比、已知问题与「本版不做」清单；用例 `A-14 三份 fixture 不含真实账户信息形态` 逐份断言三份 fixture 不含 API Key 前缀 / 访问键 / 非空 `passphrase` / 占位凭证值形态（另有 `scan:compat` 凭证形态规则覆盖新源） |
 
 ## 三、N-01…N-06 负向验证（§9）
 
