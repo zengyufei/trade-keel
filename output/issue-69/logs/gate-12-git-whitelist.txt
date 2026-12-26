@@ -1,6 +1,6 @@
 $ git status --porcelain
 (exit code: 0)
-(空输出 = 工作树干净；本检查在写入本日志之前执行)
+(空输出 = 工作树干净；本检查在写入本日志之前执行，临时 node_modules 软链已删除)
 
 $ git diff --name-only b6fd2427..HEAD
 apps/desktop/package.json
@@ -43,12 +43,14 @@ output/issue-69/logs/negative/N-03.log
 output/issue-69/logs/negative/N-04.log
 output/issue-69/logs/negative/N-05.log
 output/issue-69/logs/negative/N-06.log
+output/issue-69/logs/negative/N-07.log
+output/issue-69/logs/negative/N-08.log
 output/issue-69/logs/negative/negative-summary.json
 output/issue-69/table-counts.md
 output/issue-69/verification.md
 
 # 白名单比对（契约 §4）
-- 改动文件总数: 43
+- 改动文件总数: 45
 - 白名单外文件: 0
 - 应改但缺失: 0
 - 禁区文件被触碰: 0
@@ -56,5 +58,7 @@ output/issue-69/verification.md
 - 白名单 M（可改）: apps/desktop/src/trade/index.ts（仅追加导出）、apps/desktop/package.json（仅加两个脚本）
 
 $ git rev-list --merges b6fd2427..HEAD | wc -l
-       0
+0
 - 单亲链（0 = 无合并提交）
+
+- b6fd2427..HEAD 提交数: 11（其中本轮返工 2 条：eaeaac5 实现 / e190e1d 证据；本日志所在提交计入后为 12）
