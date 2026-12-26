@@ -2,61 +2,67 @@
 
 - target: apps/desktop/src/main/account-mode-compat-service.ts
 - expected red: A-07 / A-08
-- sha256 before mutation: 3d62382833364c9bede8c10f9c3dbcebc5a60b30de9933865739cf04699441c7
-- sha256 after restore:   3d62382833364c9bede8c10f9c3dbcebc5a60b30de9933865739cf04699441c7
+- sha256 before mutation: e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 after restore:   e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
 - sha256 identical: true
 - git diff after restore (empty): true
 - mutated run exit code: 1
-- red cases: A-07 兼容结论写 config.change@live_account_mode_compat | A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible | A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required | A-08 同 request_id 重放不重复落库并返回同一 event_id | A-09 信封 scope 不符时 fail closed（全部产品拒） | A-10 端口抛错按未知处理，不得吞成兼容 | A-12 只增 audit_events，六个业务表行数不变 | 审计写失败时抛错且零新增事件
+- red cases: A-07 兼容结论写 config.change@live_account_mode_compat | A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible | A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required | A-15 账户级不受支持时审计为 risk.reject（不得 config.change） | A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 | A-08 同 request_id 重放不重复落库并返回同一 event_id | A-09 信封 scope 不符时 fail closed（全部产品拒） | A-10 端口抛错按未知处理，不得吞成兼容 | A-12 只增 audit_events，六个业务表行数不变 | 审计写失败时抛错且零新增事件
 - restored run exit code: 0
 - restored red cases: (none)
 
 ## mutated run output
 ```
-(node:9722) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:22984) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✖ A-07 兼容结论写 config.change@live_account_mode_compat (10.312834ms)
-✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.477917ms)
-✖ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.506667ms)
-✔ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.832166ms)
-✖ A-08 同 request_id 重放不重复落库并返回同一 event_id (4.424417ms)
-✔ A-14 三份 fixture 不含真实账户信息形态 (0.275958ms)
-✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (4.117667ms)
-✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.83375ms)
-✖ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.603375ms)
-✖ A-10 端口抛错按未知处理，不得吞成兼容 (4.262541ms)
-✖ A-12 只增 audit_events，六个业务表行数不变 (3.4905ms)
-✖ 审计写失败时抛错且零新增事件 (2.945458ms)
-✔ 上下文非法时拒绝且不写任何事件 (3.833375ms)
-✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (17.196416ms)
-✔ A-09 端口「无写方法」类型级断言为 true (0.491542ms)
-✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.351042ms)
-✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.288625ms)
-✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.08975ms)
-✔ A-05 产品级不兼容只影响该产品 (0.088083ms)
-✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.112625ms)
-✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.066375ms)
-✔ A-04 差异清单每条含全部要素且不折叠 (0.521708ms)
-✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.078834ms)
-✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.106458ms)
-✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.05575ms)
-✔ A-10 产品字段缺项时按 missing fail closed (0.056834ms)
-✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.064917ms)
-✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.072625ms)
-✔ A-10 端口读失败（快照为 null）时按未知处理 (0.037292ms)
-ℹ tests 29
+✖ A-07 兼容结论写 config.change@live_account_mode_compat (7.925417ms)
+✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (3.447791ms)
+✖ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (2.831583ms)
+✖ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (2.773708ms)
+✖ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (3.115708ms)
+✔ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.954375ms)
+✖ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.108541ms)
+✔ A-14 三份 fixture 不含真实账户信息形态 (0.193916ms)
+✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (3.230417ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.58075ms)
+✖ A-09 信封 scope 不符时 fail closed（全部产品拒） (2.924125ms)
+✖ A-10 端口抛错按未知处理，不得吞成兼容 (2.61475ms)
+✖ A-12 只增 audit_events，六个业务表行数不变 (2.568041ms)
+✖ 审计写失败时抛错且零新增事件 (2.552292ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.006458ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.528875ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.385375ms)
+✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.299833ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.26825ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.089542ms)
+✔ 契约 §3.1 首版受支持账户模式集合恰为 spot 与 contract (0.093291ms)
+✔ A-05 账户模式不符按账户级扩散：该账户全部产品一律拒 (0.094ms)
+✔ A-05 产品级不兼容只影响该产品（同账户两个永续产品：坏的拒、好的仍兼容） (0.108417ms)
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.115584ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.067208ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.110375ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.06075ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.056708ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.043ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.116708ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.063917ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.085666ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.090042ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.048875ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.031042ms)
+ℹ tests 35
 ℹ suites 0
-ℹ pass 21
-ℹ fail 8
+ℹ pass 25
+ℹ fail 10
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 152.556625
+ℹ duration_ms 120.474292
 
 ✖ failing tests:
 
 test at test/account-mode-compat-service.test.mjs:101:1
-✖ A-07 兼容结论写 config.change@live_account_mode_compat (10.312834ms)
+✖ A-07 兼容结论写 config.change@live_account_mode_compat (7.925417ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
   
     assert.ok(row)
@@ -73,7 +79,7 @@ test at test/account-mode-compat-service.test.mjs:101:1
   }
 
 test at test/account-mode-compat-service.test.mjs:146:1
-✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.477917ms)
+✖ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (3.447791ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
   
     assert.ok(row)
@@ -90,7 +96,7 @@ test at test/account-mode-compat-service.test.mjs:146:1
   }
 
 test at test/account-mode-compat-service.test.mjs:191:1
-✖ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.506667ms)
+✖ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (2.831583ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
   
     assert.ok(row)
@@ -106,13 +112,49 @@ test at test/account-mode-compat-service.test.mjs:191:1
     diff: 'simple'
   }
 
-test at test/account-mode-compat-service.test.mjs:239:1
-✖ A-08 同 request_id 重放不重复落库并返回同一 event_id (4.424417ms)
+test at test/account-mode-compat-service.test.mjs:221:1
+✖ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (2.773708ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(row)
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:268:12)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat-service.test.mjs:285:1
+✖ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (3.115708ms)
+  AssertionError [ERR_ASSERTION]: 必须返回首次事件
+  + actual - expected
+  
+  + 'risk.reject:account_mode:svc-replay-consistent-1'
+  - 'config.change:account_mode:svc-replay-consistent-1'
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:304:12)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'risk.reject:account_mode:svc-replay-consistent-1',
+    expected: 'config.change:account_mode:svc-replay-consistent-1',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/account-mode-compat-service.test.mjs:341:1
+✖ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.108541ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
   
   0 !== 1
   
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:247:12)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:349:12)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: true,
@@ -123,13 +165,13 @@ test at test/account-mode-compat-service.test.mjs:239:1
     diff: 'simple'
   }
 
-test at test/account-mode-compat-service.test.mjs:320:1
-✖ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.603375ms)
+test at test/account-mode-compat-service.test.mjs:422:1
+✖ A-09 信封 scope 不符时 fail closed（全部产品拒） (2.924125ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
   
     assert.ok(row)
   
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:344:12)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:446:12)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: true,
@@ -140,13 +182,13 @@ test at test/account-mode-compat-service.test.mjs:320:1
     diff: 'simple'
   }
 
-test at test/account-mode-compat-service.test.mjs:352:1
-✖ A-10 端口抛错按未知处理，不得吞成兼容 (4.262541ms)
+test at test/account-mode-compat-service.test.mjs:454:1
+✖ A-10 端口抛错按未知处理，不得吞成兼容 (2.61475ms)
   AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
   
     assert.ok(row)
   
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:373:12)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:475:12)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: true,
@@ -157,13 +199,13 @@ test at test/account-mode-compat-service.test.mjs:352:1
     diff: 'simple'
   }
 
-test at test/account-mode-compat-service.test.mjs:381:1
-✖ A-12 只增 audit_events，六个业务表行数不变 (3.4905ms)
+test at test/account-mode-compat-service.test.mjs:483:1
+✖ A-12 只增 audit_events，六个业务表行数不变 (2.568041ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
   
   0 !== 2
   
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:396:12)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:498:12)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: true,
@@ -174,10 +216,10 @@ test at test/account-mode-compat-service.test.mjs:381:1
     diff: 'simple'
   }
 
-test at test/account-mode-compat-service.test.mjs:403:1
-✖ 审计写失败时抛错且零新增事件 (2.945458ms)
+test at test/account-mode-compat-service.test.mjs:505:1
+✖ 审计写失败时抛错且零新增事件 (2.552292ms)
   AssertionError [ERR_ASSERTION]: Missing expected rejection.
-      at async TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:412:7)
+      at async TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:514:7)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: false,
@@ -191,22 +233,22 @@ test at test/account-mode-compat-service.test.mjs:403:1
 
 ## restored run output (tail)
 ```
-✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.101458ms)
-✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.065291ms)
-✔ A-04 差异清单每条含全部要素且不折叠 (0.904542ms)
-✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.076958ms)
-✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.099833ms)
-✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.062458ms)
-✔ A-10 产品字段缺项时按 missing fail closed (0.059625ms)
-✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.06675ms)
-✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.06975ms)
-✔ A-10 端口读失败（快照为 null）时按未知处理 (0.037625ms)
-ℹ tests 29
+✔ A-04 差异清单每条含全部要素且不折叠 (0.107375ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.060875ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.057ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.045ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.208958ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.064458ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.083708ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.101875ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.051041ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.035417ms)
+ℹ tests 35
 ℹ suites 0
-ℹ pass 29
+ℹ pass 35
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 126.55
+ℹ duration_ms 127.480834
 ```

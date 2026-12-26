@@ -46,5 +46,37 @@
     "request_id": "drill-unsupported-1",
     "reason_code": "account_mode_incompatible",
     "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-account-unsupported-multi_currency_margin",
+    "request_id": "drill-account-unsupported-multi_currency_margin",
+    "reason_code": "account_mode_incompatible",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-account-unsupported-portfolio_margin",
+    "request_id": "drill-account-unsupported-portfolio_margin",
+    "reason_code": "account_mode_incompatible",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "risk.reject",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "risk.reject:account_mode:drill-account-unsupported-other",
+    "request_id": "drill-account-unsupported-other",
+    "reason_code": "account_mode_incompatible",
+    "occurred_at": "2026-12-26T00:00:00Z"
+  },
+  {
+    "action": "config.change",
+    "entity_type": "live_account_mode_compat",
+    "event_id": "config.change:account_mode:drill-replay-1",
+    "request_id": "drill-replay-1",
+    "reason_code": null,
+    "occurred_at": "2026-12-26T00:00:00Z"
   }
 ]

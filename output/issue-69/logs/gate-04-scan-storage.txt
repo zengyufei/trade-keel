@@ -1,4 +1,4 @@
-$ npm run scan:storage
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run scan:storage
 (exit code: 0)
 
 

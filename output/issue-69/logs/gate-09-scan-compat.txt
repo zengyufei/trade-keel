@@ -1,4 +1,4 @@
-$ npm run scan:compat
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run scan:compat
 (exit code: 0)
 
 

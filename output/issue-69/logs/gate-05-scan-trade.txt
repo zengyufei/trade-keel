@@ -1,4 +1,4 @@
-$ npm run scan:trade
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run scan:trade
 (exit code: 0)
 
 

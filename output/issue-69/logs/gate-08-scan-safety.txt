@@ -1,4 +1,4 @@
-$ npm run scan:safety
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run scan:safety
 (exit code: 0)
 
 

@@ -11,7 +11,8 @@
 | fills | 0 | 0 | 0 |
 | risk_state | 0 | 0 | 0 |
 | trading_accounts | 0 | 0 | 0 |
-| audit_events | 0 | 6 | +6 |
+| audit_events | 0 | 10 | +10 |
 
-结论：只增 `audit_events`（6 条：2 条 `config.change` + 4 条 `risk.reject`），
+结论：只增 `audit_events`（10 条：3 条 `config.change` + 7 条 `risk.reject`），
 六个业务表行数 0→0，未落任何本地快照行（契约 §8 A-12）。
+

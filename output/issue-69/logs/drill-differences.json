@@ -97,5 +97,45 @@
       ],
       "kind": "unsupported_product"
     }
-  ]
+  ],
+  "account_unsupported_multi_currency_margin": [
+    {
+      "scope_dim": "account",
+      "inst_id": null,
+      "field": "account_level",
+      "actual": "multi_currency_margin",
+      "expected": [
+        "spot",
+        "contract"
+      ],
+      "kind": "unexpected"
+    }
+  ],
+  "account_unsupported_portfolio_margin": [
+    {
+      "scope_dim": "account",
+      "inst_id": null,
+      "field": "account_level",
+      "actual": "portfolio_margin",
+      "expected": [
+        "spot",
+        "contract"
+      ],
+      "kind": "unexpected"
+    }
+  ],
+  "account_unsupported_other": [
+    {
+      "scope_dim": "account",
+      "inst_id": null,
+      "field": "account_level",
+      "actual": "other",
+      "expected": [
+        "spot",
+        "contract"
+      ],
+      "kind": "unexpected"
+    }
+  ],
+  "replay_consistency": []
 }

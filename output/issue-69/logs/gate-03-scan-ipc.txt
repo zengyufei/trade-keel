@@ -1,4 +1,4 @@
-$ npm run scan:ipc
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run scan:ipc
 (exit code: 0)
 
 

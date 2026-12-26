@@ -2,8 +2,8 @@
 
 - target: apps/desktop/src/main/account-mode-compat-service.ts
 - expected red: A-07
-- sha256 before mutation: 3d62382833364c9bede8c10f9c3dbcebc5a60b30de9933865739cf04699441c7
-- sha256 after restore:   3d62382833364c9bede8c10f9c3dbcebc5a60b30de9933865739cf04699441c7
+- sha256 before mutation: e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 after restore:   e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
 - sha256 identical: true
 - git diff after restore (empty): true
 - mutated run exit code: 1
@@ -13,55 +13,61 @@
 
 ## mutated run output
 ```
-(node:9509) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:22835) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-✔ A-07 兼容结论写 config.change@live_account_mode_compat (8.528167ms)
-✔ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.79575ms)
-✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (5.302583ms)
-✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (4.280833ms)
-✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.861458ms)
-✔ A-14 三份 fixture 不含真实账户信息形态 (0.249333ms)
-✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (5.365834ms)
-✔ A-09 跨 scope 调用端口抛 trade_scope_violation (4.235958ms)
-✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.999208ms)
-✔ A-10 端口抛错按未知处理，不得吞成兼容 (4.639167ms)
-✔ A-12 只增 audit_events，六个业务表行数不变 (4.014666ms)
-✔ 审计写失败时抛错且零新增事件 (3.896042ms)
-✔ 上下文非法时拒绝且不写任何事件 (3.742ms)
-✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (7.296834ms)
-✔ A-09 端口「无写方法」类型级断言为 true (0.540916ms)
-✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.492708ms)
-✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.292792ms)
-✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.1305ms)
-✔ A-05 产品级不兼容只影响该产品 (0.108959ms)
-✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.220083ms)
-✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.088959ms)
-✔ A-04 差异清单每条含全部要素且不折叠 (0.112709ms)
-✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.069959ms)
-✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.096459ms)
-✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.058083ms)
-✔ A-10 产品字段缺项时按 missing fail closed (0.058375ms)
-✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.068666ms)
-✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.086208ms)
-✔ A-10 端口读失败（快照为 null）时按未知处理 (0.03925ms)
-ℹ tests 29
+✔ A-07 兼容结论写 config.change@live_account_mode_compat (8.423458ms)
+✔ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.139375ms)
+✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.662209ms)
+✔ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (3.914333ms)
+✔ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (4.225583ms)
+✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.983084ms)
+✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.856083ms)
+✔ A-14 三份 fixture 不含真实账户信息形态 (0.201542ms)
+✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (4.421875ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.515208ms)
+✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.929875ms)
+✔ A-10 端口抛错按未知处理，不得吞成兼容 (3.865875ms)
+✔ A-12 只增 audit_events，六个业务表行数不变 (3.862375ms)
+✔ 审计写失败时抛错且零新增事件 (3.542167ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.443333ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.91975ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.403583ms)
+✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.32525ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.277666ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.094625ms)
+✔ 契约 §3.1 首版受支持账户模式集合恰为 spot 与 contract (0.088ms)
+✔ A-05 账户模式不符按账户级扩散：该账户全部产品一律拒 (0.090792ms)
+✔ A-05 产品级不兼容只影响该产品（同账户两个永续产品：坏的拒、好的仍兼容） (0.105792ms)
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.115167ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.061542ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.111875ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.062ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.058917ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.043333ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.052792ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.075459ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.072458ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.098833ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.044208ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.029333ms)
+ℹ tests 35
 ℹ suites 0
-ℹ pass 28
+ℹ pass 34
 ℹ fail 1
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 134.942417
+ℹ duration_ms 133.620708
 
 ✖ failing tests:
 
-test at test/account-mode-compat-service.test.mjs:221:1
-✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (4.280833ms)
+test at test/account-mode-compat-service.test.mjs:323:1
+✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.983084ms)
   AssertionError [ERR_ASSERTION]: 审计不得出现账户号明文
   
   true !== false
   
-      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:229:16)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:331:16)
       at async Test.run (node:internal/test_runner/test:1113:7)
       at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
     generatedMessage: false,
@@ -75,22 +81,22 @@ test at test/account-mode-compat-service.test.mjs:221:1
 
 ## restored run output (tail)
 ```
-✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.102916ms)
-✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.067042ms)
-✔ A-04 差异清单每条含全部要素且不折叠 (0.0755ms)
-✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (1.368667ms)
-✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.25775ms)
-✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.129584ms)
-✔ A-10 产品字段缺项时按 missing fail closed (0.29175ms)
-✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.346792ms)
-✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.689333ms)
-✔ A-10 端口读失败（快照为 null）时按未知处理 (0.054458ms)
-ℹ tests 29
+✔ A-04 差异清单每条含全部要素且不折叠 (0.103041ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.057541ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.053791ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.043625ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.047958ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.061041ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.130459ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.341333ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.070625ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.052667ms)
+ℹ tests 35
 ℹ suites 0
-ℹ pass 29
+ℹ pass 35
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 142.440417
+ℹ duration_ms 126.572292
 ```

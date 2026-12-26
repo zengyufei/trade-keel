@@ -1,6 +1,7 @@
 {
   "compatible_spot_combination": {
     "compatible": true,
+    "account_level": "spot",
     "unknown_state": false,
     "new_risk_allowed": false,
     "managed": false,
@@ -16,6 +17,7 @@
   },
   "compatible_swap_combination": {
     "compatible": true,
+    "account_level": "contract",
     "unknown_state": false,
     "new_risk_allowed": false,
     "managed": false,
@@ -31,6 +33,7 @@
   },
   "incompatible": {
     "compatible": false,
+    "account_level": "contract",
     "unknown_state": false,
     "new_risk_allowed": false,
     "managed": false,
@@ -83,6 +86,7 @@
   },
   "unknown": {
     "compatible": false,
+    "account_level": null,
     "unknown_state": true,
     "new_risk_allowed": false,
     "managed": false,
@@ -123,6 +127,7 @@
   },
   "envelope_mismatch": {
     "compatible": false,
+    "account_level": null,
     "unknown_state": true,
     "new_risk_allowed": false,
     "managed": false,
@@ -169,6 +174,7 @@
   },
   "unsupported_product": {
     "compatible": false,
+    "account_level": "contract",
     "unknown_state": false,
     "new_risk_allowed": false,
     "managed": false,
@@ -193,5 +199,84 @@
         "kind": "unsupported_product"
       }
     ]
+  },
+  "account_unsupported_multi_currency_margin": {
+    "compatible": false,
+    "account_level": "multi_currency_margin",
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": null,
+        "field": "account_level",
+        "actual": "multi_currency_margin",
+        "expected": [
+          "spot",
+          "contract"
+        ],
+        "kind": "unexpected"
+      }
+    ]
+  },
+  "account_unsupported_portfolio_margin": {
+    "compatible": false,
+    "account_level": "portfolio_margin",
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": null,
+        "field": "account_level",
+        "actual": "portfolio_margin",
+        "expected": [
+          "spot",
+          "contract"
+        ],
+        "kind": "unexpected"
+      }
+    ]
+  },
+  "account_unsupported_other": {
+    "compatible": false,
+    "account_level": "other",
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [],
+    "differences": [
+      {
+        "scope_dim": "account",
+        "inst_id": null,
+        "field": "account_level",
+        "actual": "other",
+        "expected": [
+          "spot",
+          "contract"
+        ],
+        "kind": "unexpected"
+      }
+    ]
+  },
+  "replay_consistency": {
+    "compatible": true,
+    "account_level": "spot",
+    "unknown_state": false,
+    "new_risk_allowed": false,
+    "managed": false,
+    "products": [
+      {
+        "inst_id": "BTC-USDT",
+        "inst_type": "spot",
+        "compatible": true,
+        "reason_code": null
+      }
+    ],
+    "differences": []
   }
 }

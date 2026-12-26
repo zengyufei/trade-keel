@@ -1,4 +1,4 @@
-$ npm run evidence:marker
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run evidence:marker
 (exit code: 0)
 
 

@@ -1,4 +1,4 @@
-$ npm run drill:account-mode-compat
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run drill:account-mode-compat
 (exit code: 0)
 
 
@@ -33,12 +33,23 @@ $ npm run drill:account-mode-compat
 - differences[0].kind: unsupported_product
 - 该产品 compatible: false
 
-## 7. 审计与落库
-- audit_events: 6（event_id 唯一: true）
+## 7. 账户级不受支持 + 空产品集场景
+- 账户模式: multi_currency_margin / portfolio_margin / other
+- compatible: false；unknown_state: false；products: 空
+- differences: 恰好一条账户级差异（inst_id=null，expected=[spot, contract]）
+- 审计: risk.reject@live_account_mode_compat（account_mode_incompatible）
+
+## 8. 重放一致性场景
+- 首次: config.change（兼容就绪）；重放: 端口改读为不兼容
+- 审计行数不变；返回 event_id 仍为首次事件
+- 返回结论与落库事件一致（compatible: true；differences: 空）
+
+## 9. 审计与落库
+- audit_events: 10（event_id 唯一: true）
 - 业务表行数: positions=0, orders=0, order_intents=0, fills=0, risk_state=0, trading_accounts=0
 - new_risk_allowed: false / managed: false（全部场景）
 
-## 8. 脱敏
+## 10. 脱敏
 - 检索账户号明文: 5 个证据文件，命中 0
 - 检索凭证形态字面量: 3 类，命中 0
 - 阳性对照命中: 3/3
