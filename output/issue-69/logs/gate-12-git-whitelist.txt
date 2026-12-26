@@ -35,6 +35,7 @@ output/issue-69/logs/gate-08-scan-safety.txt
 output/issue-69/logs/gate-09-scan-compat.txt
 output/issue-69/logs/gate-10-evidence-marker.txt
 output/issue-69/logs/gate-11-drill-account-mode-compat.txt
+output/issue-69/logs/gate-12-git-whitelist.txt
 output/issue-69/logs/gate-summary.json
 output/issue-69/logs/negative/N-01.log
 output/issue-69/logs/negative/N-02.log
@@ -47,7 +48,7 @@ output/issue-69/table-counts.md
 output/issue-69/verification.md
 
 # 白名单比对（契约 §4）
-- 改动文件总数: 42
+- 改动文件总数: 43
 - 白名单外文件: 0
 - 应改但缺失: 0
 - 禁区文件被触碰: 0
