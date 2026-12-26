@@ -1,0 +1,41 @@
+(node:4296) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-05/A-11 急停写 host.toggle 事件且字段齐全 (58.162333ms)
+✔ A-06 同一 request_id 重放返回首次结果且不重复落库 (4.499708ms)
+✔ A-06 不同 request_id 重复急停且已 disarmed 时不新增事件 (4.604042ms)
+✔ A-09 未知态解除写 risk.reject 且保持 disarmed (6.602333ms)
+✔ A-09 保护缺口解除写 risk.reject（protection_unconfirmed） (3.471625ms)
+✔ A-10 干净报告显式解除写 host.toggle（带 reconcile_reference） (3.883542ms)
+✔ A-11 对账事件口径与 request_id 幂等 (5.218583ms)
+✔ A-12 审计 payload 与前后状态不含账户号明文与凭证值 (6.825959ms)
+✔ 上下文非法时拒绝且不写任何事件 (6.2385ms)
+✔ 服务只接受实盘命名空间，且保护快照缺省为空 (11.327625ms)
+✔ toggleHalt 拒绝非数组保护快照 (6.481875ms)
+✖ A-13（服务层）只增 audit_events，六个业务表行数不变 (7.532333ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 211.145208
+
+✖ failing tests:
+
+test at test/live-safety-service.test.mjs:476:1
+✖ A-13（服务层）只增 audit_events，六个业务表行数不变 (7.532333ms)
+  AssertionError [ERR_ASSERTION]: trading_accounts 行数不得变化
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/live-safety-service.test.mjs:506:14)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

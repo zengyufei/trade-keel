@@ -1,0 +1,5 @@
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+src/trade/live-safety.ts(86,14): error TS2322: Type 'true' is not assignable to type 'false'.

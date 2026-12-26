@@ -1,0 +1,91 @@
+(node:3627) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-02 三份占位 profile 各三字段可读，共 9 个互不相同的凭证值 (1.233167ms)
+✔ A-02/A-03/A-04 轮换演练：stale fail-closed、B 一致、审计只含引用 (9.896917ms)
+✔ 轮换演练：before/after/stale 任一步读失败即拒且不写成功事件 (4.87075ms)
+✔ 轮换演练拒绝非固定引用名 (4.168084ms)
+✖ drill-live-safety 端到端：退出 0、证据零凭证值、阳性对照命中 (66.975583ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 167.285709
+
+✖ failing tests:
+
+test at test/live-credential-rotation.test.mjs:222:1
+✖ drill-live-safety 端到端：退出 0、证据零凭证值、阳性对照命中 (66.975583ms)
+  AssertionError [ERR_ASSERTION]: # drill-live-safety
+  
+  - scope: live:acct_drill_live
+  - occurred_at: 2026-12-26T00:00:00Z
+  - mode: 只读模式下的安全演练与闸门就绪件（未联网、未读真实凭证、无写接口）
+  
+  ## 2. 轮换演练
+  - before_readable: true
+  - after_readable: true
+  - stale_rejected: true（旧凭证失效 → 只读同步 unknown）
+  - active_profile_ref: synthetic_b
+  - values_emitted: 0
+  - audit_event_id: config.change:rotation:drill-rotation-001
+  
+  - reconcile unknown event: 已写入
+  - reconcile consistent event: 已写入
+  - reconcile event ids: config.change:reconcile:drill-reconcile-unknown-001 / config.change:reconcile:drill-reconcile-consistent-001
+  
+  ## 3. 人工急停
+  - armed: false / halted: true
+  - new_risk_allowed: false（reason_code=risk_trading_disarmed）
+  - increase_risk: 拒；reduce_risk/cancel/protection_maintenance/reconcile: 放行
+  - audit_event_id: host.toggle:drill-halt-disengage-001
+  
+  ## 4. 保护保留（只读呈现）
+  - protection_orders: 2（live stop_loss: 1）
+  - S0 与 S1 deepEqual: true
+  - 端口写调用: 0；只读查询: 2
+  
+  ## 5. 解除 fail-closed
+  - 未知态解除: 拒（unknown_state_reconcile_required），保持 disarmed
+  - 保护缺口解除: 拒（protection_unconfirmed），保持 disarmed
+  - risk.reject event ids: risk.reject:halt:drill-halt-reengage-unknown-001 / risk.reject:halt:drill-halt-reengage-uncovered-001
+  
+  ## 6. 显式解除
+  - changed: true / armed: true / new_risk_allowed: true
+  - audit_event_id: host.toggle:drill-halt-reengage-clean-001
+  - 新进程默认 disarmed（不自动恢复）: true
+  
+  ## 7. 审计与落库
+  - audit_events: 8（event_id 唯一: true）
+  - 业务表行数: positions=0, orders=0, order_intents=0, fills=0, risk_state=0, trading_accounts=0
+  - LiveSyncResult.persisted: false / new_risk_allowed: false
+  
+  leak: [CREDENTIAL-VALUE-REDACTED]
+  
+  - conclusion: fail (AssertionError code=ERR_ASSERTION)
+  - detail: stdout 不得出现凭证值
+  
+  1 !== 0
+  
+  - stack: AssertionError [ERR_ASSERTION]: stdout 不得出现凭证值 |  | 1 !== 0 | 
+  
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-67-live-safety/apps/desktop/test/live-credential-rotation.test.mjs:229:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
