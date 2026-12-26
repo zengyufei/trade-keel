@@ -1,0 +1,39 @@
+{
+  "account": {
+    "mode": "live",
+    "account_id": "acct_drill_live",
+    "source": "live_account_mode_static",
+    "observed_at": "2026-12-26T00:00:00Z",
+    "entities": [
+      {
+        "entity_id": "acctmode_contract_0002",
+        "account_level": "contract",
+        "confirmation": "confirmed"
+      }
+    ]
+  },
+  "products": {
+    "mode": "live",
+    "account_id": "acct_drill_live",
+    "source": "live_account_mode_static",
+    "observed_at": "2026-12-26T00:00:00Z",
+    "entities": [
+      {
+        "entity_id": "pmode_spot_0002",
+        "inst_id": "BTC-USDT",
+        "inst_type": "spot",
+        "position_mode": "unknown",
+        "margin_mode": "unknown",
+        "confirmation": "confirmed"
+      },
+      {
+        "entity_id": "pmode_swap_0002",
+        "inst_id": "ETH-USDT-SWAP",
+        "inst_type": "swap",
+        "position_mode": "long_short",
+        "margin_mode": "cross",
+        "confirmation": "confirmed"
+      }
+    ]
+  }
+}

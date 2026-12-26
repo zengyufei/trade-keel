@@ -1,0 +1,167 @@
+# N-03 给端口加一个写方法
+
+- target: apps/desktop/src/main/account-mode-compat-service.ts
+- expected red: A-09
+- sha256 before mutation: e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 after restore:   e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 identical: true
+- git diff after restore (empty): true
+- mutated run exit code: 1
+- red cases: A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument
+- extra gate scan:compat exit code: 1
+- restored run exit code: 0
+- restored red cases: (none)
+
+## mutated run output
+```
+(node:22405) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-07 兼容结论写 config.change@live_account_mode_compat (8.161583ms)
+✔ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (3.907416ms)
+✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.701459ms)
+✔ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (3.692792ms)
+✔ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (3.920834ms)
+✔ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.614417ms)
+✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.479541ms)
+✔ A-14 三份 fixture 不含真实账户信息形态 (0.186166ms)
+✖ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (3.923958ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.832792ms)
+✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.865542ms)
+✔ A-10 端口抛错按未知处理，不得吞成兼容 (3.510875ms)
+✔ A-12 只增 audit_events，六个业务表行数不变 (4.285458ms)
+✔ 审计写失败时抛错且零新增事件 (3.96875ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.589333ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.999084ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.411834ms)
+✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.302417ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.270917ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.093916ms)
+✔ 契约 §3.1 首版受支持账户模式集合恰为 spot 与 contract (0.049084ms)
+✔ A-05 账户模式不符按账户级扩散：该账户全部产品一律拒 (0.076167ms)
+✔ A-05 产品级不兼容只影响该产品（同账户两个永续产品：坏的拒、好的仍兼容） (0.094625ms)
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.105125ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.059625ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.102ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.059875ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.057125ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.04475ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.107292ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.107792ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.096291ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.108208ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.056125ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.030625ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 34
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130.065416
+
+✖ failing tests:
+
+test at test/account-mode-compat-service.test.mjs:374:1
+✖ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (3.923958ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      'name',
+      'readAccountMode',
+      'readProductModes',
+  +   'setAccountLevel',
+      'stats',
+      'writable'
+    ]
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:390:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'name', 'readAccountMode', 'readProductModes', 'setAccountLevel', 'stats', 'writable' ],
+    expected: [ 'name', 'readAccountMode', 'readProductModes', 'stats', 'writable' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+```
+
+## extra gate scan:compat output
+```
+> trade-keel-desktop@0.1.0 scan:compat
+> node scripts/scan-account-mode-compat-boundary.mjs
+
+# account mode compatibility boundary scan
+
+- scanned source files: 3
+- scanned build files: 2
+- write-interface identifier hits: 4
+- process.env hits: 0
+- credential literal hits: 0
+- domain direction / capability hits: 0
+- positive-control classes: 17
+- positive-control hits: 23
+
+| file | write | env | credential | domain |
+| --- | ---: | ---: | ---: | ---: |
+| src/trade/account-mode-compat.ts | 0 | 0 | 0 | 0 |
+| src/main/account-mode-compat-service.ts | 2 | 0 | 0 | 0 |
+| scripts/drill-account-mode-compat.mjs | 0 | 0 | 0 | 0 |
+| dist/trade/account-mode-compat.js | 0 | 0 | 0 | 0 |
+| dist/main/account-mode-compat-service.js | 2 | 0 | 0 | 0 |
+
+| positive control | hits |
+| --- | ---: |
+| 下单写入口标识 | 1 |
+| 撤单写入口标识 | 1 |
+| 改单写入口标识 | 1 |
+| 保护写入口标识 | 1 |
+| 意图写入口标识 | 1 |
+| 账户配置写入口标识 | 1 |
+| 账户设置写入口标识 | 1 |
+| 交易所写端点字面量 | 1 |
+| 领域层依赖方向 | 6 |
+| 领域层外部 URL | 2 |
+| 领域层 fetch 调用 | 1 |
+| 领域层 WebSocket | 1 |
+| 环境变量读取 | 1 |
+| 占位凭证值字面量 | 1 |
+| API Key 前缀字面量 | 1 |
+| 访问键字面量 | 1 |
+| 非空口令字段 | 1 |
+
+| violation | file | detail |
+| --- | --- | --- |
+| 账户配置写入口标识 | src/main/account-mode-compat-service.ts | 命中 2 次 |
+| 账户配置写入口标识 | dist/main/account-mode-compat-service.js | 命中 2 次 |
+
+- conclusion: fail
+```
+
+## restored run output (tail)
+```
+✔ A-04 差异清单每条含全部要素且不折叠 (0.109292ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.063375ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.058208ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.044959ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.331709ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.189084ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.085667ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.098084ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.045125ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.030083ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 147.83575
+```

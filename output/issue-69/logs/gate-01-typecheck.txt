@@ -1,0 +1,7 @@
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run typecheck
+(exit code: 0)
+
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+

@@ -1,0 +1,102 @@
+# N-08 重放路径返回新读到的结论（而非由落库事件重建）
+
+- target: apps/desktop/src/main/account-mode-compat-service.ts
+- expected red: A-16
+- sha256 before mutation: e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 after restore:   e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 identical: true
+- git diff after restore (empty): true
+- mutated run exit code: 1
+- red cases: A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建
+- restored run exit code: 0
+- restored red cases: (none)
+
+## mutated run output
+```
+(node:23277) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-07 兼容结论写 config.change@live_account_mode_compat (7.7635ms)
+✔ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.151625ms)
+✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.602875ms)
+✔ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (3.587792ms)
+✖ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (3.447084ms)
+✔ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.238125ms)
+✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.7715ms)
+✔ A-14 三份 fixture 不含真实账户信息形态 (0.197833ms)
+✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (3.605875ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.632084ms)
+✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.589375ms)
+✔ A-10 端口抛错按未知处理，不得吞成兼容 (3.583666ms)
+✔ A-12 只增 audit_events，六个业务表行数不变 (3.796042ms)
+✔ 审计写失败时抛错且零新增事件 (3.485708ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.630542ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.524334ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.417875ms)
+✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.310416ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.270917ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.148125ms)
+✔ 契约 §3.1 首版受支持账户模式集合恰为 spot 与 contract (0.07925ms)
+✔ A-05 账户模式不符按账户级扩散：该账户全部产品一律拒 (0.514875ms)
+✔ A-05 产品级不兼容只影响该产品（同账户两个永续产品：坏的拒、好的仍兼容） (0.108916ms)
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.118584ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.073458ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.107916ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.063958ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.058875ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.047667ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.217ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.246ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.085042ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.095292ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.046541ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.030667ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 34
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.14975
+
+✖ failing tests:
+
+test at test/account-mode-compat-service.test.mjs:285:1
+✖ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (3.447084ms)
+  AssertionError [ERR_ASSERTION]: 返回结论必须与落库事件一致
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:306:12)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+```
+
+## restored run output (tail)
+```
+✔ A-04 差异清单每条含全部要素且不折叠 (0.103083ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.060584ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.058333ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.0445ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.112041ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.109417ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.089666ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.107125ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.046208ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.038125ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 127.050833
+```

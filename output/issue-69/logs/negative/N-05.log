@@ -1,0 +1,102 @@
+# N-05 把账户号拼进 payload
+
+- target: apps/desktop/src/main/account-mode-compat-service.ts
+- expected red: A-07
+- sha256 before mutation: e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 after restore:   e1926ceec81ebee0a9322b4decbe5aed9eb471a17044b4ff598cd70c77b4c916
+- sha256 identical: true
+- git diff after restore (empty): true
+- mutated run exit code: 1
+- red cases: A-07 审计 payload 与前后状态不含账户号明文与凭证值
+- restored run exit code: 0
+- restored red cases: (none)
+
+## mutated run output
+```
+(node:22835) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ A-07 兼容结论写 config.change@live_account_mode_compat (8.423458ms)
+✔ A-07 不兼容结论写 risk.reject 且 reason_code=account_mode_incompatible (4.139375ms)
+✔ A-07/A-10 未知结论写 risk.reject 且 reason_code=unknown_state_reconcile_required (3.662209ms)
+✔ A-15 账户级不受支持时审计为 risk.reject（不得 config.change） (3.914333ms)
+✔ A-16 重放以落库事件为准：不新增审计行、返回首次 event_id、结论由落库 payload 重建 (4.225583ms)
+✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.983084ms)
+✔ A-08 同 request_id 重放不重复落库并返回同一 event_id (3.856083ms)
+✔ A-14 三份 fixture 不含真实账户信息形态 (0.201542ms)
+✔ A-09 端口非白名单成员访问计写调用并抛 trade_invalid_argument (4.421875ms)
+✔ A-09 跨 scope 调用端口抛 trade_scope_violation (3.515208ms)
+✔ A-09 信封 scope 不符时 fail closed（全部产品拒） (3.929875ms)
+✔ A-10 端口抛错按未知处理，不得吞成兼容 (3.865875ms)
+✔ A-12 只增 audit_events，六个业务表行数不变 (3.862375ms)
+✔ 审计写失败时抛错且零新增事件 (3.542167ms)
+✔ 上下文非法时拒绝且不写任何事件 (3.443333ms)
+✔ 服务只接受实盘命名空间，且作用域必须与仓储绑定一致 (6.91975ms)
+✔ A-09 端口「无写方法」类型级断言为 true (0.403583ms)
+✔ 契约 §3.1 支持组合规则表恰为两条且逐字一致 (0.32525ms)
+✔ A-02 账户模式与 required_account_level 不符时差异 scope_dim=account (0.277666ms)
+✔ A-05 账户级不兼容时该账户全部产品不兼容 (0.094625ms)
+✔ 契约 §3.1 首版受支持账户模式集合恰为 spot 与 contract (0.088ms)
+✔ A-05 账户模式不符按账户级扩散：该账户全部产品一律拒 (0.090792ms)
+✔ A-05 产品级不兼容只影响该产品（同账户两个永续产品：坏的拒、好的仍兼容） (0.105792ms)
+✔ A-03 持仓模式与保证金模式逐字段比对，规则为 null 的字段跳过 (0.115167ms)
+✔ A-05 产品级不兼容时该产品 compatible=false 且 reason_code 正确 (0.061542ms)
+✔ A-04 差异清单每条含全部要素且不折叠 (0.111875ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.062ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.058917ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.043333ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.052792ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.075459ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.072458ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.098833ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.044208ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.029333ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 34
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 133.620708
+
+✖ failing tests:
+
+test at test/account-mode-compat-service.test.mjs:323:1
+✖ A-07 审计 payload 与前后状态不含账户号明文与凭证值 (3.983084ms)
+  AssertionError [ERR_ASSERTION]: 审计不得出现账户号明文
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/trade-keel-69-account-mode-compat/apps/desktop/test/account-mode-compat-service.test.mjs:331:16)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+```
+
+## restored run output (tail)
+```
+✔ A-04 差异清单每条含全部要素且不折叠 (0.103041ms)
+✔ A-06 兼容也只读就绪：new_risk_allowed / managed 恒 false (0.057541ms)
+✔ A-10 账户模式未确认时全部产品拒（unknown_state_reconcile_required） (0.053791ms)
+✔ A-10 账户模式缺失时全部产品拒（kind=missing） (0.043625ms)
+✔ A-10 产品字段缺项时按 missing fail closed (0.047958ms)
+✔ A-11 产品类型不在规则表内时 unsupported_product 且该产品拒 (0.061041ms)
+✔ A-09 信封 scope 不符时 fail closed（unknown_state=true） (0.130459ms)
+✔ A-15 账户模式不受支持时账户级独立不兼容（与产品集合是否为空无关） (0.341333ms)
+✔ A-15 账户级兼容且产品集合为空时 compatible=true 且差异为空 (0.070625ms)
+✔ A-10 端口读失败（快照为 null）时按未知处理 (0.052667ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 126.572292
+```

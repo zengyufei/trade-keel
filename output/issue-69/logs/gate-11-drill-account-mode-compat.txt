@@ -1,0 +1,57 @@
+$ sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run drill:account-mode-compat
+(exit code: 0)
+
+
+> trade-keel-desktop@0.1.0 drill:account-mode-compat
+> node scripts/drill-account-mode-compat.mjs
+
+# drill-account-mode-compat
+
+- scope: 实盘/acct#15
+- occurred_at: 2026-12-26T00:00:00Z
+- mode: 只读兼容性核对与差异清单（未联网、未读真实凭证、无写接口）
+
+## 2. 兼容场景
+- 场景数: 2（现货现金交易 / USDT 永续）
+- compatible: true；differences: 空；每个产品 compatible: true
+- 审计: config.change@live_account_mode_compat
+
+## 3. 不兼容场景
+- products: 2（全部 compatible=false）
+- differences: 3（账户级 + 产品级，逐字段）
+- 审计: risk.reject@live_account_mode_compat（account_mode_incompatible）
+
+## 4. 未知场景
+- unknown_state: true；全部产品 compatible=false
+- 审计: risk.reject@live_account_mode_compat（unknown_state_reconcile_required）
+
+## 5. 信封不符场景
+- unknown_state: true；全部产品 compatible=false
+- 审计: risk.reject@live_account_mode_compat（unknown_state_reconcile_required）
+
+## 6. 不支持产品场景
+- differences[0].kind: unsupported_product
+- 该产品 compatible: false
+
+## 7. 账户级不受支持 + 空产品集场景
+- 账户模式: multi_currency_margin / portfolio_margin / other
+- compatible: false；unknown_state: false；products: 空
+- differences: 恰好一条账户级差异（inst_id=null，expected=[spot, contract]）
+- 审计: risk.reject@live_account_mode_compat（account_mode_incompatible）
+
+## 8. 重放一致性场景
+- 首次: config.change（兼容就绪）；重放: 端口改读为不兼容
+- 审计行数不变；返回 event_id 仍为首次事件
+- 返回结论与落库事件一致（compatible: true；differences: 空）
+
+## 9. 审计与落库
+- audit_events: 10（event_id 唯一: true）
+- 业务表行数: positions=0, orders=0, order_intents=0, fills=0, risk_state=0, trading_accounts=0
+- new_risk_allowed: false / managed: false（全部场景）
+
+## 10. 脱敏
+- 检索账户号明文: 5 个证据文件，命中 0
+- 检索凭证形态字面量: 3 类，命中 0
+- 阳性对照命中: 3/3
+
+- conclusion: pass

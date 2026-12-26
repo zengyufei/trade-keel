@@ -1,0 +1,68 @@
+[
+  {
+    "id": "01",
+    "name": "typecheck",
+    "exit_code": 0,
+    "log": "gate-01-typecheck.txt"
+  },
+  {
+    "id": "02",
+    "name": "npm-test",
+    "exit_code": 0,
+    "log": "gate-02-npm-test.txt"
+  },
+  {
+    "id": "03",
+    "name": "scan-ipc",
+    "exit_code": 0,
+    "log": "gate-03-scan-ipc.txt"
+  },
+  {
+    "id": "04",
+    "name": "scan-storage",
+    "exit_code": 0,
+    "log": "gate-04-scan-storage.txt"
+  },
+  {
+    "id": "05",
+    "name": "scan-trade",
+    "exit_code": 0,
+    "log": "gate-05-scan-trade.txt"
+  },
+  {
+    "id": "06",
+    "name": "scan-credential",
+    "exit_code": 0,
+    "log": "gate-06-scan-credential.txt"
+  },
+  {
+    "id": "07",
+    "name": "scan-live",
+    "exit_code": 0,
+    "log": "gate-07-scan-live.txt"
+  },
+  {
+    "id": "08",
+    "name": "scan-safety",
+    "exit_code": 0,
+    "log": "gate-08-scan-safety.txt"
+  },
+  {
+    "id": "09",
+    "name": "scan-compat",
+    "exit_code": 0,
+    "log": "gate-09-scan-compat.txt"
+  },
+  {
+    "id": "10",
+    "name": "evidence-marker",
+    "exit_code": 0,
+    "log": "gate-10-evidence-marker.txt"
+  },
+  {
+    "id": "11",
+    "name": "drill-account-mode-compat",
+    "exit_code": 0,
+    "log": "gate-11-drill-account-mode-compat.txt"
+  }
+]
