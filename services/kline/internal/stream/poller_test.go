@@ -175,6 +175,44 @@ func TestPollerPublishesCandlesAndStatusOnce(t *testing.T) {
 	}
 }
 
+func TestPollerServiceStatusUsesRESTFreshnessBoundaries(t *testing.T) {
+	cases := []struct {
+		name string
+		age  time.Duration
+		want string
+	}{
+		{name: "9999ms healthy", age: 9999 * time.Millisecond, want: contract.HealthHealthy},
+		{name: "10000ms delayed", age: 10 * time.Second, want: contract.HealthDelayed},
+		{name: "29999ms delayed", age: 29999 * time.Millisecond, want: contract.HealthDelayed},
+		{name: "30000ms stale", age: 30 * time.Second, want: contract.HealthStale},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC).Add(tc.age)
+			read := &fakeChangeStore{}
+			read.set([]store.CandleRow{closedRow("2026-12-09T09:00:00Z", 1)})
+			server := NewServer(Options{Retention: 16, Now: func() time.Time { return now }})
+			delivery := &deliveryRecorder{}
+			key := Key{InstID: "BTC-USDT-SWAP", Bar: "1h"}
+			if _, _, err := server.Broker().Subscribe(key, nil, delivery, func(int64) ([]byte, error) { return []byte(`{"op":"subscribed"}`), nil }); err != nil {
+				t.Fatal(err)
+			}
+			delivery.frames = nil
+			poller := NewPoller(PollerOptions{Store: read, Broker: server.Broker(), Channels: []Key{key}, Now: func() time.Time { return now }})
+			if err := poller.Tick(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			status := map[string]any{}
+			if err := json.Unmarshal(delivery.frames[len(delivery.frames)-1], &status); err != nil {
+				t.Fatal(err)
+			}
+			if status["type"] != TypeServiceStatus || status["health"] != tc.want {
+				t.Fatalf("service.status=%v, want health %s", status, tc.want)
+			}
+		})
+	}
+}
+
 func TestPollerReportsGapAsDelayed(t *testing.T) {
 	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	read := &fakeChangeStore{}

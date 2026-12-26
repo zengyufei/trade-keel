@@ -172,7 +172,7 @@ func assertContiguous(t *testing.T, candles []streamclient.Candle, first string,
 // order of section 9.3: the REST backfill first, the cursor subscription
 // second and the merge by candle key and revision last.
 func TestRestoreAfterDisconnectHasNoDuplicateAndNoGap(t *testing.T) {
-	now := time.Date(2026, 12, 9, 10, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T05:00:00Z", 1),
 		closedRow("2026-12-09T06:00:00Z", 1),
@@ -250,7 +250,7 @@ func TestRestoreAfterDisconnectHasNoDuplicateAndNoGap(t *testing.T) {
 // section 9.3: a cursor_expired rejection widens the REST window and the
 // consumer subscribes again without a cursor.
 func TestRestoreWidensTheWindowWhenTheCursorExpired(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 12, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T06:00:00Z", 1),
 		closedRow("2026-12-09T07:00:00Z", 1),
@@ -302,7 +302,7 @@ func TestRestoreWidensTheWindowWhenTheCursorExpired(t *testing.T) {
 // from declaring a channel recovered while the REST window still has a
 // hole.
 func TestRestoreRefusesToResumeWhileTheCoverageHasAGap(t *testing.T) {
-	now := time.Date(2026, 12, 9, 10, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T07:00:00Z", 1),
 		closedRow("2026-12-09T09:00:00Z", 1),
@@ -341,7 +341,7 @@ func TestRestoreRefusesToResumeWhileTheCoverageHasAGap(t *testing.T) {
 // TestRestoreSplitsARangeTooLargeWindow covers the second step of section
 // 9.3: a window the service refuses is split until it is covered.
 func TestRestoreSplitsARangeTooLargeWindow(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 10, 0, 5, 0, time.UTC)
 	rows := []store.CandleRow{
 		closedRow("2026-12-09T06:00:00Z", 1),
 		closedRow("2026-12-09T07:00:00Z", 1),
@@ -377,12 +377,41 @@ func TestRestoreSplitsARangeTooLargeWindow(t *testing.T) {
 	assertContiguous(t, consumer.Store().Candles(h.channel), "2026-12-09T06:00:00Z", 4)
 }
 
+// TestRestoreDoesNotResumeOnDelayedOrStaleHealth covers the contract rule that
+// fresh coverage alone does not permit recovery while REST reports an unhealthy channel.
+func TestRestoreDoesNotResumeOnDelayedOrStaleHealth(t *testing.T) {
+	for _, health := range []string{"delayed", "stale"} {
+		t.Run(health, func(t *testing.T) {
+			now := time.Date(2026, 12, 9, 12, 30, 5, 0, time.UTC)
+			h := newHarness(t, nil, 32, now)
+			ctx := context.Background()
+			stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"contract_version":"kline.contract/v1","request_id":"req-test","generated_at":"2026-12-09T12:30:00Z","query":{"exchange":"okx","category":"SWAP","instId":"BTC-USDT-SWAP","bar":"1h","start":"2026-12-09T10:00:00Z","end":"2026-12-09T12:30:00Z","only_closed":true},"coverage":{"requested_start":"2026-12-09T10:00:00Z","requested_end":"2026-12-09T12:30:00Z","covered_ratio":1,"gaps":[]},"freshness":{"last_closed_open_time":"2026-12-09T11:00:00Z","data_age_ms":` + map[string]string{"delayed": "10000", "stale": "30000"}[health] + `,"health":"` + health + `"},"backfill":{"state":"idle","task_id":null},"candles":[]}`))
+			}))
+			defer stub.Close()
+			consumer := streamclient.New(streamclient.Config{URL: "ws" + strings.TrimPrefix(h.server.URL, "http") + stream.Path, HTTPBaseURL: stub.URL, Timeout: 500 * time.Millisecond, Now: func() time.Time { return now }})
+			if err := consumer.Connect(ctx); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = consumer.Close() }()
+			recovery, err := consumer.Restore(ctx, h.channel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !recovery.CoverageComplete || recovery.Resubscribed || recovery.Health != health || len(recovery.Gaps) != 0 {
+				t.Fatalf("recovery=%+v, want complete coverage, health=%s, no resume", recovery, health)
+			}
+		})
+	}
+}
+
 // TestRestoreDoesNotResumeOnUnavailableHealth covers the contract rule
 // that unavailable is an independent recovery blocker: a channel whose
 // REST window has no gap left still must not be subscribed again when
 // the service reports unavailable.
 func TestRestoreDoesNotResumeOnUnavailableHealth(t *testing.T) {
-	now := time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 12, 0, 5, 0, time.UTC)
 	h := newHarness(t, nil, 32, now)
 	ctx := context.Background()
 	// The stub answers the real REST path of the contract with a window
@@ -425,7 +454,7 @@ func TestRestoreDoesNotResumeOnUnavailableHealth(t *testing.T) {
 // the restore must replay every one of them instead of being closed as a
 // slow consumer.
 func TestRestoreAfterALongDisconnectReplaysEveryEvent(t *testing.T) {
-	now := time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 9, 11, 0, 5, 0, time.UTC)
 	first := time.Date(2026, 12, 9, 5, 0, 0, 0, time.UTC)
 	openTimes := make([]string, 0, 301)
 	for index := 0; index <= 300; index++ {

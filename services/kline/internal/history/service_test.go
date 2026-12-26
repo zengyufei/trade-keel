@@ -218,9 +218,10 @@ func TestQueryReportsTheDataAgeAndTheHealth(t *testing.T) {
 		health string
 		age    int64
 	}{
-		{name: "fresh", now: time.Date(2026, 12, 4, 9, 0, 1, 0, time.UTC), health: contract.HealthHealthy, age: 1000},
-		{name: "delayed", now: time.Date(2026, 12, 4, 9, 0, 15, 0, time.UTC), health: contract.HealthDelayed, age: 15000},
-		{name: "stale", now: time.Date(2026, 12, 4, 9, 0, 45, 0, time.UTC), health: contract.HealthStale, age: 45000},
+		{name: "fresh below delayed threshold", now: time.Date(2026, 12, 4, 9, 0, 9, 999000000, time.UTC), health: contract.HealthHealthy, age: 9999},
+		{name: "delayed at threshold", now: time.Date(2026, 12, 4, 9, 0, 10, 0, time.UTC), health: contract.HealthDelayed, age: 10000},
+		{name: "delayed below stale threshold", now: time.Date(2026, 12, 4, 9, 0, 29, 999000000, time.UTC), health: contract.HealthDelayed, age: 29999},
+		{name: "stale at threshold", now: time.Date(2026, 12, 4, 9, 0, 30, 0, time.UTC), health: contract.HealthStale, age: 30000},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -247,6 +248,21 @@ func TestQueryReportsTheDataAgeAndTheHealth(t *testing.T) {
 				t.Fatalf("the last closed open_time is %v", response.Freshness.LastClosedOpenTime)
 			}
 		})
+	}
+}
+
+func TestQueryIgnoresUnclosedCoverageTailWhenCheckingHealth(t *testing.T) {
+	read := &fakeStore{lastClosed: "2026-12-04T08:00:00Z", lastClosedOK: true}
+	query := request(t, 0)
+	freshness, err := service(read, time.Date(2026, 12, 4, 9, 0, 5, 0, time.UTC)).freshness(
+		context.Background(), query, time.Hour,
+		[]contract.Gap{{From: "2026-12-04T09:00:00Z", To: "2026-12-04T09:30:00Z"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if freshness.Health != contract.HealthHealthy {
+		t.Fatalf("health=%q, want healthy for an unclosed tail gap", freshness.Health)
 	}
 }
 

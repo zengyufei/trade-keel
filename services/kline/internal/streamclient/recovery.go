@@ -307,8 +307,9 @@ func (c *Client) Restore(ctx context.Context, channel Channel) (Recovery, error)
 			recovery.CoverageComplete = false
 			return recovery, nil
 		}
-		if !recovery.CoverageComplete {
-			// A gap stays unresolved, so the channel is not recovered.
+		if !recovery.CoverageComplete || result.Health != "healthy" {
+			// Complete coverage alone is insufficient: data health must be
+			// healthy before the consumer resumes the stream.
 			return recovery, nil
 		}
 		var cursor *int64
