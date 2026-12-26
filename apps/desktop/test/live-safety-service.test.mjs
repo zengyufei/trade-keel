@@ -71,11 +71,33 @@ function countRows(driver) {
   return counts;
 }
 
+/** 端口成功且全部已确认的保护报告。 */
+function confirmedProtection(orders = protectionOrders()) {
+  return { status: 'confirmed', orders };
+}
+
+/** 端口成功但存在未确认保护单。 */
+function unconfirmedProtection() {
+  return {
+    status: 'unconfirmed',
+    orders: [
+      { ...protectionOrders()[0], confirmation: 'unconfirmed' },
+      ...protectionOrders().slice(1),
+    ],
+  };
+}
+
+/** 保护未读到（端口失败 / 返回未知）。 */
+function unreadProtection() {
+  return { status: 'unread', orders: [] };
+}
+
 /** 演练前置：闸门处于 armed，才能证明急停把它切到 disarmed。 */
 function armedHalt() {
   const halt = new LiveHaltControl(SCOPE);
-  const result = halt.reengage(cleanReport(), protectionOrders());
-  assert.equal(result.ok, true);
+  const proposal = halt.propose(cleanReport(), confirmedProtection(), 'reengage');
+  assert.equal(proposal.result.ok, true);
+  halt.commit(proposal);
   assert.equal(halt.armed, true);
   return halt;
 }
@@ -95,19 +117,25 @@ function cleanReport() {
 test('A-05/A-11 急停写 host.toggle 事件且字段齐全', async () => {
   const { driver, repository } = openScope();
   try {
-    const service = serviceFor({ repository, halt: armedHalt() });
+    const halt = armedHalt();
+    const service = serviceFor({ repository, halt });
     const result = await service.toggleHalt({
       actor: ACTOR,
       request_id: 'svc-disengage-1',
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     assert.equal(result.result.ok, true);
     assert.equal(result.result.changed, true);
-    assert.equal(result.result.snapshot.armed, false);
-    assert.equal(result.result.snapshot.new_risk_allowed, false);
+    // R2：结果快照反映切换前；闸门在审计成功后才 commit。
+    assert.equal(result.result.snapshot.armed, true);
+    assert.equal(halt.armed, false, '审计成功后闸门必须 disarmed');
+    const after = halt.snapshot(cleanReport(), confirmedProtection());
+    assert.equal(after.armed, false);
+    assert.equal(after.new_risk_allowed, false);
+    assert.equal(after.new_risk_reason_code, 'risk_trading_disarmed');
     assert.equal(result.audit_event_id, 'host.toggle:svc-disengage-1');
     const rows = events(repository);
     assert.equal(rows.length, 1);
@@ -139,7 +167,7 @@ test('A-06 同一 request_id 重放返回首次结果且不重复落库', async 
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     };
     const first = await service.toggleHalt(input);
     const again = await service.toggleHalt(input);
@@ -164,7 +192,7 @@ test('A-06 不同 request_id 重复急停且已 disarmed 时不新增事件', as
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     const second = await service.toggleHalt({
       actor: ACTOR,
@@ -172,7 +200,7 @@ test('A-06 不同 request_id 重复急停且已 disarmed 时不新增事件', as
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     assert.equal(second.result.ok, true);
     assert.equal(second.result.changed, false);
@@ -194,7 +222,7 @@ test('A-09 未知态解除写 risk.reject 且保持 disarmed', async () => {
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     const rejected = await service.toggleHalt({
       actor: ACTOR,
@@ -202,7 +230,7 @@ test('A-09 未知态解除写 risk.reject 且保持 disarmed', async () => {
       occurred_at: NOW,
       toggle: 'reengage',
       report: buildDrillRecoveryReport(SCOPE, { unknown_state: true, halt_flags: 'none' }),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     assert.equal(rejected.result.ok, false);
     assert.equal(rejected.result.reason_code, 'unknown_state_reconcile_required');
@@ -232,7 +260,7 @@ test('A-09 保护缺口解除写 risk.reject（protection_unconfirmed）', async
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     const rejected = await service.toggleHalt({
       actor: ACTOR,
@@ -244,7 +272,7 @@ test('A-09 保护缺口解除写 risk.reject（protection_unconfirmed）', async
         uncovered_quantity: '0.00000001',
         halt_flags: 'none',
       }),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     assert.equal(rejected.result.ok, false);
     assert.equal(rejected.result.reason_code, 'protection_unconfirmed');
@@ -260,14 +288,15 @@ test('A-09 保护缺口解除写 risk.reject（protection_unconfirmed）', async
 test('A-10 干净报告显式解除写 host.toggle（带 reconcile_reference）', async () => {
   const { driver, repository } = openScope();
   try {
-    const service = serviceFor({ repository });
+    const halt = new LiveHaltControl(SCOPE);
+    const service = serviceFor({ repository, halt });
     await service.toggleHalt({
       actor: ACTOR,
       request_id: 'svc-disengage-5',
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     const requestId = 'svc-reengage-clean-1';
     service.recordReconcile({
@@ -283,13 +312,16 @@ test('A-10 干净报告显式解除写 host.toggle（带 reconcile_reference）'
       occurred_at: NOW,
       toggle: 'reengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     assert.equal(reengaged.result.ok, true);
     assert.equal(reengaged.result.changed, true);
-    assert.equal(reengaged.result.snapshot.armed, true);
-    assert.equal(reengaged.result.snapshot.new_risk_allowed, true);
-    assert.equal(reengaged.result.snapshot.new_risk_reason_code, null);
+    // R2：结果快照反映切换前（disarmed）；commit 后闸门才 armed。
+    assert.equal(reengaged.result.snapshot.armed, false);
+    assert.equal(halt.armed, true, '审计成功后闸门必须 armed');
+    const after = halt.snapshot(cleanReport(), confirmedProtection());
+    assert.equal(after.new_risk_allowed, true);
+    assert.equal(after.new_risk_reason_code, null);
     const row = events(repository).find(event => event.event_id === reengaged.audit_event_id);
     assert.equal(row.action, 'host.toggle');
     assert.equal(row.before_state, JSON.stringify({ armed: false }));
@@ -363,7 +395,7 @@ test('A-12 审计 payload 与前后状态不含账户号明文与凭证值', asy
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     service.recordReconcile({
       actor: ACTOR,
@@ -399,7 +431,7 @@ test('上下文非法时拒绝且不写任何事件', async () => {
             ...bad,
             toggle: 'disengage',
             report: cleanReport(),
-            protections: protectionOrders(),
+            protection: confirmedProtection(),
           }),
         error => error?.code === 'trade_invalid_argument',
       );
@@ -437,11 +469,12 @@ test('服务只接受实盘命名空间，且保护快照缺省为空', async ()
   const live = openScope();
   try {
     const service = serviceFor({ repository: live.repository });
-    assert.deepEqual(await service.protectionSnapshot(), []);
+    assert.deepEqual(await service.protectionSnapshot(), { status: 'unread', orders: [] });
     const port = createStaticProtectionPort(SCOPE, protectionOrders(), NOW);
     const withPort = serviceFor({ repository: live.repository, protectionPort: port });
     const snapshot = await withPort.protectionSnapshot();
-    assert.equal(snapshot.length, protectionOrders().length);
+    assert.equal(snapshot.status, 'confirmed');
+    assert.equal(snapshot.orders.length, protectionOrders().length);
     assert.equal(port.stats.write_calls, 0);
     assert.equal(port.stats.query_calls, 1);
     live.driver.close();
@@ -450,22 +483,181 @@ test('服务只接受实盘命名空间，且保护快照缺省为空', async ()
   }
 });
 
-test('toggleHalt 拒绝非数组保护快照', async () => {
+test('A-15 端口抛错 / 返回未知时保护快照为 unread 且不上抛', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const throwingPort = {
+      name: 'throwing-protection-port',
+      writable: false,
+      queryProtectionOrders: () => Promise.reject(new Error('read failed')),
+    };
+    const failing = new LiveSafetyService({ repository, protectionPort: throwingPort });
+    const unread = await failing.protectionSnapshot();
+    assert.deepEqual(unread, { status: 'unread', orders: [] });
+
+    const malformedPort = {
+      name: 'malformed-protection-port',
+      writable: false,
+      queryProtectionOrders: () => Promise.resolve({ mode: SCOPE.mode, entities: 'nope' }),
+    };
+    const malformed = new LiveSafetyService({ repository, protectionPort: malformedPort });
+    assert.deepEqual(await malformed.protectionSnapshot(), { status: 'unread', orders: [] });
+
+    const unconfirmedOrders = unconfirmedProtection().orders;
+    const unconfirmedPort = createStaticProtectionPort(SCOPE, unconfirmedOrders, NOW);
+    const unconfirmed = new LiveSafetyService({ repository, protectionPort: unconfirmedPort });
+    const report = await unconfirmed.protectionSnapshot();
+    assert.equal(report.status, 'unconfirmed');
+    assert.equal(report.orders.length, unconfirmedOrders.length);
+    assert.equal(unconfirmedPort.stats.write_calls, 0);
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
+test('A-15 armed + clean 报告时保护未读 / 未确认一律拒新增风险', () => {
+  const halt = armedHalt();
+  const report = cleanReport();
+  const unread = halt.snapshot(report, unreadProtection());
+  assert.equal(unread.armed, true);
+  assert.equal(unread.new_risk_allowed, false);
+  assert.equal(unread.new_risk_reason_code, 'protection_unconfirmed');
+  assert.equal(unread.protection_confirmed, false);
+  const unconfirmed = halt.snapshot(report, unconfirmedProtection());
+  assert.equal(unconfirmed.armed, true);
+  assert.equal(unconfirmed.new_risk_allowed, false);
+  assert.equal(unconfirmed.new_risk_reason_code, 'protection_unconfirmed');
+  assert.equal(unconfirmed.protection_confirmed, false);
+});
+
+test('A-15 保护未读 / 未确认时 reengage 被拒、写 risk.reject 且不 arm', async () => {
   const { driver, repository } = openScope();
   try {
     const service = serviceFor({ repository });
-    await assert.rejects(
-      () =>
-        service.toggleHalt({
-          actor: ACTOR,
-          request_id: 'svc-bad-protections',
-          occurred_at: NOW,
-          toggle: 'disengage',
-          report: cleanReport(),
-          protections: 'not-an-array',
-        }),
-      error => error?.code === 'trade_invalid_argument',
-    );
+    for (const [index, protection] of [unreadProtection(), unconfirmedProtection()].entries()) {
+      const rejected = await service.toggleHalt({
+        actor: ACTOR,
+        request_id: `svc-reengage-protection-${index}`,
+        occurred_at: NOW,
+        toggle: 'reengage',
+        report: cleanReport(),
+        protection,
+      });
+      assert.equal(rejected.result.ok, false);
+      assert.equal(rejected.result.reason_code, 'protection_unconfirmed');
+      assert.equal(rejected.result.snapshot.armed, false);
+      assert.equal(rejected.result.snapshot.protection_confirmed, false);
+      const row = events(repository).find(event => event.event_id === rejected.audit_event_id);
+      assert.ok(row);
+      assert.equal(row.action, 'risk.reject');
+      assert.equal(row.reason_code, 'protection_unconfirmed');
+    }
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
+test('A-16 审计失败时 disengage 不改闸门且零新增事件', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const halt = armedHalt();
+    const service = serviceFor({ repository, halt });
+    const original = repository.appendAuditEvent.bind(repository);
+    repository.appendAuditEvent = () => {
+      throw new Error('audit write failed');
+    };
+    try {
+      await assert.rejects(
+        () =>
+          service.toggleHalt({
+            actor: ACTOR,
+            request_id: 'svc-audit-fail-disengage',
+            occurred_at: NOW,
+            toggle: 'disengage',
+            report: cleanReport(),
+            protection: confirmedProtection(),
+          }),
+        /audit write failed/,
+      );
+    } finally {
+      repository.appendAuditEvent = original;
+    }
+    assert.equal(halt.armed, true, '审计失败不得改变闸门（保持 armed）');
+    assert.equal(events(repository).length, 0, '审计失败不得留下任何事件');
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
+test('A-16 审计失败时 reengage 不改闸门且零新增事件', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const halt = new LiveHaltControl(SCOPE);
+    const service = serviceFor({ repository, halt });
+    const blank = await service.toggleHalt({
+      actor: ACTOR,
+      request_id: 'svc-audit-fail-blank',
+      occurred_at: NOW,
+      toggle: 'disengage',
+      report: cleanReport(),
+      protection: confirmedProtection(),
+    });
+    assert.equal(blank.result.changed, false);
+    assert.equal(events(repository).length, 0);
+    assert.equal(halt.armed, false);
+
+    const original = repository.appendAuditEvent.bind(repository);
+    repository.appendAuditEvent = () => {
+      throw new Error('audit write failed');
+    };
+    try {
+      await assert.rejects(
+        () =>
+          service.toggleHalt({
+            actor: ACTOR,
+            request_id: 'svc-audit-fail-reengage',
+            occurred_at: NOW,
+            toggle: 'reengage',
+            report: cleanReport(),
+            protection: confirmedProtection(),
+          }),
+        /audit write failed/,
+      );
+    } finally {
+      repository.appendAuditEvent = original;
+    }
+    assert.equal(halt.armed, false, '审计失败不得改变闸门（保持 disarmed）');
+    assert.equal(events(repository).length, 0, '审计失败不得留下任何事件');
+    driver.close();
+  } finally {
+    // no-op
+  }
+});
+
+test('toggleHalt 拒绝非法保护报告', async () => {
+  const { driver, repository } = openScope();
+  try {
+    const service = serviceFor({ repository });
+    for (const protection of [
+      { status: 'confirmed', orders: 'not-an-array' },
+      { status: 'unknown', orders: [] },
+    ]) {
+      await assert.rejects(
+        () =>
+          service.toggleHalt({
+            actor: ACTOR,
+            request_id: 'svc-bad-protection',
+            occurred_at: NOW,
+            toggle: 'disengage',
+            report: cleanReport(),
+            protection,
+          }),
+        error => error?.code === 'trade_invalid_argument',
+      );
+    }
     assert.equal(events(repository).length, 0);
     driver.close();
   } finally {
@@ -484,7 +676,7 @@ test('A-13（服务层）只增 audit_events，六个业务表行数不变', asy
       occurred_at: NOW,
       toggle: 'disengage',
       report: cleanReport(),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     await service.toggleHalt({
       actor: ACTOR,
@@ -492,7 +684,7 @@ test('A-13（服务层）只增 audit_events，六个业务表行数不变', asy
       occurred_at: NOW,
       toggle: 'reengage',
       report: buildDrillRecoveryReport(SCOPE, { unknown_state: true, halt_flags: 'none' }),
-      protections: protectionOrders(),
+      protection: confirmedProtection(),
     });
     service.recordReconcile({
       actor: ACTOR,

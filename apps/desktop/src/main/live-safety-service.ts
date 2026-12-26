@@ -33,6 +33,7 @@ import {
   type LiveHaltResult,
   type LiveProtectionOrder,
   type LiveProtectionReadOnlyPort,
+  type LiveProtectionReport,
 } from '../trade/live-safety';
 import {
   runLiveSync,
@@ -129,6 +130,24 @@ function assertContext(context: LiveSafetyContext): void {
   }
 }
 
+/** 校验保护报告形态（与领域层同口径，避免把未知结论当成已确认）。 */
+function assertProtectionInput(protection: LiveProtectionReport): void {
+  if (typeof protection !== 'object' || protection === null || !Array.isArray(protection.orders)) {
+    throw new TradeError('trade_invalid_argument', '保护报告必须包含只读保护单数组', {
+      field: 'protection',
+    });
+  }
+  if (
+    protection.status !== 'confirmed' &&
+    protection.status !== 'unconfirmed' &&
+    protection.status !== 'unread'
+  ) {
+    throw new TradeError('trade_invalid_argument', '保护报告结论不可识别', {
+      field: 'protection.status',
+    });
+  }
+}
+
 /** 按需读取 `live` 槽三字段值（只在内存中流转，不落盘、不进日志）。 */
 function readLiveProfileValues(profilePath: string): readonly string[] {
   if (typeof profilePath !== 'string' || profilePath.trim() === '') {
@@ -201,50 +220,65 @@ export class LiveSafetyService {
     return this.boundScope;
   }
 
-  /** 只读保护快照；没有装配端口时返回空（按未确认 fail-closed）。 */
-  async protectionSnapshot(): Promise<readonly LiveProtectionOrder[]> {
+  /**
+   * 只读保护快照（R2）。
+   *
+   * 端口抛错 / 返回未知 → `{status:'unread', orders:[]}`，**不上抛**；只有端口成功
+   * 且全部保护单 `confirmation==='confirmed'` 才给 `confirmed`，否则 `unconfirmed`。
+   * 结论交给闸门 fail-closed 判定。
+   */
+  async protectionSnapshot(): Promise<LiveProtectionReport> {
     const port = this.protectionPort;
-    if (port === undefined) return [];
-    const snapshot = await port.queryProtectionOrders(this.boundScope);
-    return snapshot.entities.map(order => ({ ...order }));
+    if (port === undefined) return { status: 'unread', orders: [] };
+    let entities: unknown;
+    try {
+      const snapshot = await port.queryProtectionOrders(this.boundScope);
+      entities =
+        typeof snapshot === 'object' && snapshot !== null ? snapshot.entities : undefined;
+    } catch {
+      return { status: 'unread', orders: [] };
+    }
+    if (!Array.isArray(entities)) return { status: 'unread', orders: [] };
+    const orders: readonly LiveProtectionOrder[] = (
+      entities as readonly LiveProtectionOrder[]
+    ).map(order => ({ ...order }));
+    const confirmed =
+      orders.length > 0 &&
+      orders.every(order => order.confirmation === 'confirmed');
+    return { status: confirmed ? 'confirmed' : 'unconfirmed', orders };
   }
 
   /**
-   * 人工急停 / 解除。
+   * 人工急停 / 解除（R2 顺序：propose → 写审计 → 审计成功后 commit）。
    *
-   * - `ok:true && changed:true` → 写一条 `host.toggle` 事件；
+   * - `ok:true && changed:true` → 写一条 `host.toggle` 事件，成功后才改闸门；
    * - `ok:true && changed:false` → 不写事件（幂等：状态未变），`audit_event_id` 为空串；
-   * - `ok:false` → 写一条 `risk.reject` 事件（fail-closed），闸门保持 disarmed。
+   * - `ok:false` → 写一条 `risk.reject` 事件（fail-closed），闸门保持调用前状态。
    *
-   * 同一 `request_id` 重放：返回首次事件并重建首次结论，不重复落库。
+   * 审计抛错时**不 commit**、闸门保持原状并整体重抛；同一 `request_id` 重放返回
+   * 首次事件与结论，不重复落库。
    */
   async toggleHalt(
     input: LiveSafetyContext & {
       toggle: HaltToggle;
       report: RecoveryReport;
-      protections: readonly LiveProtectionOrder[];
+      protection: LiveProtectionReport;
     },
   ): Promise<{ result: LiveHaltResult; audit_event_id: string }> {
     assertContext(input);
     if (input.toggle !== 'disengage' && input.toggle !== 'reengage') {
       throw new TradeError('trade_invalid_argument', '未知闸门切换方向', { field: 'toggle' });
     }
-    if (!Array.isArray(input.protections)) {
-      throw new TradeError('trade_invalid_argument', '保护快照必须是数组', {
-        field: 'protections',
-      });
-    }
+    assertProtectionInput(input.protection);
     const scope = this.boundScope;
     const replay = this.findPriorHaltEvent(input.request_id);
     if (replay !== undefined) {
-      const result = this.rebuildHaltResult(replay, input.report, input.protections);
+      const result = this.rebuildHaltResult(replay, input.report, input.protection);
       return { result, audit_event_id: replay.event_id };
     }
 
-    const result =
-      input.toggle === 'disengage'
-        ? this.halt.disengage(input.report, input.protections)
-        : this.halt.reengage(input.report, input.protections);
+    const proposal = this.halt.propose(input.report, input.protection, input.toggle);
+    const result = proposal.result;
 
     if (!result.ok) {
       const eventId = `risk.reject:halt:${input.request_id}`;
@@ -261,9 +295,11 @@ export class LiveSafetyService {
         reason_code: result.reason_code,
         payload: JSON.stringify({ kind: 'manual_halt', toggle: 'reengage' }),
       });
+      this.halt.commit(proposal);
       return { result, audit_event_id: eventId };
     }
     if (!result.changed) {
+      this.halt.commit(proposal);
       return { result, audit_event_id: '' };
     }
 
@@ -291,6 +327,7 @@ export class LiveSafetyService {
             },
       ),
     });
+    this.halt.commit(proposal);
     return { result, audit_event_id: eventId };
   }
 
@@ -476,9 +513,9 @@ export class LiveSafetyService {
   private rebuildHaltResult(
     event: AuditEventRow,
     report: RecoveryReport,
-    protections: readonly LiveProtectionOrder[],
+    protection: LiveProtectionReport,
   ): LiveHaltResult {
-    const snapshot = this.halt.snapshot(report, protections);
+    const snapshot = this.halt.snapshot(report, protection);
     if (event.action === 'host.toggle') {
       return { ok: true, changed: false, snapshot };
     }
