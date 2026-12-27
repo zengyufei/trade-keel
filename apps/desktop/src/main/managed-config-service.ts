@@ -159,6 +159,24 @@ function inputContentSignature(input: Record<string, unknown>): string {
   ]);
 }
 
+/** 从既有审计 `payload` 取 `kind`；不可解析返回 `null`。 */
+function auditPayloadKind(payload: string | null): string | null {
+  if (payload === null) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || !('kind' in parsed)) {
+    return null;
+  }
+  const kind = (parsed as Record<string, unknown>).kind;
+  return typeof kind === 'string' ? kind : null;
+}
+
 /** 从既有审计 `after_state` 取同一签名；不可解析返回 `null`（按「内容不同」处理）。 */
 function auditContentSignature(afterState: string | null): string | null {
   if (afterState === null) {
@@ -324,10 +342,17 @@ export class ManagedConfigService {
         ACTION,
         CONFIRMATION_ENTITY_TYPE,
       );
+      this.assertRequestKind(prior, 'managed_confirmation', input.request_id);
       if (prior !== undefined) {
+        // 同 kind 重放：仅当确认行仍属该 request_id 才返回原结果；配置写入已删行
+        // 或已被后续确认覆盖时状态已前移，必须换新 request_id。
         const existing = this.store.readConfirmation();
-        const digest = existing?.config_digest ?? this.currentDigest() ?? '';
-        return { audit_event_id: prior.event_id, digest };
+        if (existing === null || existing.request_id !== input.request_id) {
+          throw new TradeError('trade_duplicate_id', '同 request_id 的确认已失效，需新的 request_id', {
+            request_id: input.request_id,
+          });
+        }
+        return { audit_event_id: prior.event_id, digest: existing.config_digest };
       }
 
       const record = this.store.read();
@@ -374,7 +399,14 @@ export class ManagedConfigService {
         ACTION,
         CONFIRMATION_ENTITY_TYPE,
       );
+      this.assertRequestKind(prior, 'managed_confirmation_revoke', input.request_id);
       if (prior !== undefined) {
+        // 同 kind 重放：仅当确认行仍不存在才返回原结果；之后又有新确认时不得删除它。
+        if (this.store.readConfirmation() !== null) {
+          throw new TradeError('trade_duplicate_id', '撤销后已出现新确认，需新的 request_id', {
+            request_id: input.request_id,
+          });
+        }
         return { audit_event_id: prior.event_id };
       }
 
@@ -412,6 +444,18 @@ export class ManagedConfigService {
     const at = this.now();
     this.assertContextTime(at, 'now');
     return this.repository.writeTransaction(() => {
+      const prior = this.repository.findAuditEventByRequest(
+        this.scope,
+        input.request_id,
+        ACTION,
+        CONFIRMATION_ENTITY_TYPE,
+      );
+      this.assertRequestKind(prior, 'managed_confirmation_consume', input.request_id);
+      if (prior !== undefined) {
+        // 同 kind 重放：已消费成功过，按不可用返回、零新增审计（不抛）。
+        return { ok: false as const, reason: 'managed_confirmation_unavailable' as const };
+      }
+
       const record = this.store.read();
       const whitelist = this.store.listWhitelist();
       const completeness = evaluateManagedConfigCompleteness(record, whitelist);
@@ -448,6 +492,22 @@ export class ManagedConfigService {
       });
       return { ok: true as const, audit_event_id: eventId };
     });
+  }
+
+  /** 确认类入口守卫：同一 request_id 只能用于同一种确认类操作（按 `payload.kind` 隔离）。 */
+  private assertRequestKind(
+    prior: AuditEventRow | undefined,
+    expectedKind: string,
+    requestId: string,
+  ): void {
+    if (prior === undefined) {
+      return;
+    }
+    if (auditPayloadKind(prior.payload) !== expectedKind) {
+      throw new TradeError('trade_duplicate_id', '同 request_id 已用于不同的确认类操作', {
+        request_id: requestId,
+      });
+    }
   }
 
   private entityId(): string {
@@ -516,19 +576,6 @@ export class ManagedConfigService {
       return null;
     }
     return null;
-  }
-
-  private currentDigest(): string | null {
-    const record = this.store.read();
-    if (record === null) {
-      return null;
-    }
-    const whitelist = this.store.listWhitelist();
-    const completeness = evaluateManagedConfigCompleteness(record, whitelist);
-    if (!completeness.complete) {
-      return null;
-    }
-    return managedConfigDigest(canonicalManagedConfigText(record, whitelist));
   }
 
   private appendAudit(input: Omit<AuditEventRow, keyof TradeScope>): void {

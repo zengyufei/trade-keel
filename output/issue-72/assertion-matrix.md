@@ -21,3 +21,14 @@
 | 单一真值源（白名单） | `:765 白名单只有 instrument_authorizations 一张表` | sqlite_master 中无第二张 whitelist/authorization 表 |
 | MC-11 审计失败回滚 | `:794 配置/确认/撤销/消费四路径整体回滚，修复后重试成功` | 注入审计失败后四路径状态与审计均不变；解除注入后重试成功 |
 | MC-12 迁移 v8 | `:855 up 两表 0 行、LATEST=8、down 空表可回滚、有行整版本回滚` | LATEST=8、名称 `008_managed_live_config`；空表 down 到 7 后可重升 [8]；任一表有行时 down 报错且库不变（配置行、确认行两例） |
+
+## R-72-1 补充守卫（ArchBot 裁定 msg_347fbc04d93f，MC 之外）
+
+| 条款 | 测试 | 观测点 |
+| --- | --- | --- |
+| 跨 kind 守卫（confirm→revoke） | `:941 confirm 后同 request_id revoke 抛 trade_duplicate_id、确认行与审计零变化` | 抛 `trade_duplicate_id`；确认行 `request_id` 不变；config / confirmation / 审计计数与调用前完全一致 |
+| 跨 kind 守卫（confirm→consume） | `:957 confirm 后同 request_id consume 抛 trade_duplicate_id、零消费标记与零消费审计` | 抛 `trade_duplicate_id`；`consumed_at` 仍 NULL；消费审计 0；状态整体不变 |
+| confirm 重放需行仍属该 request_id | `:973 配置改写删确认行后 confirm 同 request_id 重放抛 trade_duplicate_id、零写` | 配置改写删除确认行后再重放 → `trade_duplicate_id`；配置/确认/审计状态不变、确认行仍缺失 |
+| revoke 重放遇新确认 | `:993 revoke 后新 confirm 再用旧 revoke request_id 抛 trade_duplicate_id、新确认保留` | 抛 `trade_duplicate_id`；新确认行（Y）保留且各计数不变 |
+
+偏差 2 已知上限（`latestConfirmationKind` 仅看 `listAuditEvents(limit:1000)` 升序窗口、超限退化为 `missing`，仍 fail-closed）已在 README 偏差节并列记录；不改代码。

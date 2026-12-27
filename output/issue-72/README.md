@@ -51,8 +51,20 @@
 | scan:recovery | 0 | `logs/scan_recovery.log` |
 | drill:recovery | 0 | `logs/drill_recovery.log` |
 
-`npm test` 实测：tests 1194 / pass 1194 / fail 0 / skipped 0（基线为 1177，新增 17 条即本切片测试）。
+`npm test` 实测：tests 1198 / pass 1198 / fail 0 / skipped 0（基线 `1ce76b01` 为 1194，本修复新增 4 条 R-72-1；首切片 1177 + 17）。
 `npm test` 自身内含 build + `node --test test/*.test.mjs` + scan:ipc + scan:storage + scan:trade。
+
+## R-72-1 补充守卫（ArchBot 裁定 msg_347fbc04d93f）
+
+确认类入口（`confirm` / `revoke` / `consume`）在做任何动作前，先按同一 `request_id` 查 `managed_config_confirmation` 审计并解析 `payload.kind`：
+
+- 已有行且 `kind ≠ 本次操作 kind` → 抛 `trade_duplicate_id`，零写、不删确认行、不写审计。
+- `confirm` 同 kind 重放：确认行存在且 `request_id` 匹配 → 返回原 event 与该行 `config_digest`（有效期口径取该行）；行已被配置写入删除或被后续确认覆盖 → `trade_duplicate_id`。
+- `revoke` 同 kind 重放：确认行不存在 → 返回原结果；之后又有新确认 → `trade_duplicate_id`，不删除新行。
+- `consume` 同 kind 重放：返回 `ok:false` + `managed_confirmation_unavailable`，零新增审计（不抛，沿用偏差 3）。
+- `setConfig` 判重不变。
+
+四例见 `assertion-matrix.md` 的 R-72-1 行；属 MC 之外的补充守卫，不改变 MC-01…MC-12 语义。
 
 ## 未核实项
 
@@ -62,5 +74,5 @@
 ## 已声明偏差
 
 1. **`trade-migration.test.mjs` 第 238 行**（`revertedVersions [7,6,5,4] → [8,7,6,5,4]`）：属 v1.2 §5 授权的同类机械改动（版本列表），但未逐行列入契约枚举。按同类机械改动处理并在此单列声明。
-2. **撤销（revoked）语义**：`revoke` 删除确认行后，行缺失本身无法区分「撤销过」与「从未确认」。实现改为读最近一条 `managed_config_confirmation` 审计的 `payload.kind`：`managed_confirmation_revoke` → `revoked`，否则 `missing`。两者都 fail-closed，仅对外原因码不同。
+2. **撤销（revoked）语义**：`revoke` 删除确认行后，行缺失本身无法区分「撤销过」与「从未确认」。实现改为读最近一条 `managed_config_confirmation` 审计的 `payload.kind`：`managed_confirmation_revoke` → `revoked`，否则 `missing`。两者都 fail-closed，仅对外原因码不同。**已知上限**：`latestConfirmationKind` 走 `listAuditEvents(limit:1000)`（时间升序），只取窗口内末条；确认类审计累计超过 1000 条时可能读不到真正的最新 kind，`confirmation_reason` 退化为 `missing`——仍 fail-closed，不影响有效性判定。
 3. **`consume` 不做 request_id 重放**：为满足 MC-08「同一确认并发消费唯一赢家」，消费路径始终执行带 `consumed_at IS NULL` 的原子 UPDATE，不按 request_id 返回旧结果；重复消费按不可用原因 fail-closed。`setConfig` / `confirm` / `revoke` 保持 request_id 幂等。

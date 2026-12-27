@@ -1,9 +1,7 @@
+# R-72-1 全量门禁重跑（无网络沙箱）
 build rc=0
 typecheck rc=0
 test rc=0
-scan:ipc rc=0
-scan:storage rc=0
-scan:trade rc=0
 scan:credential rc=0
 scan:live rc=0
 scan:safety rc=0

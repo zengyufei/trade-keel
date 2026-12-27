@@ -933,3 +933,77 @@ test('#72 MC-12 迁移 v8：up 两表 0 行、LATEST=8、down 空表可回滚、
   assert.equal(emptyDown.to, 7);
   driver.close();
 });
+
+/* -------------------------------------------------------------------------- */
+/* R-72-1 确认类 request_id 按 payload.kind 隔离（ArchBot 裁定 msg_347fbc04d93f） */
+/* -------------------------------------------------------------------------- */
+
+test('#72 R-72-1 confirm 后同 request_id revoke 抛 trade_duplicate_id、确认行与审计零变化', () => {
+  const { driver, scope, service } = setup('r72-1-confirm-revoke');
+  const requestId = 'req-r72-1-confirm-then-revoke';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-confirm-revoke') });
+  service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' });
+
+  const before = stateOf(driver, scope);
+  assert.throws(
+    () => service.revoke(ctx(requestId)),
+    error => error instanceof TradeError && error.code === 'trade_duplicate_id',
+  );
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope).request_id, requestId);
+  assert.equal(countConsumeAudits(driver, scope), 0);
+});
+
+test('#72 R-72-1 confirm 后同 request_id consume 抛 trade_duplicate_id、零消费标记与零消费审计', () => {
+  const { driver, scope, service } = setup('r72-1-confirm-consume');
+  const requestId = 'req-r72-1-confirm-then-consume';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-confirm-consume') });
+  service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' });
+
+  const before = stateOf(driver, scope);
+  assert.throws(
+    () => service.consume(ctx(requestId)),
+    error => error instanceof TradeError && error.code === 'trade_duplicate_id',
+  );
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope).consumed_at, null);
+  assert.equal(countConsumeAudits(driver, scope), 0);
+});
+
+test('#72 R-72-1 配置改写删确认行后 confirm 同 request_id 重放抛 trade_duplicate_id、零写', () => {
+  const { driver, scope, service } = setup('r72-1-confirm-stale');
+  const requestId = 'req-r72-1-confirm-stale';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-stale-1') });
+  service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' });
+  service.setConfig({
+    ...BASE_INPUT,
+    reserve_ratio: '0.20000000',
+    ...ctx('req-r72-1-set-stale-2'),
+  });
+
+  const before = stateOf(driver, scope);
+  assert.throws(
+    () => service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' }),
+    error => error instanceof TradeError && error.code === 'trade_duplicate_id',
+  );
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope), null);
+});
+
+test('#72 R-72-1 revoke 后新 confirm 再用旧 revoke request_id 抛 trade_duplicate_id、新确认保留', () => {
+  const { driver, scope, service } = setup('r72-1-revoke-reconfirm');
+  const revokeRequestId = 'req-r72-1-revoke-replay';
+  const confirmY = 'req-r72-1-confirm-y';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-revoke-reconfirm') });
+  service.confirm({ ...ctx('req-r72-1-confirm-a'), expires_at: '2026-12-28T05:00:00.000Z' });
+  service.revoke(ctx(revokeRequestId));
+  service.confirm({ ...ctx(confirmY), expires_at: '2026-12-28T06:00:00.000Z' });
+
+  const before = stateOf(driver, scope);
+  assert.throws(
+    () => service.revoke(ctx(revokeRequestId)),
+    error => error instanceof TradeError && error.code === 'trade_duplicate_id',
+  );
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope).request_id, confirmY);
+});
