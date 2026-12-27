@@ -1,0 +1,24 @@
+# #68 切片 B 白名单核对（代码提交 6312d7b，父 76e585d2）
+
+$ git diff --numstat 76e585d2baf7c39aa10dc32f589100b75425b4ba 6312d7bd7428c9364e8eb902b9f938d53577b205
+14	4	apps/desktop/src/renderer/renderer.ts
+289	3	apps/desktop/test/renderer-live-health.test.mjs
+
+$ git diff --name-status 76e585d2..6312d7b
+M	apps/desktop/src/renderer/renderer.ts
+M	apps/desktop/test/renderer-live-health.test.mjs
+
+允许清单（任务书四）：
+- apps/desktop/src/renderer/renderer.ts（增量）        → 命中，14+/4−
+- apps/desktop/test/renderer-live-health.test.mjs（增量） → 命中，289+/3−
+- output/issue-68/slice-b/**（新增）                     → 由后续证据提交追加（不改代码）
+
+白名单外文件：0
+删除文件：0
+新增代码文件：0
+
+父链：
+$ git log --format='%H %T %P' -1 6312d7b
+6312d7bd7428c9364e8eb902b9f938d53577b205 13ae5a4711b103380cad5ef422f0185a1ba54718 76e585d2baf7c39aa10dc32f589100b75425b4ba
+$ git rev-list --count 76e585d2..6312d7b      → 1
+$ git rev-list --merges --count 76e585d2..6312d7b → 0

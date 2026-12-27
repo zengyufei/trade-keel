@@ -1,0 +1,146 @@
+✔ V-01 + A-03 + A-01 + A-11：M-1 健康且有对账结果，绿色安全与限定主句同时出现 (1.488875ms)
+✔ V-02 + A-07：M-2 healthy 但无成功对账 ⇒ 强制不绿，主句仍按 level (5.199083ms)
+✔ V-03 + A-04 + A-06 + A-10：M-3 降级显示部分未知、无绿色、历史括注 (0.274791ms)
+✔ V-20：读取中同一帧无绿色元素（data-tone=ok / data-state=ready 均不出现） (0.233542ms)
+✔ A-05 + A-09 + A-10：M-4 未知 · 连接类主句、历史对账时间与括注 (0.342375ms)
+✔ V-06 + A-08：M-5 无成功对账 ⇒ 「本次运行内尚无成功对账记录」且无旧时间串 (0.148791ms)
+✔ A-12：四类告警样张分别出现「连接」「新鲜度」「一致性」「完整性」 (0.470333ms)
+✔ A-13 + A-14 + A-15 + A-16 + V-04：告警条目 diagnostic / detail / entity / occurred_at 原串齐全 (0.194958ms)
+✔ V-14 + V-16：M-9 四个告警 ⇒ 4 个 <li>，逐条平铺、无汇总、无折叠 (0.220625ms)
+✔ V-14：M-1 无告警 ⇒ 0 个 <li>，空态用中性一行而非占位 li (0.177625ms)
+✔ V-07 + A-18 + B-02：M-10 失败态含健康未知 + ipc_internal + 读取时间（本机） (0.194625ms)
+✔ A-18 + A-02c：M-11 参数非法显示 ipc_bad_args，且无任何账户形态 (0.152209ms)
+✔ A-19 + A-02c：M-12 sandbox / demo ⇒ 「当前模式无实盘健康语义」，无账户形态 (0.249416ms)
+✔ A-19：mode=null ⇒ M-10「健康未知」+「模式：未提供」，不含非 live 文案 (0.1115ms)
+✔ V-05(a) + A-02a：M-1…M-9 头部都有 mode 与 account_masked 原串 (3.804375ms)
+✔ A-02b + V-05(b)：全部状态子树文本与全部属性值按 acct_ 正则零命中 (2.381417ms)
+✔ A-02c + V-05(c)：失败态与读取中不出现任何 acct_ 形态（含掩码占位）与旧值 (0.868625ms)
+✔ V-05 全页证据：全页明文命中计数只作证据输出，不进判据 (0.167875ms)
+✔ V-19 + V-20：M-1 → M-13 清空六项旧值，只留读取中主句与徽章，刷新禁用 (0.146834ms)
+✔ V-10：同一视图重复渲染不重播状态区文本；meta 不在 aria-live 状态容器内 (0.183166ms)
+✔ V-17：成功样张 → 失败样张后无绿色安全元素、无成功样张的对账时间文本 (0.119917ms)
+✔ V-08 + V-13：面板子树唯一可聚焦控件为只读刷新按钮，无 form/input/select/textarea/a (2.257125ms)
+✔ A-25 + A-27：面板全部文本无交易动作措辞与确定性禁词 (4.437666ms)
+✔ A-24 + V-12：无相对时间 / 倒计时 / 实时文案 (1.439791ms)
+✔ A-17：不出现 new_risk_allowed / managed 字段名或布尔值，底部边界句存在 (0.16025ms)
+✔ V-15：面板内所有时间串一律形如 YYYY-MM-DDTHH:MM:SSZ (2.592875ms)
+✔ V-15：小数秒展示归一到秒级（UTC 不变、不本地化） (0.125625ms)
+✔ V-11：页面 DOM 顺序 mode-banner → time-gate-panel → live-health-panel → signal-evidence-panel (0.063875ms)
+✔ V-18：面板结构 role=region / aria-labelledby / 标题 tabindex=-1 / 告警 ul 无 aria-live (0.230167ms)
+✔ B-01 + B-02：头部与告警列表为兄弟节点、告警区自身滚动；失败态读取时间独立 (1.117334ms)
+✔ V-21：M-1…M-9 视图态逐字显示 synthetic 来源徽章（图标 + 文案）、限定语与同文案 aria-label (0.829583ms)
+✔ V-21（adapter 对照）：data_source=adapter ⇒「真实只读适配器」 (0.1065ms)
+✔ V-21（不显示）：M-13 / M-10 / M-11 / M-12 / mode=null 均不显示来源徽章与限定语 (0.705708ms)
+✔ V-21：M-1 → M-13 / M-10 清空来源行，不沿用上一次来源（与 R8 同口径） (0.354416ms)
+✔ V-21：来源徽章不引入第二个可聚焦控件（面板内唯一可聚焦控件仍是 #live-health-refresh） (2.237167ms)
+✔ V-21：来源徽章与限定语按 acct_ 形态零命中、无禁词与交易动作词 (0.311ms)
+✔ V-21（结构）：来源行在 panel__head 之后、状态区之前，独立一行且不在状态区内 (0.910625ms)
+✔ V-21 / A-28 样张侧：缺 data_source 或非法值 ⇒ 面板拒绝载荷，不猜来源、不显示徽章 (5.372458ms)
+✔ A-20 + R6 §3.3③：面板源不出现账户 / 请求追踪 / 一致性字段与交易快照锚点 (0.544625ms)
+✔ A-26：面板源不引用任何写通道常量 / 方法，也不调用交易快照读取 (0.095333ms)
+✔ A-22：面板源无 ipcRenderer / contextBridge / 通用 invoke (0.041375ms)
+✔ V-09 + A-21 + A-23：面板源无健康阈值常量、无 setInterval / setTimeout (0.044583ms)
+✔ CSS：新增面板样式只复用既有语义别名，不引入新色值 (0.134667ms)
+✔ 接线：首载一次 / 点击一次 / 可见性一次，共三个触发点（无轮询） (18.194792ms)
+✔ 接线：读取中同帧清空旧值与禁用刷新按钮，返回后恢复 (2.348333ms)
+✔ 接线：失败态 mode 来自页面上已显示的既有模式状态（sandbox ⇒ M-12） (3.182125ms)
+✔ 接线：live 模式的通道失败按 M-10，含 ipc_internal 与读取时刻 (2.224833ms)
+✖ V-01（#68 唤醒）：focus 重拉起步即渲染 loading，同帧清绿且不残留旧值 (2.867625ms)
+✖ V-02（#68 唤醒）：focus 后读到 unknown ⇒ 不显示绿色「安全」 (3.589667ms)
+✖ V-03（#68 唤醒）：focus 后读到 healthy ⇒ 可显示绿，data_source 徽章照旧 (2.826166ms)
+✖ V-04（#68 唤醒）：window focus 触发一次重拉；同一帧重复派发仍只算一次 (1.724416ms)
+✖ V-05（#68 唤醒）：focus 后失败（ipc_internal）⇒ 清空绿与旧视图值 (1.485125ms)
+✔ V-06（#68 唤醒）：renderer 源码无 ipcRenderer / 通用 invoke / 通道字面量 / 轮询定时器 (0.348917ms)
+✔ V-06（#68 唤醒）：IPC 通道集合与 LiveHealthView 字段集合均不变 (0.607792ms)
+✔ V-06（#68 唤醒）：测试夹具不自造通道字面量（假桥只经 IPC_CHANNELS） (2.09075ms)
+ℹ tests 55
+ℹ suites 0
+ℹ pass 50
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144.220417
+
+✖ failing tests:
+
+test at test/renderer-live-health.test.mjs:1324:1
+✖ V-01（#68 唤醒）：focus 重拉起步即渲染 loading，同帧清绿且不残留旧值 (2.867625ms)
+  AssertionError [ERR_ASSERTION]: V-01：读取中主句同帧出现
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1335:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/renderer-live-health.test.mjs:1353:1
+✖ V-02（#68 唤醒）：focus 后读到 unknown ⇒ 不显示绿色「安全」 (3.589667ms)
+  AssertionError [ERR_ASSERTION]: V-02：状态区不得为绿色 ok
+      at assertNoGreen (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1320:10)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1359:3)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'ok',
+    expected: 'ok',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/renderer-live-health.test.mjs:1368:1
+✖ V-03（#68 唤醒）：focus 后读到 healthy ⇒ 可显示绿，data_source 徽章照旧 (2.826166ms)
+  AssertionError [ERR_ASSERTION]: V-03：adapter 文案逐字
+  + actual - expected
+  
+  + '◈ 本地合成数据（未接真实交易适配器）'
+  - '◈ 真实只读适配器'
+       ^
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1391:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '◈ 本地合成数据（未接真实交易适配器）',
+    expected: '◈ 真实只读适配器',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/renderer-live-health.test.mjs:1402:1
+✖ V-04（#68 唤醒）：window focus 触发一次重拉；同一帧重复派发仍只算一次 (1.724416ms)
+  AssertionError [ERR_ASSERTION]: V-04：一次 focus 恰好触发一次重拉
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1408:10)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/renderer-live-health.test.mjs:1427:1
+✖ V-05（#68 唤醒）：focus 后失败（ipc_internal）⇒ 清空绿与旧视图值 (1.485125ms)
+  AssertionError [ERR_ASSERTION]: V-05：状态区不得为绿色 ok
+      at assertNoGreen (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1320:10)
+      at TestContext.<anonymous> (file:///Users/Zhuanz1/orca/workspaces/trade-keel/squid/apps/desktop/test/renderer-live-health.test.mjs:1442:3)
+      at async Test.run (node:internal/test_runner/test:1113:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'ok',
+    expected: 'ok',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
