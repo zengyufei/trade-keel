@@ -3,6 +3,8 @@
 - 命令: npm run typecheck
 - 沙箱: sandbox-exec -p '(version 1) (deny network*) (allow default)'
 - 退出码: 0
+- head_sha: 134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd
+- generated_at: 2026-12-27T02:43:45Z
 
 ```text
 

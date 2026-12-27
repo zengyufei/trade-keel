@@ -1,0 +1,73 @@
+# N-09R11 — 来源校验放行（缺省不补也可构造）（切片 A++ / R11 §5 刷新）
+
+- 目标文件: apps/desktop/src/main/live-health-service.ts
+- head_sha: 134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd
+- generated_at: 2026-12-27T02:43:06.839Z
+- 锚点唯一命中: 1
+- 预期变红: A-28 provider 无 source / 非法 source 构造校验
+- 复核状态: BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）
+
+## 注入的变异
+
+```diff
+-     if (
+-       this.provider.source !== 'synthetic' &&
+-       this.provider.source !== 'adapter'
+-     ) {
+-       // 来源必须显式声明（R11 §1.2-3）：不按 name / 模式 / 配置推断，也不兜底。
+-       throw new TradeError('trade_invalid_argument', '健康端口必须声明合法数据来源');
+-     }
++     // 变异：来源校验直接放行（缺省不补、非法不拒）。
++     if (false as boolean) {
++       throw new TradeError('trade_invalid_argument', '健康端口必须声明合法数据来源');
++     }
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 测试计数: tests=28 pass=26 fail=2
+- 变红用例名: A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源 / A-28 provider source 非法 ⇒ 同抛，错误不含来源原值
+
+```text
+✖ A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源 (0.399875ms)
+✖ A-28 provider source 非法 ⇒ 同抛，错误不含来源原值 (0.089458ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 26
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 70.819416
+✖ failing tests:
+✖ A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源 (0.399875ms)
+✖ A-28 provider source 非法 ⇒ 同抛，错误不含来源原值 (0.089458ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5
+- 还原后 sha256: ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5
+- sha256 一致: 是
+- git diff -- apps/desktop/src/main/live-health-service.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 测试计数: tests=28 pass=28 fail=0
+- 失败用例: 无
+
+```text
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.458125
+```
+

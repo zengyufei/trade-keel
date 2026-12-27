@@ -1,9 +1,11 @@
-# N-06 — 告警 detail 拼接原始异常文本（切片 A+ / R9 §2 刷新）
+# N-06 — 告警 detail 拼接原始异常文本（切片 A++ / R11 §5 刷新）
 
 - 目标文件: apps/desktop/src/main/live-health-service.ts
+- head_sha: 134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd
+- generated_at: 2026-12-27T02:43:00.510Z
 - 锚点唯一命中: 1
 - 预期变红: A-03、A-12
-- 复核状态: BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）
+- 复核状态: BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）
 
 ## 注入的变异
 
@@ -31,47 +33,47 @@
 
 - 重建退出码: 0
 - 测试退出码: 1（期望非 0）
-- 测试计数: tests=25 pass=23 fail=2
+- 测试计数: tests=28 pass=26 fail=2
 - 变红用例名: A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 / A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名
 
 ```text
-✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (1.470042ms)
-✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (0.438792ms)
-ℹ tests 25
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (1.667791ms)
+✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (0.480708ms)
+ℹ tests 28
 ℹ suites 0
-ℹ pass 23
+ℹ pass 26
 ℹ fail 2
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 70.900417
+ℹ duration_ms 82.380417
 ✖ failing tests:
-✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (1.470042ms)
-✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (0.438792ms)
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (1.667791ms)
+✖ A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名 (0.480708ms)
 ```
 
 ## 还原证明
 
 - 还原后重建退出码: 0
-- 还原前 sha256: 8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d
-- 还原后 sha256: 8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d
+- 还原前 sha256: ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5
+- 还原后 sha256: ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5
 - sha256 一致: 是
 - git diff -- apps/desktop/src/main/live-health-service.ts: 空（零 diff）
 
 ## 还原后复跑
 
 - 测试退出码: 0（期望 0）
-- 测试计数: tests=25 pass=25 fail=0
+- 测试计数: tests=28 pass=28 fail=0
 - 失败用例: 无
 
 ```text
-ℹ tests 25
+ℹ tests 28
 ℹ suites 0
-ℹ pass 25
+ℹ pass 28
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 69.590333
+ℹ duration_ms 75.834542
 ```
 

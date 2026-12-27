@@ -1,6 +1,6 @@
-# #66 验证记录 — 门禁 14 条、A-01…A-17、N-01…N-09 / MY-01 / MY-02、V 主进程侧
+# #66 验证记录 — 门禁 14 条、A-01…A-28、N-01…N-09 / N-09R11 / MY-01 / MY-02、V 主进程侧
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。逐份实算核对（开工前与收尾各一次）：
+契约版本：**v1 + R2 + … + R10 + R11**（冲突处以 R11 为准；R11 未覆盖的旧条款全部有效）。逐份实算核对（开工前与收尾各一次）：
 
 | 版本 | 行数 | 字节 | sha256 |
 | --- | ---: | ---: | --- |
@@ -13,8 +13,10 @@
 | R7 | 113 | 8328 | `dd3eae31ec6a72e5e29dba4695065c1cbba4394e61bcface91b1a7349324a7b9` |
 | R8 | 72 | 4691 | `43eab4d89df18309ed9ac4e0d970b651bce6fdd91c69424d246548726f85280b` |
 | R9 | 105 | 8279 | `2bcf3660a093b2b5de48f6093a64fda3f15c04bbf7704c2d23a1f790df157deb` |
+| R10 | 63 | 5590 | `91d11f8dff3a90149bd44df9f4446198c054d00020d35d8a8a72d150ef5d8f14` |
+| R11 | 84 | 7600 | `816c7b3c92d1af44ea803892d6bce1798fdf6011c38072d21f584df2d8cf53f0` |
 
-R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值），R9 开切片 A+（生产装配 + 证据刷新），三者均不改切片 A 的代码、docs 三处与既有门禁语义。下表门禁 1–10 为切片 A+ head 复跑实测。
+R7 / R8 / R10 只约束切片 B 设计侧，R9 交付切片 A+（生产装配），R11 交付切片 A++（来源字段、适配器加固与证据更正）；A++ 不改前 10 字段、通道与错误码。
 
 所有命令在 `apps/desktop` 下以 `sandbox-exec -p '(version 1) (deny network*) (allow default)'` 执行。
 
@@ -23,7 +25,7 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | # | 命令 | 通过标准 | 实测退出码 | 实测结果 | 日志 |
 | --- | --- | --- | ---: | --- | --- |
 | 1 | `npm run typecheck` | 0 错误 | **0** | 无输出（`tsc --noEmit` 通过） | `logs/gate-01-typecheck.txt` |
-| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1069 / pass 1069 / fail 0`（v1 1038 → 切片 A 1063 → A+ **+6** 装配用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
+| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1076 / pass 1076 / fail 0`（切片 A+ 1069 → A++ **+7** 用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
 | 3 | `npm run scan:credential` | 0 违规，阳性 3/3 | **0** | 阳性对照 3/3；SQLite 字节扫描命中 0 | `logs/gate-03-scan-credential.txt` |
 | 4 | `npm run scan:live` | 0 违规，阳性 7 | **0** | 阳性对照命中 7 | `logs/gate-04-scan-live.txt` |
 | 5 | `npm run scan:safety` | 0 违规，阳性 14 类 / 22 命中 | **0** | 阳性对照 14 类 / 22 命中 | `logs/gate-05-scan-safety.txt` |
@@ -60,6 +62,7 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | A-15 | `LIVE_HEALTH_PORT_IS_WRITE_FREE === true`（类型级 + 运行时）；健康三文件 0 写接口标识 / 0 凭证读取 / 0 落库调用 | ✅ | 服务层「A-15 端口类型级只读 …」；`scan:health` 零命中；类型级断言由 `npm run typecheck` 覆盖 |
 | A-16（R3 扩到三分支） | 一次评估内告警按 `(category, diagnostic, entity, occurred_at)` 唯一；重复评估不产生重复条目；**覆盖 healthy / degraded / unknown 三分支** | ✅ 三分支 | 领域层「A-16 同一次评估内告警按四元组唯一」；「A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在」；「A-16 三分支（healthy / degraded / unknown）各自告警唯一」；服务层 A-16；事件流 100 上限压力步 |
 | A-17（R3 新增） | 快照已过期 + `unknowns` 含一条同 `diagnostic` + 一条其它 diagnostic ⇒ `snapshot_stale` **只出现一次**（快照级那条），另一条仍逐条；`level='unknown'`；`green_safety_allowed=false` | ✅ | 领域层「A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条」；「A-17 去重互不抑制：快照级 stale 不抑制 #65 的 snapshot_time_invalid 条目」；负向 N-09 命中前一条 |
+| A-28（R11 新增） | 视图白名单恰 11 字段（末尾 `data_source`）；取值仅 `'synthetic' \| 'adapter'`；合成路径 `data_source==='synthetic'`；provider 无 `source`/非法 ⇒ 服务构造抛 `TradeError(trade_invalid_argument)`，经通道回 `ipc_internal` 且不返回视图 | ✅ | `test/live-health-view.test.mjs`「A-28 视图来源字段…」「A-28 视图构造拒绝缺失 / 非法 data_source…」；`test/live-health-service.test.mjs` 三条 A-28；`test/live-health-wiring.test.mjs`「A-28 provider 缺 source / 非法 source…」「A-28 scope getter 加固…」 |
 
 > A-16 的 degraded 分支用例是**合成形态**：`unknowns` 非空而 `unknown_state === false` 在真实 #65 路径上不可达（契约 R3 §2.1 已登记）。用例名显式标注「合成 degraded（真实路径不可达）」，只用于把「绿色安全真值来源 = `level === 'healthy'`」在 degraded 分支钉死。
 
@@ -82,6 +85,8 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 
 **切片 A+ 刷新（R9 §2）**：N-03 / N-06 / N-08 在 A+ head 上重跑（服务层文件 sha256 `8656fe64…`），红/绿集合与 ReviewBot 复跑一致：N-03 红 = A-03 / A-09 / 事件流容量上限 100；N-06 红 = A-03 / A-12；N-08 红 = A-13 / A-15。三条均在还原后验证 sha256 一致、`git diff` 为空，并复跑 `live-health.test.mjs` + `live-health-service.test.mjs` 得到 `tests=25 / pass=25 / fail=0`（服务层单独 9/9 绿）。`generated_at` 与 `review_status` 已随 `negative-summary.json` 更新。
 
+**切片 A++ 刷新（R11 §5）**：服务层加入 `source` 后 sha256 为 `ea16f21e…df95f5`，N-03 / N-06 / N-08 在 A++ head 重跑，红集不变（N-03 = A-03 / A-09 / 事件流容量上限 100；N-06 = A-03 / A-12；N-08 = A-13 / A-15），还原后 `tests=28 / pass=28 / fail=0`（服务层 12/12）。新增来源校验负向 **`N-09R11`**（派单编号 N-09 与既有 R3 N-09 冲突，为不覆盖旧证据而加后缀）：来源校验直接放行 ⇒ A-28 两条构造校验用例变红，还原后全绿、sha256 一致、diff 空。每条 refreshed 记录均带 `head_sha`（A++ 实现提交）与 `generated_at`。
+
 | 编号 | 变异 | 预期变红 | 实测变红用例 | 变红退出码 | 还原后 sha256 一致 | 还原后 `git diff` 空 | 复跑退出码 |
 | --- | --- | --- | --- | ---: | --- | --- | ---: |
 | N-01 | 新鲜度 `>` 改 `>=` | A-05 | A-01、A-05、两条 tracker 用例 | 1 | 是 | 是 | 0 |
@@ -93,6 +98,7 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | N-07 | `green_safety_allowed` 直接取 true | A-02、A-09 | A-02、A-03、A-04、A-07、A-08、A-09 | 1 | 是 | 是 | 0 |
 | N-08 | 健康层写入 `audit_events` | A-13 | A-13、A-15 | 1 | 是 | 是 | 0 |
 | N-09（R3） | 移除快照级新鲜度去重 | A-17 | A-17 去重用例（且仅此一条） | 1 | 是 | 是 | 0 |
+| N-09R11（A++） | 来源校验直接放行（缺省不补、非法不拒） | A-28 构造校验 | A-28 provider 无 source / A-28 provider source 非法（两条） | 1 | 是 | 是 | 0 |
 | MY-01（自查） | 移除 tracker 的跨命名空间守卫 | 命名空间用例 | 「最后成功对账时间按命名空间分别持有，跨命名空间不串用」（且仅此一条） | 1 | 是 | 是 | 0 |
 | MY-02（R3 负向②复跑） | `greenSafetyAllowed` 改为 `level !== 'unknown'` | 合成 degraded 用例 | 「A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在」（且仅此一条） | 1 | 是 | 是 | 0 |
 
@@ -101,7 +107,7 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | 编号 | 目标文件 | 还原前 / 后 sha256 |
 | --- | --- | --- |
 | N-01 / N-02 / N-04 / N-05 / N-07 / N-09 / MY-01 / MY-02 | `src/trade/live-health.ts` | `0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a`（前后一致） |
-| N-03 / N-06 / N-08（A+ 刷新） | `src/main/live-health-service.ts` | `8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d`（前后一致；切片 A 时为 `22b22c61…834c`） |
+| N-03 / N-06 / N-08 / N-09R11（A++ 刷新） | `src/main/live-health-service.ts` | `ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5`（前后一致；A+ 时为 `8656fe64…00e5d`） |
 
 > N-09 / MY-01 / MY-02 的复核状态标注为「BackendBot 自查、ArchBot R3 追认」（见 `negative-summary.json` 的 `review_status` 字段）。
 > 说明：部分变异会让**多于一条** A 断言变红（如 N-01 的 `>=` 连带 A-01）。契约要求「至少一条 A 断言变红」，多于一条不构成放宽；R3 的三条复跑均**只**命中目标用例。
@@ -163,3 +169,31 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | 6 | 异常归一：适配器内的无会话 / 非 live / 构造期 `TradeError` 一律转成 `ipc_internal` | 直接读 `scope` 与调用 `view()` 均抛 `IpcBoundaryError(ipc_internal)`；错误消息 / 堆栈无 `trade_*` 领域码 | ✅ |
 
 结果：`node --test test/live-health-wiring.test.mjs` → `tests 6 / pass 6 / fail 0`；并入全量 `npm test` 后 `tests 1069 / pass 1069 / fail 0`。装配不改清单、不改 docs、不新增错误码；`docs/**` 相对 `608f8c9` 零 diff。
+
+## 10. 切片 A++（R11）：来源字段、适配器加固与证据更正
+
+| 文件 | numstat | 要点 |
+| --- | ---: | --- |
+| `src/main/live-health-service.ts` | +11/−1 | provider 必填 `source`；Exclude 加 `'source'`；构造校验（缺/非法 ⇒ `TradeError('trade_invalid_argument')`）；`view()` 透传 |
+| `src/main/live-health-view.ts` | +22/−0 | 第 11 字段 `data_source`；输入同型；构造校验枚举；末尾透传 |
+| `src/main/live-health-fixture.ts` | +1/−0 | `readonly source = 'synthetic' as const` |
+| `src/main/live-health-wiring.ts` | +6/−1 | `scope` getter try/catch ⇒ `internalError()` |
+| `scripts/scan-live-health-boundary.mjs` | +1/−1 | `PORT_ALLOWED_MEMBERS` 仅加 `'source'`（阳性对照仍用 `placeOrder`，规则 24 类 / 29 命中不变） |
+| `docs/architecture/desktop-ipc-contract.md` | +1/−0 | §10.7 白名单仅追加 `data_source` 一行 |
+| `test/live-health-view.test.mjs` | +29/−1 | 字段 10→11；A-28 两条 |
+| `test/live-health-service.test.mjs` | +58/−0 | A-28 三条（缺/非法 source 构造抛、adapter 透传） |
+| `test/live-health-wiring.test.mjs` | +62/−1 | 字段 10→11；provider 补 `source`；A-28 两条（通道 fail-closed、getter 加固） |
+| `test/host-ipc.test.mjs` | +2/−0 | 字段清单与 fixture 补 `data_source` |
+| `test/preload-contract.test.mjs` | +3/−1 | 字段清单与 fixture 补 `data_source`（R11 §1.5） |
+
+- docs 一行 diff 原文：
+  `+  data_source                  'synthetic' | 'adapter'（数据来源：本地合成 provider / 真实只读适配器；green 只代表该来源链路自身的健康）`
+- A-28 用例（7 条新增）：
+  1. `A-28 视图来源字段：恰 11 字段，synthetic / adapter 两值逐字透传（R11 §1.5）`
+  2. `A-28 视图构造拒绝缺失 / 非法 data_source ⇒ TradeError（trade_invalid_argument）`
+  3. `A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源`
+  4. `A-28 provider source 非法 ⇒ 同抛，错误不含来源原值`
+  5. `A-28 adapter 对照：来源只透传 provider.source，视图 data_source === adapter`
+  6. `A-28 provider 缺 source / 非法 source：经 registerHostIpc 调用 ⇒ ipc_internal，不返回视图`
+  7. `A-28 scope getter 加固：currentScope 抛 TradeError ⇒ port.scope 与通道调用均只得 ipc_internal`
+- 全量结果：`npm test` **1076 / 1076 / 0**（A+ 1069 + 7）。

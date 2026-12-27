@@ -1,6 +1,8 @@
 {
-  "generated_at": "2026-12-27T00:09:08.199Z",
-  "head_note": "service-layer negatives refreshed on slice A+ head",
+  "generated_at": "2026-12-27T02:43:09.983Z",
+  "head_sha": "134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd",
+  "head_note": "service-layer negatives refreshed on slice A++ head (R11 §5)",
+  "file_sha256": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
   "mutations": [
     {
       "id": "N-01",
@@ -42,23 +44,25 @@
       "id": "N-03",
       "title": "provider 抛错被吞成 healthy",
       "file": "apps/desktop/src/main/live-health-service.ts",
+      "head_sha": "134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd",
+      "generated_at": "2026-12-27T02:42:57.138Z",
       "expected_red": "A-03、A-09、事件流容量上限 100",
-      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "review_status": "BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）",
       "red_exit_code": 1,
       "red_tests": [
         "A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案",
         "A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全",
         "事件流容量上限 100：超出丢最旧"
       ],
-      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
-      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_before": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
+      "restore_sha256_after": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
       "restore_sha256_identical": true,
       "restore_git_diff_empty": true,
       "green_exit_code": 0,
       "green_failed_tests": [],
       "green_test_counts": [
-        "tests=25",
-        "pass=25",
+        "tests=28",
+        "pass=28",
         "fail=0"
       ]
     },
@@ -102,22 +106,24 @@
       "id": "N-06",
       "title": "告警 detail 拼接原始异常文本",
       "file": "apps/desktop/src/main/live-health-service.ts",
+      "head_sha": "134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd",
+      "generated_at": "2026-12-27T02:43:00.510Z",
       "expected_red": "A-03、A-12",
-      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "review_status": "BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）",
       "red_exit_code": 1,
       "red_tests": [
         "A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案",
         "A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名"
       ],
-      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
-      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_before": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
+      "restore_sha256_after": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
       "restore_sha256_identical": true,
       "restore_git_diff_empty": true,
       "green_exit_code": 0,
       "green_failed_tests": [],
       "green_test_counts": [
-        "tests=25",
-        "pass=25",
+        "tests=28",
+        "pass=28",
         "fail=0"
       ]
     },
@@ -146,22 +152,24 @@
       "id": "N-08",
       "title": "健康层写入 audit_events",
       "file": "apps/desktop/src/main/live-health-service.ts",
+      "head_sha": "134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd",
+      "generated_at": "2026-12-27T02:43:03.763Z",
       "expected_red": "A-13",
-      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "review_status": "BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）",
       "red_exit_code": 1,
       "red_tests": [
         "A-13 健康层零写入：三文件无任何落库调用标识",
         "A-15 端口类型级只读 + 健康三文件零写接口 / 零凭证读取 / 零落库调用"
       ],
-      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
-      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_before": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
+      "restore_sha256_after": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
       "restore_sha256_identical": true,
       "restore_git_diff_empty": true,
       "green_exit_code": 0,
       "green_failed_tests": [],
       "green_test_counts": [
-        "tests=25",
-        "pass=25",
+        "tests=28",
+        "pass=28",
         "fail=0"
       ]
     },
@@ -215,6 +223,33 @@
       "restore_git_diff_empty": true,
       "green_exit_code": 0,
       "green_failed_tests": []
+    },
+    {
+      "id": "N-09R11",
+      "title": "来源校验放行（缺省不补也可构造）",
+      "file": "apps/desktop/src/main/live-health-service.ts",
+      "head_sha": "134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd",
+      "generated_at": "2026-12-27T02:43:06.839Z",
+      "expected_red": "A-28 provider 无 source / 非法 source 构造校验",
+      "review_status": "BackendBot 自查（切片 A++ / 契约 R11 §5 刷新）",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源",
+        "A-28 provider source 非法 ⇒ 同抛，错误不含来源原值"
+      ],
+      "restore_sha256_before": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
+      "restore_sha256_after": "ea16f21edf0de4534ff7e126dad2a928ba0bb3dd8bf92b65015a3c57e2dd95f5",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": [],
+      "green_test_counts": [
+        "tests=28",
+        "pass=28",
+        "fail=0"
+      ]
     }
-  ]
+  ],
+  "id_note": "派单要求新增 N-09，但 R3 既有 N-09 已占用编号；来源校验负向记为 N-09R11，既有 N-09 原样保留",
+  "evidence_only_note": "A++ 负向记录在实现提交 134c84c 的 head 上跑；证据日志随后以 evidence-only 提交入库"
 }

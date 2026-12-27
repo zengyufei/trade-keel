@@ -1,6 +1,6 @@
 # #66 实现报告 — 实盘只读健康快照、可追踪告警、最后成功对账时间与只读健康视图（REQ-T7-03）
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。开工前与收尾各实算一次行数与 sha256 均相符（v1 520 行 / R2 235 行 / R3 68 行 / R4 117 行 / R5 220 行 / R6 207 行 / R7 113 行 / R8 72 行 / R9 105 行；摘要见 `README.md`）。契约未修改、白名单未私扩：R2 的通道面由 owner 裁定（tracking item 350），R4 授权 docs 三处机械追加，R5 授权测试追加与 §10.7 定稿；R6 仅更正分支名笔误，R7 / R8 只约束切片 B；R9 开切片 **A+**（生产装配 + 证据刷新），授权文件仅三件（见 §1.3）。
+契约版本：**v1 + R2 + … + R10 + R11**（冲突处以 R11 为准；R11 未覆盖的旧条款全部有效）。各版本行数与 sha256 实算相符（v1 520 / R2 235 / R3 68 / R4 117 / R5 220 / R6 207 / R7 113 / R8 72 / R9 105 / R10 63 / R11 84 行；摘要见 `README.md`）。契约未修改、白名单未私扩：R2 的通道面由 owner 裁定（tracking item 350），R4 授权 docs 三处机械追加，R5 授权测试追加与 §10.7 定稿，R9 开切片 A+（生产装配），R11 开切片 A++（来源字段 + 适配器加固 + 证据更正）。
 
 ## 1. 改了什么
 
@@ -46,6 +46,21 @@
 | 24 | `apps/desktop/test/live-health-wiring.test.mjs` | **新增** | R9 §1.4：六条装配用例 |
 
 A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区域（`ipc-boundary.ts`、`ipc-manifest.ts`、`host-ipc.ts`、`src/preload/**`、`src/renderer/**`、`docs/**`）**零 diff**；服务层文件仅在负向复跑时被临时改动并原样还原（sha256 `8656fe64…` 前后一致）。
+
+### 1.4 切片 A++ 数据来源与加固（R11，父 `c240b8ab`）
+
+| # | 文件 | 动作 | 契约条款 |
+| --- | --- | --- | --- |
+| 25 | `apps/desktop/src/main/live-health-service.ts` | provider 加 `source` + Exclude + 构造校验 + `view()` 透传 | R11 §1.2 |
+| 26 | `apps/desktop/src/main/live-health-view.ts` | 第 11 字段 `data_source` + 输入 + 枚举校验 | R11 §1.1 |
+| 27 | `apps/desktop/src/main/live-health-fixture.ts` | `source='synthetic'` | R11 §1.2 |
+| 28 | `apps/desktop/src/main/live-health-wiring.ts` | `scope` getter 全异常归一 | R11 §2.1 |
+| 29 | `apps/desktop/scripts/scan-live-health-boundary.mjs` | `PORT_ALLOWED_MEMBERS` 仅加 `'source'` | R11（ArchBot 授权一行） |
+| 30 | `docs/architecture/desktop-ipc-contract.md` | §10.7 仅追加 `data_source` 一行 | R11 §1.4 |
+| 31 | `apps/desktop/test/**`（5 文件） | 字段 10→11、provider 补 `source`、A-28 五条 + getter 一条 | R11 §1.5 / §2.1 |
+| 32 | `output/issue-66/**` | 证据与负向刷新（A++ 记录、head_sha/时间、措辞更正） | R11 §2.2–§2.4 |
+
+A++ 新增 +7 用例（`npm test` 1069 → **1076**）；docs 仅 `+1/−0`；`src/preload/**`、`src/trade/**`、`renderer`、`contracts`、`package.json` 零 diff。
 
 ## 2. 判定口径落地（逐条）
 
@@ -119,6 +134,13 @@ A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区�
 - **异常归一**：适配器内所有异常（含 `LiveHealthService` 构造抛出的 `TradeError`，如 `trade_scope_violation`）一律转成 `IpcBoundaryError('ipc_internal')`，不让交易领域码经 `toBoundaryError` 暴露到 `live:health`。
 - 只读：无定时器、无订阅、不读写凭证、不联网、零写库；无新增字段 / 错误码 / 通道，不改清单与文档。
 
+### 2.9 数据来源字段（A++ / R11 §1）
+
+- `LiveHealthSnapshotProvider` 必填 `readonly source: 'synthetic' | 'adapter'`；`FakeLiveHealthSnapshotProvider` 为 `'synthetic'`，真实只读适配器（后项）为 `'adapter'`。
+- `LiveHealthService` 构造校验 `source`：缺省 / 非法 ⇒ `TradeError('trade_invalid_argument', '健康端口必须声明合法数据来源')`，**不推断、不兜底**；经 wiring 归一为 `ipc_internal`，通道不返回视图。
+- `LiveHealthView` 末尾追加第 **11** 字段 `data_source`（前 10 字段名称、顺序、语义不变）；`buildLiveHealthView` 校验枚举并原样透传 `provider.source`。
+- 语义：`synthetic` = 本地合成 provider（v1 §6 规则 3，不读凭证、不联网）；`adapter` = 真实只读适配器（后项）；**green 只代表该来源链路自身健康**，不代表真实账户安全。界面来源徽章（R11 §1.3 / V-21）归切片 B。
+
 ## 3. 与契约的对应关系（要点）
 
 | 契约条款 | 落地位置 |
@@ -141,6 +163,11 @@ A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区�
 | R9 §1.4 装配用例 | `test/live-health-wiring.test.mjs`（六条） |
 | R9 §2 负向刷新 | `logs/negative/N-03.log` / `N-06.log` / `N-08.log` + `negative-summary.json` |
 | R9 §3 掩码边界 | `live-health-view.ts`（实现未改）+ `known-issues.md` §9 |
+| R11 §1.1 / §1.2 来源字段 | `live-health-view.ts` / `live-health-service.ts` / `live-health-fixture.ts` |
+| R11 §1.4 文档一行 | `docs/architecture/desktop-ipc-contract.md` §10.7 |
+| R11 §1.5 A-28 | `test/live-health-view.test.mjs` / `live-health-service.test.mjs` / `live-health-wiring.test.mjs` |
+| R11 §2.1 getter 加固 | `live-health-wiring.ts` 的 `scope` getter |
+| R11 §2.2–§2.4 证据更正 | `known-issues.md` §10/§11 + `negative-summary.json` / `gate-*` 的 `head_sha` 与时间 |
 | v1 §10 演练十场景 | `scripts/drill-live-health.mjs` |
 | v1 §11 / R2 §18.7 扫描 | `scripts/scan-live-health-boundary.mjs` |
 | v1 §12 / R3 §1.4–§1.5 / R2 §18.7 A-01…A-17 | 领域层与服务层测试 + `live-health-view.test.mjs` |
@@ -167,6 +194,10 @@ A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区�
 | `test/ipc-boundary.test.mjs` | 新用例段 | `live:health` 的 `args=none` 与参数拒绝（R2 §18.5③） |
 | `test/trade-time-gate-set-ipc.test.mjs` | — | **未修改**（`git diff` 空，hash-object 记录见 `logs/gate-13-ipc-channel.txt`） |
 | `test/live-health-wiring.test.mjs`（A+） | 全文件新增 | R9 §1.4 六条装配用例（无会话 / live 白名单 / 同 scope 复用 / A→B 重建 / sandbox / 异常归一） |
+| `test/live-health-view.test.mjs`（A++） | 字段表 / viewInput / 端到端 + 新增 A-28 两条 | R11 §1.1 / §1.5 |
+| `test/live-health-service.test.mjs`（A++） | 新增 A-28 三条 | R11 §1.2 / §1.5（缺/非法 source 构造抛、adapter 透传） |
+| `test/live-health-wiring.test.mjs`（A++） | 字段表 / provider 补 source + 新增 A-28 两条 | R11 §1.5 / §2.1（通道 fail-closed、getter 加固） |
+| `test/host-ipc.test.mjs` / `test/preload-contract.test.mjs`（A++） | 字段清单与 fixture 补 `data_source` | R11 §1.5（preload 只加字段、不放松既有断言） |
 
 全部为**追加 + 计数同步**：无删除、无 `deepEqual` 降级、无改值、无 `skip`、无排序规避（R5 §1.1 / §1.2）。
 
@@ -188,8 +219,14 @@ A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区�
 | D-12（A+） | 适配器缓存键 | `${mode}|${account_id}` 字符串键，scope 变化即丢弃旧实例 | R9 §1.3.2 / §1.3.3 要求同 scope 复用、跨 scope 不迁移历史；键与 tracker 的命名空间口径一致 |
 | D-13（A+） | `scope` getter 的失败边界 | 只对 `null` 抛 `ipc_internal`；非 live 由 `host-ipc` 既有检查拒绝 | R9 §1.3.1 明确适配器不得把 sandbox / demo 伪装成 live；重复实现拒绝会扩大改动面 |
 | D-14（A+） | 装配用例 4 的构造 | scope B 的 provider 首读抛错，使 B 首拉为 `unknown`、`has=false`、`last=null` | `LiveHealthService.evaluate` 在 healthy 首拉时先记成功再出快照，healthy 首拉本身会得到 `has=true`；要让 R9 §1.3.3「历史不迁移」可观测，必须让 B 首拉非 healthy |
+| D-15（A++） | 视图来源的运行时校验 | `buildLiveHealthView` 内用类型守卫校验 `data_source`，非法抛 `TradeError('trade_invalid_argument')` | 服务构造已校验，但视图是公开构造入口（测试与后续调用可直接构造）；双重防线不让非法值进入视图 |
+| D-16（A++） | 新负向记录编号 | 来源校验负向记为 **`N-09R11`** | 派单要求「新增 N-09」，但 R3 的 N-09（快照去重，`live-health.ts`）已占用编号；覆盖会毁掉既有证据，故加后缀保留两者 |
+| D-17（A++） | `scan:health` 端口成员白名单 | 仅把 `'source'` 加入 `PORT_ALLOWED_MEMBERS`，检查函数与阳性对照不动 | ArchBot 已否 B 方案；规则仍为 24 类 / 29 命中，阳性对照仍用 `placeOrder` |
 
 ## 6. 未验证项（本版不声称）
+
+- **真实只读适配器**：R11 只定义 `data_source='adapter'` 的取值与透传路径；真实 OKX 只读适配器仍未接入（需 owner 授权读真实凭证）。当前生产来源恒为 `'synthetic'`（本地合成 provider）。
+- **来源徽章 / V-21**：界面呈现归切片 B；本包不声称已完成面板徽章。
 
 - **真实 OKX 侧连接健康信号**：本票不引入真实适配器，健康判定完全基于 #65 的只读同步结论与快照级观测时刻。真实侧信号（心跳、连接器状态）映射属后项。
 - **跨重启保持**：进程内存不持久化，重启后 `has_reconcile_result=false`、不给绿色安全。跨重启闸门保持归 #68。
@@ -200,5 +237,5 @@ A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区�
 ## 7. git 动作声明
 
 - 未 push、未建 PR、未合并、未改 `origin/main`、未关 issue。
-- 0 merge 提交；单亲链：切片 A+ 实现 `b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef` ← 切片 A 冻结 head `608f8c9` ← `89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a`。切片 A 共 7 个提交；切片 A+ **追加 3 个**（实现 + 证据 + 门禁记录），不换基线、不折叠历史、不 amend、不 rebase。
+- 切片 A/A+ 已随 PR #230 合入 `origin/main` = `c240b8ab`；切片 A++ 在新分支 `zengyufei/trade-keel-66-slice-b` 上从 `c240b8ab` 追加：实现 `134c84c` + 证据提交 + 门禁记录提交（共 3 个），不 amend / rebase / squash / 换基；旧分支 `zengyufei/trade-keel-66-live-health`（`dcc9769`）未动、未推。
 - 提交只用显式路径 `git add <file>`；`node_modules` 临时软链已删除、未进提交。
