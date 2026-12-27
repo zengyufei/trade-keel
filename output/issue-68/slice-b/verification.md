@@ -125,6 +125,7 @@ merges  0
 ```
 
 代码提交 `6312d7b` 之后再追加 `output/issue-68/slice-b/**` 证据提交（不改代码、不改禁区）。
+**分支最终 tip = 承载本文件的证据提交**（`git log -1`）；代码内容的唯一提交仍是 `6312d7b`（tree `13ae5a47`），二者父链同为 76e585d2 之后、0 merge。
 工作树结束状态：`git status --porcelain` 0 行。
 
 ## 8. 偏差
