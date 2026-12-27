@@ -1297,12 +1297,29 @@ test('MH-11 边界：IPC 仍 13 通道且无托管停机通道，renderer/preloa
 
 test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package.json 相对基线 0 diff', () => {
   const base = 'dd7bc4ed23f68ec671d6a358a2354d8121716608';
+  // 契约 v1.3 §5 合入后判据：以 merge-base(origin/main, HEAD) 为基线
+  let mergeBase;
+  try {
+    mergeBase = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+    }).trim();
+  } catch (error) {
+    throw new Error('无法解析 origin/main 的 merge-base；请先执行 git fetch origin', {
+      cause: error,
+    });
+  }
+  assert.notEqual(mergeBase, '', 'merge-base(origin/main, HEAD) 不得为空');
+
+  // 切片基线必须是 merge-base 的祖先：改动范围未越过切片基线。
+  execFileSync('git', ['merge-base', '--is-ancestor', base, mergeBase], { cwd: projectRoot });
+
   const output = execFileSync(
     'git',
     [
       'diff',
       '--name-only',
-      `${base}..HEAD`,
+      `${mergeBase}..HEAD`,
       '--',
       'src/storage',
       'src/renderer',

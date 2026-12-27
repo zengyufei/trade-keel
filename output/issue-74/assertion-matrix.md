@@ -108,12 +108,14 @@ A  output/issue-74/logs/*.log
 
 （首提交 `b10d21d`，R-74-1 修复追加提交仅改
 `apps/desktop/src/main/live-managed-halt-service.ts`、测试文件与 `output/issue-74/**`；
-以 `git diff --name-status <BASE>..HEAD` 实测为准；除上述白名单外 0 文件。）
+合入 main 后以 `M = git merge-base origin/main HEAD` 为基线（`git diff --name-status <M>..HEAD`）；
+`dd7bc4ed` 仅用于祖先断言。除上述白名单外 0 文件。）
 
 自动化守卫：
 
-- `MH-11 边界：无新表/迁移…` 断言 `git diff BASE..HEAD -- src/storage src/renderer
-  src/preload scripts package.json` 为空，且这些路径工作区干净；
+- `MH-11 边界：无新表/迁移…` 断言 `git diff M..HEAD -- src/storage src/renderer
+  src/preload scripts package.json` 为空（`M = git merge-base origin/main HEAD`），且这些路径工作区干净；
+  并断言 `git merge-base --is-ancestor dd7bc4ed M` 退出码为 0；
 - `MH-11 边界：IPC 仍 13 通道…` 断言 `IPC_CHANNELS` 恰 13 且无 `managed` 通道；
 - `MH-11 静态守卫…` 断言 `managed-halt.ts` 无阈值字面量、只 import 同目录、不复制
   live-safety 保护判定。

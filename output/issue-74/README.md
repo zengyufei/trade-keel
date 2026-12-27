@@ -21,7 +21,8 @@
 | `apps/desktop/test/trade-issue-74-managed-halt.test.mjs` | 新增 | MH-01…MH-11 共 26 个用例 |
 | `output/issue-74/**` | 新增 | 本目录（README + 断言矩阵 + 13 份门禁日志） |
 
-禁止路径 0 diff（实测命令与结果见 `assertion-matrix.md` §4）：`src/storage`、`src/renderer`、
+禁止路径 0 diff（判据为 `git diff merge-base(origin/main,HEAD)..HEAD`；`dd7bc4ed` 仅作祖先断言，
+实测命令与结果见 `assertion-matrix.md` §4）：`src/storage`、`src/renderer`、
 `src/preload`、`apps/desktop/scripts`、`package.json`、`docs/**`、`contracts/**`、既有测试、
 `src/trade/live-safety.ts`、`src/main/live-safety-service.ts`、`src/trade/recovery.ts` 等。
 
