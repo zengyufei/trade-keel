@@ -156,6 +156,8 @@ function writeReconcileUnknown(
 
 export function createLiveRecoveryService(options: LiveRecoveryOptions): LiveRecoveryService {
   const lifecycle = new RecoveryLifecycle();
+  // §5.1 访问面口径：仓储取用入口经解构注入，不新增额外访问面。
+  const { repositoryFor } = options;
   let disposed = false;
 
   const log = (message: string): void => {
@@ -201,7 +203,7 @@ export function createLiveRecoveryService(options: LiveRecoveryOptions): LiveRec
     // ③ 审计（失败只记脱敏日志；不回滚 disarm、不上抛）。
     let repository: TradeRepository | null = null;
     try {
-      repository = options.repositoryFor(scope);
+      repository = repositoryFor(scope);
     } catch {
       repository = null;
     }

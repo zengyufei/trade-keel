@@ -65,10 +65,11 @@ export function createLiveRecoveryWiring(
     return gate;
   };
 
+  const { repositoryFor } = options;
   return createLiveRecoveryService({
     currentScope: options.currentScope,
     gateFor,
-    repositoryFor: options.repositoryFor,
+    repositoryFor,
     invalidateHealth: options.invalidateHealth,
     log: options.log,
     now: options.now,
