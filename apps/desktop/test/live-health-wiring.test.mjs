@@ -34,6 +34,7 @@ const SANDBOX_SCOPE = makeScope('sandbox', 'acct_demo_local');
 const LIVE_HEALTH_VIEW_FIELDS = [
   'account_masked',
   'alerts',
+  'data_source',
   'evaluated_at',
   'green_safety_allowed',
   'has_reconcile_result',
@@ -87,7 +88,7 @@ test('无会话：经 registerHostIpc 调用 live:health ⇒ ipc_internal（固�
 /* R9 §1.4-2：live 会话 ⇒ LiveHealthView                                       */
 /* -------------------------------------------------------------------------- */
 
-test('live 会话：返回 LiveHealthView（10 字段白名单、account_masked 无明文）', async () => {
+test('live 会话：返回 LiveHealthView（11 字段白名单、account_masked 无明文、data_source=synthetic）', async () => {
   const port = createLiveHealthPort({ currentScope: () => LIVE_SCOPE, now: () => NOW });
   const { ipcMain, mainFrame } = setup(port);
 
@@ -105,6 +106,7 @@ test('live 会话：返回 LiveHealthView（10 字段白名单、account_masked 
   assert.deepEqual(view.alerts, []);
   assert.equal(view.new_risk_allowed, false);
   assert.equal(view.managed, false);
+  assert.equal(view.data_source, 'synthetic', '生产缺省 provider 为本地合成来源');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -122,6 +124,7 @@ test('同一 live scope 连续两次：实例被复用，第二次保住历史�
       return {
         name: 'wiring-test-provider',
         writable: false,
+        source: 'synthetic',
         async readHealthInputs(scope) {
           reads += 1;
           if (reads > 1) {
@@ -164,6 +167,7 @@ test('live scope A → live scope B：实例被重建，B 首拉无历史（has_
       return {
         name: 'wiring-test-provider',
         writable: false,
+        source: 'synthetic',
         // A 首拉一致（healthy）；B 首拉读取失败（不得声称健康，便于观察「无历史」）。
         readHealthInputs: async innerScope => {
           if (scopeKeyOf(innerScope) === scopeKeyOf(LIVE_SCOPE)) {
@@ -234,4 +238,61 @@ test('异常归一：适配器内的无会话 / 非 live / 构造期 TradeError 
     assert.equal(JSON.stringify(error).includes('trade_scope_violation'), false, '不得带出领域码');
     return true;
   });
+});
+
+/* -------------------------------------------------------------------------- */
+/* A-28：来源缺失 / 非法 ⇒ 通道 fail-closed（R11 §1.2-3 / §1.5）              */
+/* -------------------------------------------------------------------------- */
+
+function syntheticProvider(extra = {}) {
+  return {
+    name: 'wiring-a28-provider',
+    writable: false,
+    async readHealthInputs(scope) {
+      return buildConsistentLiveHealthInputs(scope, NOW);
+    },
+    ...extra,
+  };
+}
+
+test('A-28 provider 缺 source / 非法 source：经 registerHostIpc 调用 ⇒ ipc_internal，不返回视图', async () => {
+  for (const source of [undefined, 'other', 'ADAPTER']) {
+    const port = createLiveHealthPort({
+      currentScope: () => LIVE_SCOPE,
+      now: () => NOW,
+      providerFactory: () =>
+        source === undefined ? syntheticProvider() : syntheticProvider({ source }),
+    });
+    const { ipcMain, mainFrame } = setup(port);
+
+    assert.equal(port.scope.mode, 'live', 'getter 不因 provider 来源非法而改变会话语义');
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame)),
+      error => {
+        assertIpcInternal(error);
+        assert.equal(error.message.includes('healthy'), false, '不得返回或伪造健康视图');
+        return true;
+      },
+    );
+  }
+});
+
+test('A-28 scope getter 加固：currentScope 抛 TradeError ⇒ port.scope 与通道调用均只得 ipc_internal', async () => {
+  const port = createLiveHealthPort({
+    currentScope: () => {
+      throw new TradeError('trade_invalid_argument', '合成注入');
+    },
+  });
+
+  assert.throws(() => port.scope, assertIpcInternal);
+
+  const { ipcMain, mainFrame } = setup(port);
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame)),
+    error => {
+      assertIpcInternal(error);
+      assert.equal(JSON.stringify(error).includes('trade_invalid_argument'), false, '不得带出领域码');
+      return true;
+    },
+  );
 });

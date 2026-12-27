@@ -377,6 +377,7 @@ LiveHealthView
   alerts                       LiveHealthAlertView[]（见下）
   new_risk_allowed             false（固定；只读事实，不授予新增风险）
   managed                      false（固定；只读事实，不开启托管）
+  data_source                  'synthetic' | 'adapter'（数据来源：本地合成 provider / 真实只读适配器；green 只代表该来源链路自身的健康）
 
 LiveHealthAlertView
   category                     'connection' | 'freshness' | 'consistency' | 'completeness'

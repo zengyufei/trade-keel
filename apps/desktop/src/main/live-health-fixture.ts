@@ -133,6 +133,7 @@ export interface FakeLiveHealthProviderOptions {
 export class FakeLiveHealthSnapshotProvider implements LiveHealthSnapshotProvider {
   readonly name = 'okx-live-fake-health-readonly';
   readonly writable = false as const;
+  readonly source = 'synthetic' as const;
   private readonly options: FakeLiveHealthProviderOptions;
 
   constructor(options: FakeLiveHealthProviderOptions = {}) {

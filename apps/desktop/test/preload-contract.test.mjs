@@ -84,7 +84,7 @@ test('preload 暴露了时间禁入写通道 setTradeTimeGate，且与清单双�
   assert.deepEqual(call.args, [request]);
 });
 
-/** 只读健康视图样本（字段与契约 §10.7 白名单一致）。 */
+/** 只读健康视图样本（字段与契约 §10.7 白名单一致；R11 §1.5 追加第 11 字段）。 */
 function liveHealthViewFixture() {
   return {
     mode: 'live',
@@ -97,12 +97,14 @@ function liveHealthViewFixture() {
     alerts: [],
     new_risk_allowed: false,
     managed: false,
+    data_source: 'synthetic',
   };
 }
 
 const LIVE_HEALTH_VIEW_FIELDS = [
   'account_masked',
   'alerts',
+  'data_source',
   'evaluated_at',
   'green_safety_allowed',
   'has_reconcile_result',

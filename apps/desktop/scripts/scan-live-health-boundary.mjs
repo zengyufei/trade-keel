@@ -66,7 +66,7 @@ const UI_BUILD_FILES = ['dist/main/live-health-view.js', 'dist/preload/host-api.
 const RENDERER_SOURCE_DIR = 'src/renderer';
 
 /** 端口接口上允许存在的成员（其余一律判为写方法）。 */
-const PORT_ALLOWED_MEMBERS = new Set(['name', 'writable', 'readHealthInputs']);
+const PORT_ALLOWED_MEMBERS = new Set(['name', 'writable', 'source', 'readHealthInputs']);
 
 function readIfExists(relativePath) {
   const absolute = path.join(projectRoot, relativePath);

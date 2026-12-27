@@ -17,6 +17,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { evaluateLiveHealth, makeScope } from '../dist/trade/index.js';
+import { TradeError } from '../dist/trade/errors.js';
 import {
   MASKED_ACCOUNT_FALLBACK,
   buildLiveHealthView,
@@ -43,6 +44,7 @@ const VIEW_FIELDS = [
   'alerts',
   'new_risk_allowed',
   'managed',
+  'data_source',
 ];
 
 const ALERT_VIEW_FIELDS = ['category', 'diagnostic', 'occurred_at', 'detail', 'entity_masked'];
@@ -95,6 +97,7 @@ function viewInput(overrides = {}) {
     last_successful_reconcile_at: null,
     evaluated_at: NOW,
     alerts: [],
+    data_source: 'synthetic',
     ...overrides,
   };
 }
@@ -103,7 +106,7 @@ function viewInput(overrides = {}) {
 /* 字段白名单                                                                  */
 /* -------------------------------------------------------------------------- */
 
-test('V-视图 字段白名单：视图对象恰好 10 个字段，多一个即失败', () => {
+test('V-视图 字段白名单：视图对象恰好 11 个字段（R11 追加 data_source），多一个即失败', () => {
   const view = buildLiveHealthView(viewInput());
   assert.deepEqual(Object.keys(view).sort(), [...VIEW_FIELDS].sort());
   assert.equal(Object.keys(view).length, VIEW_FIELDS.length, '不得多字段、不得少字段');
@@ -141,6 +144,30 @@ test('V-视图 源码级字段白名单：接口声明与契约逐一相等，�
   const viewMembers = interfaceMembers('LiveHealthView');
   for (const forbidden of ['stale', 'ok']) {
     assert.ok(!viewMembers.includes(forbidden), `视图不得新增 ${forbidden} 判定字段`);
+  }
+});
+
+test('A-28 视图来源字段：恰 11 字段，synthetic / adapter 两值逐字透传（R11 §1.5）', () => {
+  const synthetic = buildLiveHealthView(viewInput({ data_source: 'synthetic' }));
+  assert.equal(Object.keys(synthetic).length, VIEW_FIELDS.length);
+  assert.equal(synthetic.data_source, 'synthetic', '合成路径必须标注 synthetic');
+
+  const adapter = buildLiveHealthView(viewInput({ data_source: 'adapter' }));
+  assert.equal(adapter.data_source, 'adapter', 'adapter 对照必须原样透传，不得改写');
+  assert.equal(Object.keys(adapter).at(-1), 'data_source', 'data_source 必须位于字段末尾');
+});
+
+test('A-28 视图构造拒绝缺失 / 非法 data_source ⇒ TradeError（trade_invalid_argument）', () => {
+  for (const invalid of [undefined, null, 'other', 'Synthetic']) {
+    assert.throws(
+      () => buildLiveHealthView(viewInput({ data_source: invalid })),
+      error => {
+        assert.ok(error instanceof TradeError, '必须是 TradeError');
+        assert.equal(error.code, 'trade_invalid_argument');
+        assert.equal(String(invalid).length > 0 && error.message.includes(String(invalid)), false, '错误不得回显来源原值');
+        return true;
+      },
+    );
   }
 });
 
@@ -252,6 +279,7 @@ test('端到端：领域快照 → 视图，字段与告警逐条一致（health
     last_successful_reconcile_at: snapshot.last_successful_reconcile_at,
     evaluated_at: NOW,
     alerts: snapshot.alerts,
+    data_source: 'synthetic',
   });
 
   assert.equal(view.mode, 'live');

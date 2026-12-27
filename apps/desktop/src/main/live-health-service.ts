@@ -43,13 +43,15 @@ export interface LiveHealthInputs {
 export interface LiveHealthSnapshotProvider {
   readonly name: string;
   readonly writable: false;
+  /** 健康数据来源：本地合成 provider / 真实只读适配器（R11 §1.2）。 */
+  readonly source: 'synthetic' | 'adapter';
   readHealthInputs(scope: TradeScope): Promise<LiveHealthInputs>;
 }
 
 /** 端口「无写方法」的类型级断言。 */
 export type LiveHealthPortIsWriteFree = Exclude<
   keyof LiveHealthSnapshotProvider,
-  'name' | 'writable' | 'readHealthInputs'
+  'name' | 'writable' | 'source' | 'readHealthInputs'
 > extends never
   ? true
   : false;
@@ -226,6 +228,13 @@ export class LiveHealthService implements LiveHealthViewPort {
       });
     }
     this.provider = options.provider ?? new FakeLiveHealthSnapshotProvider({ now: this.now });
+    if (
+      this.provider.source !== 'synthetic' &&
+      this.provider.source !== 'adapter'
+    ) {
+      // 来源必须显式声明（R11 §1.2-3）：不按 name / 模式 / 配置推断，也不兜底。
+      throw new TradeError('trade_invalid_argument', '健康端口必须声明合法数据来源');
+    }
   }
 
   /** 健康评估所在命名空间。 */
@@ -305,6 +314,7 @@ export class LiveHealthService implements LiveHealthViewPort {
       last_successful_reconcile_at: outcome.snapshot.last_successful_reconcile_at,
       evaluated_at: outcome.evaluated_at,
       alerts: outcome.snapshot.alerts,
+      data_source: this.provider.source,
     });
   }
 }

@@ -11,9 +11,18 @@
  */
 
 import { ACCOUNT_ID_PATTERN } from '../trade/modes';
+import { TradeError } from '../trade/errors';
 import type { LiveHealthAlert, LiveHealthLevel } from '../trade/live-health';
 
 // ============================================================ 类型
+
+/** 健康数据来源：仅两值，无第三值、无 `null` / `undefined`（契约 R11 §1.1）。 */
+export type LiveHealthDataSource = 'synthetic' | 'adapter';
+
+/** 来源枚举校验（视图构造的运行时防线）。 */
+function isLiveHealthDataSource(value: unknown): value is LiveHealthDataSource {
+  return value === 'synthetic' || value === 'adapter';
+}
 
 /**
  * 渲染进程可见的健康视图（**字段白名单**：多一个字段即失败）。
@@ -41,6 +50,13 @@ export interface LiveHealthView {
   readonly new_risk_allowed: false;
   /** 恒为 `false`（只读事实展示）。 */
   readonly managed: false;
+  /**
+   * 健康数据来源（第 11 字段，契约 R11 §1.1）。
+   *
+   * `synthetic` = 本地合成 provider；`adapter` = 真实只读适配器。
+   * green 只代表该来源链路自身的健康，不代表真实账户安全。
+   */
+  readonly data_source: LiveHealthDataSource;
 }
 
 /** 单条告警的视图形态（字段白名单：category / diagnostic / occurred_at / detail / entity_masked）。 */
@@ -80,6 +96,8 @@ export interface LiveHealthViewInput {
   readonly evaluated_at: string;
   /** 领域层告警（逐条整形为视图形态）。 */
   readonly alerts: readonly LiveHealthAlert[];
+  /** 健康数据来源（服务层透传 `provider.source`，不得推断）。 */
+  readonly data_source: LiveHealthDataSource;
 }
 
 // ============================================================ 掩码
@@ -154,6 +172,9 @@ export function toLiveHealthAlertView(alert: LiveHealthAlert): LiveHealthAlertVi
  * `has_reconcile_result` / `last_successful_reconcile_at` 一律逐字透传。
  */
 export function buildLiveHealthView(input: LiveHealthViewInput): LiveHealthView {
+  if (!isLiveHealthDataSource(input.data_source)) {
+    throw new TradeError('trade_invalid_argument', '健康视图必须声明合法数据来源');
+  }
   return {
     mode: input.mode,
     account_masked: maskLiveAccountId(input.rawAccount),
@@ -165,5 +186,6 @@ export function buildLiveHealthView(input: LiveHealthViewInput): LiveHealthView 
     alerts: input.alerts.map(toLiveHealthAlertView),
     new_risk_allowed: false,
     managed: false,
+    data_source: input.data_source,
   };
 }
