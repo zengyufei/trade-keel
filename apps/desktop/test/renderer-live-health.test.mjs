@@ -4,7 +4,7 @@
  * 两层覆盖：
  * 1. **面板渲染函数单元级**：直接调用真实构建产物 `dist/renderer/live-health-panel.js`，
  *    用测试内自带的假 DOM 注入状态，逐条复跑设计 v1.2 §9 的 `V-01…V-20`、`A-01…A-27`、
- *    `B-01`／`B-02`；
+ *    `B-01`／`B-02`，以及 R11 §1.5 / 设计 v1.3 §9 的 `V-21`（来源徽章）与 `A-28` 样张侧代理；
  * 2. **接线集成级**：把真实渲染进程产物 `dist/renderer/renderer.js` 跑在 `fake-dom.mjs`
  *    上，验证三个触发点（首载 / 点击 / 可见性）、`mode` 来自既有快照状态与读取中禁用。
  *
@@ -59,6 +59,7 @@ function view(overrides = {}) {
     alerts: [],
     new_risk_allowed: false,
     managed: false,
+    data_source: 'synthetic',
     ...overrides,
   };
 }
@@ -252,6 +253,8 @@ const PANEL_TEXT_IDS = [
   'live-health-mode',
   'live-health-account',
   'live-health-refresh',
+  'live-health-source',
+  'live-health-source-note',
   'live-health-status',
   'live-health-meta',
   'live-health-reconcile',
@@ -878,6 +881,156 @@ test('B-01 + B-02：头部与告警列表为兄弟节点、告警区自身滚动
   const dom = renderState(FAILURE_M10);
   assert.equal(textOf(dom, 'live-health-meta'), '');
   assert.match(textOf(dom, 'live-health-reconcile'), /读取时间（本机）/);
+});
+
+/* -------------------------------------------------------------------------- */
+/* V-21 / A-28 样张侧（R11 §1.3/§1.5，设计 v1.3 §3.5）：数据来源徽章            */
+/* -------------------------------------------------------------------------- */
+
+const SOURCE_TEXT = {
+  synthetic: '本地合成数据（未接真实交易适配器）',
+  adapter: '真实只读适配器',
+};
+const SOURCE_ICON = '◈';
+const SOURCE_NOTE_TEXT = '绿色仅表示该数据来源链路自身健康，不代表真实账户的可信状态。';
+
+const ADAPTER_VIEW = view({ data_source: 'adapter' });
+
+function sourceBadgeOf(dom) {
+  return dom.registry.get('live-health-source');
+}
+
+test('V-21：M-1…M-9 视图态逐字显示 synthetic 来源徽章（图标 + 文案）、限定语与同文案 aria-label', () => {
+  for (const viewState of VIEW_STATES) {
+    const dom = renderState({ kind: 'view', view: viewState });
+    const badge = sourceBadgeOf(dom);
+    assert.equal(badge.tagName, 'span', 'V-21：来源徽章是文本元素，不是 button/a/input');
+    assert.equal(badge.textContent, `${SOURCE_ICON} ${SOURCE_TEXT.synthetic}`, 'V-21：synthetic 徽章逐字');
+    assert.equal(
+      badge.getAttribute('aria-label'),
+      SOURCE_TEXT.synthetic,
+      'V-21：aria-label 与可见文案逐字相同（可见文本的 ◈ 是装饰图标）',
+    );
+    assert.equal(badge.getAttribute('data-state'), 'plain', 'V-21：中性来源徽章 data-state=plain');
+    assert.equal(badge.getAttribute('tabindex'), undefined, 'V-21：来源徽章不可聚焦');
+    assert.equal(dom.registry.get('live-health-host').hidden, false, 'V-21：有视图时来源行可见');
+    assert.equal(textOf(dom, 'live-health-source-note'), SOURCE_NOTE_TEXT, 'V-21：限定语逐字');
+    assert.ok(!panelText(dom).includes(SOURCE_TEXT.adapter), 'V-21：synthetic 不得出现 adapter 文案');
+  }
+});
+
+test('V-21（adapter 对照）：data_source=adapter ⇒「真实只读适配器」', () => {
+  const dom = renderState({ kind: 'view', view: ADAPTER_VIEW });
+  const badge = sourceBadgeOf(dom);
+  assert.equal(badge.textContent, `${SOURCE_ICON} ${SOURCE_TEXT.adapter}`, 'V-21：adapter 文案逐字');
+  assert.equal(badge.getAttribute('aria-label'), SOURCE_TEXT.adapter, 'V-21：adapter aria-label 同文案');
+  assert.equal(textOf(dom, 'live-health-source-note'), SOURCE_NOTE_TEXT);
+  assert.ok(!panelText(dom).includes(SOURCE_TEXT.synthetic), 'V-21：adapter 不得出现 synthetic 文案');
+});
+
+test('V-21（不显示）：M-13 / M-10 / M-11 / M-12 / mode=null 均不显示来源徽章与限定语', () => {
+  for (const input of [
+    LOADING,
+    FAILURE_M10,
+    FAILURE_M11,
+    FAILURE_M12_SANDBOX,
+    FAILURE_M12_DEMO,
+    FAILURE_MODE_NULL,
+  ]) {
+    const dom = renderState(input);
+    assert.equal(dom.registry.get('live-health-host').hidden, true, `V-21：来源行隐藏（${input.kind}）`);
+    assert.equal(textOf(dom, 'live-health-source'), '', `V-21：徽章文本为空（${input.kind}）`);
+    assert.equal(textOf(dom, 'live-health-source-note'), '', `V-21：限定语为空（${input.kind}）`);
+    assert.equal(sourceBadgeOf(dom).getAttribute('aria-label'), '', `V-21：aria-label 清空（${input.kind}）`);
+    const text = panelText(dom);
+    for (const sourceText of [SOURCE_TEXT.synthetic, SOURCE_TEXT.adapter]) {
+      assert.ok(!text.includes(sourceText), `V-21：不出现来源文案（${input.kind}）`);
+    }
+  }
+});
+
+test('V-21：M-1 → M-13 / M-10 清空来源行，不沿用上一次来源（与 R8 同口径）', () => {
+  for (const next of [LOADING, FAILURE_M10, FAILURE_M12_SANDBOX]) {
+    const dom = makeDom();
+    renderInto(dom, { kind: 'view', view: M.M1 });
+    assert.equal(textOf(dom, 'live-health-source'), `${SOURCE_ICON} ${SOURCE_TEXT.synthetic}`);
+    renderInto(dom, next);
+    assert.equal(textOf(dom, 'live-health-source'), '', `V-21：${next.kind} 不得沿用旧来源`);
+    assert.equal(textOf(dom, 'live-health-source-note'), '');
+  }
+});
+
+test('V-21：来源徽章不引入第二个可聚焦控件（面板内唯一可聚焦控件仍是 #live-health-refresh）', () => {
+  for (const input of ALL_INPUTS) {
+    const dom = renderState(input);
+    const controls = panelNodes(dom).filter(element =>
+      ['button', 'input', 'select', 'textarea', 'form', 'a'].includes(element.tagName),
+    );
+    assert.equal(controls.length, 1, `V-21：面板内唯一控件（${input.kind}）`);
+    assert.equal(controls[0].id, 'live-health-refresh');
+  }
+  const section = sectionHtml(readProjectFile('src/renderer/index.html'), 'live-health-panel');
+  const badgeTag = /<span id="live-health-source"[^>]*>/.exec(section);
+  assert.ok(badgeTag, 'V-21：骨架含 #live-health-source');
+  assert.ok(!/tabindex/.test(badgeTag[0]), 'V-21：来源徽章无 tabindex');
+});
+
+test('V-21：来源徽章与限定语按 acct_ 形态零命中、无禁词与交易动作词', () => {
+  for (const dataSource of ['synthetic', 'adapter']) {
+    const dom = renderState({ kind: 'view', view: view({ data_source: dataSource }) });
+    const text = `${textOf(dom, 'live-health-source')}\n${textOf(dom, 'live-health-source-note')}`;
+    assert.ok(!ACCOUNT_PATTERN.test(text), `V-21：来源行不得含 acct_ 形态（${dataSource}）`);
+    for (const word of DETERMINISM_WORDS) {
+      assert.ok(!text.includes(word), `V-21：来源行不得出现禁词「${word}」`);
+    }
+    for (const word of ACTION_WORDS) {
+      assert.ok(!text.includes(word), `V-21：来源行不得出现交易动作词「${word}」`);
+    }
+    assert.ok(!text.includes('安全'), 'V-21：限定语刻意不含「安全」（A-03 同口径）');
+  }
+});
+
+test('V-21（结构）：来源行在 panel__head 之后、状态区之前，独立一行且不在状态区内', () => {
+  const section = sectionHtml(readProjectFile('src/renderer/index.html'), 'live-health-panel');
+  const headTag = section.indexOf('<div class="panel__head">');
+  const headEnd = divEnd(section, headTag);
+  const hostStart = section.indexOf('id="live-health-host"');
+  const statusStart = section.indexOf('id="live-health-status"');
+  assert.ok(headEnd < hostStart, 'V-21：来源行在 panel__head 之后');
+  assert.ok(hostStart < statusStart, 'V-21：来源行在状态区之前');
+
+  const hostTag = /<div id="live-health-host"[^>]*>/.exec(section)[0];
+  assert.match(hostTag, /role="note"/, 'V-21：来源行 role=note（不进 aria-live 播报）');
+  assert.match(hostTag, /class="health-source"/, 'V-21：来源行 class=health-source');
+  assert.match(hostTag, /hidden/, 'V-21：骨架默认隐藏（仅 M-1…M-9 渲染）');
+
+  // 不并入等级状态区：来源徽章不在 #live-health-status 子树内。
+  const statusTag = section.lastIndexOf('<div', statusStart);
+  const statusEnd = divEnd(section, statusTag);
+  assert.ok(!section.slice(statusTag, statusEnd).includes('live-health-source'), 'V-21：不与等级徽章同区');
+
+  const css = readProjectFile('src/renderer/renderer.css');
+  const noteBody = ruleBody(css, '.health-source__note');
+  assert.match(noteBody, /var\(--text-secondary\)/, 'V-21：限定语复用既有 --muted 别名');
+});
+
+test('V-21 / A-28 样张侧：缺 data_source 或非法值 ⇒ 面板拒绝载荷，不猜来源、不显示徽章', () => {
+  const missing = view();
+  delete missing.data_source;
+  for (const invalid of [missing, view({ data_source: undefined }), view({ data_source: null })]) {
+    const dom = makeDom();
+    assert.throws(() => renderInto(dom, { kind: 'view', view: invalid }), TypeError, 'V-21：缺失来源即拒绝');
+    assert.equal(textOf(dom, 'live-health-source'), '');
+  }
+  for (const value of ['third', 'SYNTHETIC', 'Synthetic', '']) {
+    const dom = makeDom();
+    assert.throws(
+      () => renderInto(dom, { kind: 'view', view: view({ data_source: value }) }),
+      TypeError,
+      `V-21：非法来源「${String(value)}」即拒绝`,
+    );
+    assert.equal(textOf(dom, 'live-health-source'), '');
+  }
 });
 
 /* -------------------------------------------------------------------------- */

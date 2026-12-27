@@ -1351,6 +1351,22 @@ button[disabled] {
   background: transparent;
 }
 
+/* 来源行（R11 §1.3 / 设计 v1.3 §3.5）：状态区之上、panel__head 之下的独立一行。 */
+.health-source {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.health-source__note {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .health-status {
   margin-top: 12px;
   padding: 10px 12px;

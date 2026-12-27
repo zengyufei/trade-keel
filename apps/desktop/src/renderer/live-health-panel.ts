@@ -90,6 +90,28 @@ const BADGE_LOADING = '◌ 读取中';
 /** 告警空态（M-1 / M-2）：中性一行，不进入 `<ul>`（`alerts.length = 0` 时 0 个 `<li>`）。 */
 const NO_ALERTS_TEXT = '本轮无告警';
 
+/**
+ * 来源徽章文案（R11 §1.3 / 设计 v1.3 §3.5：逐字，不改字）。
+ *
+ * 界面**不推断来源**：取值只有视图里的 `data_source` 两个枚举，缺失或第三值由
+ * 上游 fail-closed（R11 §1.2），本模块收到即视为无效载荷。
+ */
+const SOURCE_TEXT: Readonly<Record<LiveHealthView['data_source'], string>> = {
+  synthetic: '本地合成数据（未接真实交易适配器）',
+  adapter: '真实只读适配器',
+};
+
+/** 来源徽章图标（设计 v1.3 §3.5「图标 ◈ + 文字」；颜色不是唯一信息载体）。 */
+const SOURCE_ICON = '◈';
+
+/**
+ * 来源行同排限定语（设计 v1.3 §3.5 逐字）。
+ *
+ * 刻意不含「安全」二字：状态词「安全」只在 M-1 的等级徽章出现，限定语复用会与
+ * `A-03` 的「M-2 不出现『安全』」判据混淆。
+ */
+const SOURCE_NOTE = '绿色仅表示该数据来源链路自身健康，不代表真实账户的可信状态。';
+
 /** 失败态固定行（V-07 / A-18；只给稳定短码，不给堆栈、路径、参数）。 */
 function failureLine(code: LiveHealthFailureCode): string {
   return `健康快照未取得（${code}）`;
@@ -272,6 +294,9 @@ interface PanelElements {
   readonly mode: HTMLElement;
   readonly account: HTMLElement;
   readonly refresh: HTMLButtonElement;
+  readonly sourceHost: HTMLElement;
+  readonly sourceBadge: HTMLElement;
+  readonly sourceNote: HTMLElement;
   readonly status: HTMLElement;
   readonly meta: HTMLElement;
   readonly reconcile: HTMLElement;
@@ -286,6 +311,9 @@ function resolveElements(): PanelElements {
     mode: requireElement('live-health-mode'),
     account: requireElement('live-health-account'),
     refresh: requireElement('live-health-refresh') as unknown as HTMLButtonElement,
+    sourceHost: requireElement('live-health-host'),
+    sourceBadge: requireElement('live-health-source'),
+    sourceNote: requireElement('live-health-source-note'),
     status: requireElement('live-health-status'),
     meta: requireElement('live-health-meta'),
     reconcile: requireElement('live-health-reconcile'),
@@ -348,6 +376,31 @@ function writeHead(
   setText(elements.account, accountText);
 }
 
+/**
+ * 来源行写入（R11 §1.3 / 设计 v1.3 §3.5）。
+ *
+ * 徽章是**文本**（`role=note` 容器内的中性徽章），不是可聚焦控件：不设 `tabindex`、
+ * 不用 `button`/`a`/`input`；`#live-health-refresh` 仍是面板内唯一可聚焦控件。
+ * `aria-label` 取**去除装饰图标后的文案**（与设计 §6.3 骨架逐字一致），可见文本为
+ * 「图标 + 同一文案」。
+ */
+function writeSource(elements: PanelElements, dataSource: LiveHealthView['data_source']): void {
+  const text = SOURCE_TEXT[dataSource];
+  setText(elements.sourceBadge, `${SOURCE_ICON} ${text}`);
+  setAttr(elements.sourceBadge, 'data-state', 'plain');
+  setAttr(elements.sourceBadge, 'aria-label', text);
+  setText(elements.sourceNote, SOURCE_NOTE);
+  setHidden(elements.sourceHost, false);
+}
+
+/** 来源行清空：读取中 / 失败态不沿用上一次来源（R11 §1.3、R8 §1 同口径）。 */
+function clearSource(elements: PanelElements): void {
+  clear(elements.sourceBadge);
+  setAttr(elements.sourceBadge, 'aria-label', '');
+  clear(elements.sourceNote);
+  setHidden(elements.sourceHost, true);
+}
+
 /** 对账行三态（设计 §3.3 / R6 §5.2）。 */
 function writeReconcile(elements: PanelElements, view: LiveHealthView, historicalNote: boolean): void {
   clear(elements.reconcile);
@@ -403,13 +456,17 @@ function assertView(view: LiveHealthView): void {
     account_masked?: unknown;
     level?: unknown;
     alerts?: unknown;
+    data_source?: unknown;
   };
+  const source = candidate === null ? undefined : candidate.data_source;
   if (
     candidate === null ||
     typeof candidate.mode !== 'string' ||
     typeof candidate.account_masked !== 'string' ||
     typeof candidate.level !== 'string' ||
-    !Array.isArray(candidate.alerts)
+    !Array.isArray(candidate.alerts) ||
+    source === undefined ||
+    !(source === 'synthetic' || source === 'adapter')
   ) {
     throw new TypeError('无效的健康视图载荷');
   }
@@ -424,6 +481,7 @@ function renderView(elements: PanelElements, view: LiveHealthView): void {
   setAttr(elements.panel, 'aria-busy', 'false');
   writeRefresh(elements.refresh, false);
   writeHead(elements, `模式：${view.mode}`, `账户：${view.account_masked}`);
+  writeSource(elements, view.data_source);
 
   const spec = statusFor(view);
   writeStatus(elements.status, spec);
@@ -443,6 +501,7 @@ function renderLoading(elements: PanelElements): void {
 
   // R8 §1.1：读取中同一帧清空六项旧值，只留读取中主句与徽章。
   writeHead(elements, '', '');
+  clearSource(elements);
   writeStatus(elements.status, {
     tone: 'missing',
     badgeState: 'plain',
@@ -470,6 +529,7 @@ function renderFailure(
 
   const nonLive = mode !== null && mode !== 'live';
   writeHead(elements, `模式：${mode === null ? '未提供' : mode}`, '');
+  clearSource(elements);
 
   writeStatus(elements.status, {
     tone: 'unavailable',
