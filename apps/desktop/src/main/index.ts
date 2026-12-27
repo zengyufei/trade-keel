@@ -7,7 +7,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain, powerMonitor } from 'electron';
 import type { MenuItemConstructorOptions } from 'electron';
 import { DesktopHost } from '../host/desktop-host';
 import { createRedactingLogger, describeError, redact } from '../host/redact';
@@ -15,7 +15,7 @@ import type { HostSnapshot } from '../host/types';
 import { createDefaultHostServices } from '../services';
 import type { LaunchMode } from '../services/static-context';
 import { resolveDatabaseFilePath } from '../storage';
-import { assertAccountId, assertTradingMode } from '../trade/modes';
+import { assertAccountId, assertTradingMode, scopeEquals } from '../trade/modes';
 import type { TradingMode } from '../trade/modes';
 import { createAppExplicitQuit, onAppBeforeQuit, resolveWindowCloseAction } from './explicit-quit';
 import type { ExplicitQuitController } from './explicit-quit';
@@ -25,6 +25,8 @@ import type { IpcSenderFrameLike } from './ipc-boundary';
 import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { registerHostIpc } from './host-ipc';
 import { createLiveHealthPort } from './live-health-wiring';
+import { createLiveRecoveryWiring } from './live-recovery-wiring';
+import { createElectronPowerLifecyclePort } from './power-lifecycle-bridge';
 import {
   decideInitialWindowVisibility,
   isLaunchAtLoginEnabled,
@@ -365,6 +367,33 @@ function main(): void {
       currentScope: () => (tradeSession === null ? null : tradeSession.scope),
     });
 
+    // #68：电源生命周期端口只能在 app ready 之后构造（powerMonitor 未 ready 不可用）。
+    const powerPort = createElectronPowerLifecyclePort({
+      powerMonitor,
+      now: () => new Date().toISOString(),
+    });
+
+    // #68：恢复编排复用当前会话既有仓储（不建第二个数据库连接），并按 scopeEquals 校验命名空间。
+    const liveRecovery = createLiveRecoveryWiring({
+      currentScope: () => (tradeSession === null ? null : tradeSession.scope),
+      repositoryFor: scope => {
+        const session = tradeSession;
+        if (session === null) return null;
+        if (!scopeEquals(scope, session.scope)) return null;
+        return session.recoveryRepository;
+      },
+      invalidateHealth: () => liveHealth.invalidate(),
+      log: message => logger.log('info', message),
+      now: () => new Date().toISOString(),
+    });
+    const unsubscribePower = powerPort.subscribe(event => liveRecovery.handle(event));
+    const releasePower = (): void => {
+      // 退订与释放都幂等：before-quit / window-all-closed 各调一次也无损失。
+      unsubscribePower();
+      liveRecovery.dispose();
+    };
+    app.on('window-all-closed', releasePower);
+
     registerHostIpc({
       ipcMain,
       senderPolicy: created.senderPolicy,
@@ -404,6 +433,7 @@ function main(): void {
     });
 
     app.on('before-quit', event => {
+      releasePower();
       stopTimeGateTicker();
       onAppBeforeQuit(
         event,

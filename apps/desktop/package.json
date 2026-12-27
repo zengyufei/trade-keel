@@ -24,7 +24,9 @@
     "build:app": "npm run build && electron-builder --mac --arm64 --dir",
     "smoke:app": "node scripts/app-smoke.mjs",
     "scan:health": "node scripts/scan-live-health-boundary.mjs",
-    "drill:live-health": "node scripts/drill-live-health.mjs"
+    "drill:live-health": "node scripts/drill-live-health.mjs",
+    "scan:recovery": "node scripts/scan-live-recovery-boundary.mjs",
+    "drill:recovery": "node scripts/drill-live-recovery.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

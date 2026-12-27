@@ -1,0 +1,54 @@
+[
+  {
+    "action": "host.toggle",
+    "event_id": "host.toggle:lifecycle:suspend:2026-12-27T10:00:01Z",
+    "entity_type": "trading_arm_gate",
+    "entity_id_masked": "实盘/acct#19",
+    "request_id": "lifecycle:suspend:2026-12-27T10:00:01Z",
+    "occurred_at": "2026-12-27T10:00:01Z",
+    "actor": "lifecycle:power",
+    "before_state": "{\"armed\":true}",
+    "after_state": "{\"armed\":false}",
+    "reason_code": null,
+    "payload": "{\"kind\":\"lifecycle\",\"event\":\"suspend\"}"
+  },
+  {
+    "action": "config.change",
+    "event_id": "config.change:lifecycle:lifecycle:resume:2026-12-27T10:00:02Z",
+    "entity_type": "live_reconcile",
+    "entity_id_masked": "实盘/acct#19",
+    "request_id": "lifecycle:resume:2026-12-27T10:00:02Z",
+    "occurred_at": "2026-12-27T10:00:02Z",
+    "actor": "lifecycle:power",
+    "before_state": "{\"status\":null}",
+    "after_state": "{\"status\":\"unknown\"}",
+    "reason_code": null,
+    "payload": "{\"status\":\"unknown\",\"reference\":\"lifecycle:resume:2026-12-27T10:00:02Z\"}"
+  },
+  {
+    "action": "config.change",
+    "event_id": "config.change:lifecycle:lifecycle:resume:2026-12-27T10:00:03Z",
+    "entity_type": "live_reconcile",
+    "entity_id_masked": "实盘/acct#19",
+    "request_id": "lifecycle:resume:2026-12-27T10:00:03Z",
+    "occurred_at": "2026-12-27T10:00:03Z",
+    "actor": "lifecycle:power",
+    "before_state": "{\"status\":null}",
+    "after_state": "{\"status\":\"unknown\"}",
+    "reason_code": null,
+    "payload": "{\"status\":\"unknown\",\"reference\":\"lifecycle:resume:2026-12-27T10:00:03Z\"}"
+  },
+  {
+    "action": "config.change",
+    "event_id": "config.change:lifecycle:lifecycle:resume:2026-12-27T10:00:04Z",
+    "entity_type": "live_reconcile",
+    "entity_id_masked": "实盘/acct#19",
+    "request_id": "lifecycle:resume:2026-12-27T10:00:04Z",
+    "occurred_at": "2026-12-27T10:00:04Z",
+    "actor": "lifecycle:power",
+    "before_state": "{\"status\":null}",
+    "after_state": "{\"status\":\"unknown\"}",
+    "reason_code": null,
+    "payload": "{\"status\":\"unknown\",\"reference\":\"lifecycle:resume:2026-12-27T10:00:04Z\"}"
+  }
+]

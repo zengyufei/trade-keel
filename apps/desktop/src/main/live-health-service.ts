@@ -299,6 +299,17 @@ export class LiveHealthService implements LiveHealthViewPort {
   }
 
   /**
+   * 使「本次运行内成功对账」失效（#68 / 契约 v1.2 §5）。
+   *
+   * 唤醒后必须**重新建立**对账成功：清空 `LiveHealthTracker` 后
+   * `has_reconcile_result=false`、`last_successful_reconcile_at=null`，
+   * 直到下一次成功 evaluate 才恢复。`view` 输出形状不变。
+   */
+  invalidate(): void {
+    this.tracker.reset();
+  }
+
+  /**
    * 产出一次只读视图（渲染进程可见形态）。
    *
    * 掩码与告警整形在**主进程侧**完成：视图不含账户标识明文、不含请求追踪标识。

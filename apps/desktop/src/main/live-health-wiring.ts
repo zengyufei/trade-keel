@@ -29,6 +29,16 @@ export interface LiveHealthWiringOptions {
   readonly now?: () => string;
 }
 
+/**
+ * 生产装配面：只读视图端口 + 「唤醒后健康失效」入口（#68 / 契约 v1.2 §5）。
+ *
+ * `invalidate()` 只丢弃缓存实例（下次读取新建、重新评估），不改 `view` 输出形状、
+ * 不改 `LiveHealthViewPort` 类型本身（宿主层只读 `scope` / `view`）。
+ */
+export interface LiveHealthPort extends LiveHealthViewPort {
+  invalidate(): void;
+}
+
 /** 缓存键：同一命名空间才复用实例。 */
 function scopeKey(scope: TradeScope): string {
   return `${scope.mode}|${scope.account_id}`;
@@ -40,7 +50,7 @@ function scopeKey(scope: TradeScope): string {
  * 说明：`scope` getter 原样返回当前命名空间（含 sandbox / demo）；非 live 由
  * `host-ipc` 的既有检查拒绝，本适配器不在此处伪装，也不提前改写错误语义。
  */
-export function createLiveHealthPort(options: LiveHealthWiringOptions): LiveHealthViewPort {
+export function createLiveHealthPort(options: LiveHealthWiringOptions): LiveHealthPort {
   let cached: { readonly key: string; readonly service: LiveHealthService } | null = null;
 
   const requireScope = (): TradeScope => {
@@ -92,6 +102,11 @@ export function createLiveHealthPort(options: LiveHealthWiringOptions): LiveHeal
         // 所有异常（含 TradeError 与构造期故障）都归一成稳定码；不把领域码带出本边界。
         throw internalError();
       }
+    },
+
+    invalidate(): void {
+      // 丢弃缓存实例：下一次读取新建服务与持有者（历史事件流一并重置，属预期）。
+      cached = null;
     },
   };
 }
