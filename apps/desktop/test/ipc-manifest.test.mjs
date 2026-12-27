@@ -31,12 +31,13 @@ const CONTRACT_CHANNELS = [
   'trade:position-close',
   'signal:evidence',
   'trade:time-gate-set',
+  'live:health',
 ];
 
 test('清单通道集合与契约文档 §3 完全一致', () => {
   assert.deepEqual(IPC_MANIFEST.map(spec => spec.channel), CONTRACT_CHANNELS);
   assert.equal(new Set(CONTRACT_CHANNELS).size, CONTRACT_CHANNELS.length, '通道名不得重复');
-  assert.equal(IPC_MANIFEST.length, 12);
+  assert.equal(IPC_MANIFEST.length, 13);
   for (const channel of CONTRACT_CHANNELS) {
     assert.ok(findChannelSpec(channel), `清单缺少通道 ${channel}`);
     assert.equal(IPC_MANIFEST_BY_CHANNEL.get(channel)?.channel, channel);
@@ -63,8 +64,9 @@ test('方向与传输形态符合契约：host:state 只主进程 → 渲染进�
     IPC_CHANNELS.tradePositionClose,
     IPC_CHANNELS.signalEvidence,
     IPC_CHANNELS.tradeTimeGateSet,
+    IPC_CHANNELS.liveHealth,
   ]);
-  assert.equal(RENDERER_CALLABLE_CHANNELS.length, 11);
+  assert.equal(RENDERER_CALLABLE_CHANNELS.length, 12);
 });
 
 test('参数 schema 与返回类型符合契约 §3 / §5', () => {
@@ -96,6 +98,7 @@ test('参数 schema 与返回类型符合契约 §3 / §5', () => {
       IPC_CHANNELS.tradeTimeGateSet,
       { args: 'trade_time_gate_set', returns: 'TradeTimeGateSetResult', transport: 'invoke' },
     ],
+    [IPC_CHANNELS.liveHealth, { args: 'none', returns: 'LiveHealthView', transport: 'invoke' }],
   ]);
   for (const [channel, spec] of expected) {
     const actual = findChannelSpec(channel);
@@ -115,6 +118,7 @@ test('preload 方法名在清单内唯一，且 renderer 可调用集合与方�
     'cancelTradeIntent',
     'closeTradePosition',
     'getLaunchAtLogin',
+    'getLiveHealth',
     'getSignalEvidence',
     'getSnapshot',
     'getTradeSnapshot',
@@ -125,6 +129,19 @@ test('preload 方法名在清单内唯一，且 renderer 可调用集合与方�
     'setTradeTimeGate',
     'submitTradeIntent',
   ]);
+});
+
+test('live:health：只读 invoke、无参数、返回 LiveHealthView、preload 方法 getLiveHealth', () => {
+  const spec = findChannelSpec(IPC_CHANNELS.liveHealth);
+  assert.ok(spec, '清单必须包含 live:health');
+  assert.equal(spec.channel, 'live:health');
+  assert.equal(spec.direction, 'renderer-to-main');
+  assert.equal(spec.transport, 'invoke');
+  assert.equal(spec.args, 'none');
+  assert.equal(spec.returns, 'LiveHealthView');
+  assert.equal(spec.preloadMethod, 'getLiveHealth');
+  assert.equal(IPC_MANIFEST[IPC_MANIFEST.length - 1].channel, 'live:health', '新通道追加在清单末尾');
+  assert.equal(RENDERER_CALLABLE_CHANNELS[RENDERER_CALLABLE_CHANNELS.length - 1], 'live:health');
 });
 
 test('错误码只有三个，message 是固定短句且以错误码开头', () => {

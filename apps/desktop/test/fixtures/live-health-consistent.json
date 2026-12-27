@@ -1,0 +1,12 @@
+{
+  "scenario": "consistent",
+  "note": "一致且新鲜：#65 只读同步结论一致、快照新鲜、无未知条目。",
+  "cases": [
+    {
+      "name": "consistent_fresh",
+      "observed_at_mode": "now",
+      "unknowns": [],
+      "rule_checks_evaluated": true
+    }
+  ]
+}

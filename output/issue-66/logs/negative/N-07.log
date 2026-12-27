@@ -1,0 +1,67 @@
+# N-07 — green_safety_allowed 忽略 level 直接取 true
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: A-02、A-09
+
+## 注入的变异
+
+```diff
+-   const greenSafetyAllowed = level === 'healthy';
++   const greenSafetyAllowed = true;
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 / A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 / A-02 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全 / A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown / A-07 未知条目 ⇒ consistency 告警逐条，诊断 / 实体 / 文案与 #65 同名字段逐一相等 / A-08 对账未实际执行 ⇒ completeness/rule_checks_not_evaluated + unknown
+
+```text
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (3.615417ms)
+✖ A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 (5.125666ms)
+✖ A-02 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全 (1.347917ms)
+✖ A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown (0.272166ms)
+✖ A-07 未知条目 ⇒ consistency 告警逐条，诊断 / 实体 / 文案与 #65 同名字段逐一相等 (0.474583ms)
+✖ A-08 对账未实际执行 ⇒ completeness/rule_checks_not_evaluated + unknown (0.283791ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 15
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 179.660417
+✖ failing tests:
+✖ A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案 (3.615417ms)
+✖ A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全 (5.125666ms)
+✖ A-02 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全 (1.347917ms)
+✖ A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown (0.272166ms)
+✖ A-07 未知条目 ⇒ consistency 告警逐条，诊断 / 实体 / 文案与 #65 同名字段逐一相等 (0.474583ms)
+✖ A-08 对账未实际执行 ⇒ completeness/rule_checks_not_evaluated + unknown (0.283791ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 347.98925
+```
+

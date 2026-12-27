@@ -6,6 +6,7 @@ import { registerHostIpc } from '../dist/main/host-ipc.js';
 import { IPC_CHANNELS, IPC_ERROR_MESSAGES } from '../dist/main/ipc-manifest.js';
 import { RENDERER_CALLABLE_CHANNELS } from '../dist/main/ipc-manifest.js';
 import { findSignalEvidenceSample } from '../dist/trade/signal-evidence-catalog.js';
+import { makeScope } from '../dist/trade/index.js';
 import { createEventLog, createTrackingServices } from './helpers.mjs';
 import { createChildFrame, createEvent, createFakeIpcMain, createFrame, createIpcLog } from './ipc-helpers.mjs';
 
@@ -49,6 +50,7 @@ function setup(options = {}) {
       return enabled;
     },
     signalEvidenceSession: options.signalEvidenceSession,
+    liveHealth: options.liveHealth,
     log: (level, message, fields) => {
       ipcLog.log(level, message, fields);
     },
@@ -144,6 +146,7 @@ test('参数校验：无参通道收到任何参数即 ipc_bad_args', async () =
   for (const channel of [
     IPC_CHANNELS.snapshot,
     IPC_CHANNELS.launchAtLoginGet,
+    IPC_CHANNELS.liveHealth,
   ]) {
     await assert.rejects(
       () => ipcMain.invoke(channel, event, 'extra'),
@@ -386,5 +389,172 @@ test('signal:evidence：会话就绪时原样返回固定样本记录（只读�
   const payload = await ipcMain.invoke(IPC_CHANNELS.signalEvidence, createEvent(mainFrame));
   assert.deepEqual(payload, record, '返回载荷必须原样透传固定样本，不裁剪、不改写');
   assert.equal(payload.record_id, 'S57-S16');
+  assert.equal(spy.calls(), 1);
+});
+
+/* -------------------------------------------------------------------------- */
+/* live:health（#66 / 契约 R2 §18.1 + R4 §2）                                  */
+/* -------------------------------------------------------------------------- */
+
+const LIVE_HEALTH_VIEW_FIELDS = [
+  'account_masked',
+  'alerts',
+  'evaluated_at',
+  'green_safety_allowed',
+  'has_reconcile_result',
+  'last_successful_reconcile_at',
+  'level',
+  'managed',
+  'mode',
+  'new_risk_allowed',
+];
+
+function liveHealthViewFixture(overrides = {}) {
+  return {
+    mode: 'live',
+    account_masked: 'acct_******ocal',
+    level: 'healthy',
+    green_safety_allowed: true,
+    has_reconcile_result: true,
+    last_successful_reconcile_at: '2026-12-27T01:00:00Z',
+    evaluated_at: '2026-12-27T01:00:10Z',
+    alerts: [],
+    new_risk_allowed: false,
+    managed: false,
+    ...overrides,
+  };
+}
+
+function createLiveHealthPortSpy(options = {}) {
+  let calls = 0;
+  const requestIds = [];
+  const scope = makeScope(options.mode ?? 'live', 'acct_live_health_ipc');
+  return {
+    calls: () => calls,
+    requestIds: () => requestIds,
+    port: {
+      scope,
+      async view(requestId) {
+        calls += 1;
+        requestIds.push(requestId);
+        if (options.fail === true) {
+          throw new Error(options.failure_message ?? 'health port boom');
+        }
+        return options.view ?? liveHealthViewFixture();
+      },
+    },
+  };
+}
+
+test('live:health：端口未注入 ⇒ ipc_internal，不伪造 healthy', async () => {
+  const { ipcMain, mainFrame } = setup();
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame)),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.ok(!error.stack.includes('at '), '主进程堆栈不得跨 IPC 边界');
+      return true;
+    },
+  );
+});
+
+test('live:health：带任何参数 ⇒ ipc_bad_args 且不读取健康端口', async () => {
+  const spy = createLiveHealthPortSpy();
+  const { ipcMain, mainFrame } = setup({ liveHealth: spy.port });
+
+  for (const args of [['extra'], [{}], [{ mode: 'live', account_id: 'acct_live_local' }], [null], [true, false]]) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame), ...args),
+      error => {
+        assert.equal(error.code, 'ipc_bad_args');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_bad_args);
+        assert.ok(!error.message.includes('extra'), '错误不得回显被拒参数');
+        return true;
+      },
+    );
+  }
+  assert.equal(spy.calls(), 0, '参数被拒时不得读取健康快照');
+});
+
+test('live:health：错误 sender ⇒ ipc_forbidden 且不读取健康端口', async () => {
+  const spy = createLiveHealthPortSpy();
+  const { ipcMain, mainFrame } = setup({ liveHealth: spy.port });
+
+  const forbidden = [
+    createEvent(createChildFrame(RENDERER_ENTRY_URL, mainFrame)),
+    createEvent(createFrame(RENDERER_ENTRY_URL)),
+    createEvent(null),
+    createEvent(createFrame('http://localhost:5173/index.html')),
+  ];
+  for (const badEvent of forbidden) {
+    await assert.rejects(
+      () => ipcMain.invoke(IPC_CHANNELS.liveHealth, badEvent),
+      error => {
+        assert.equal(error.code, 'ipc_forbidden');
+        assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_forbidden);
+        assert.ok(!error.message.includes('/'), '错误不得回显路径或 URL');
+        return true;
+      },
+    );
+  }
+  assert.equal(spy.calls(), 0, 'sender 被拒时不得读取健康快照');
+});
+
+test('live:health：mode 非 live ⇒ ipc_internal，不伪造 healthy', async () => {
+  const spy = createLiveHealthPortSpy({ mode: 'demo' });
+  const { ipcMain, mainFrame } = setup({ liveHealth: spy.port });
+
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame)),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.equal(error.message.includes('healthy'), false);
+      return true;
+    },
+  );
+  assert.equal(spy.calls(), 0, '非 live 命名空间不得被查询');
+});
+
+test('live:health：就绪时返回视图白名单载荷，账户无明文、无请求追踪标识', async () => {
+  const view = liveHealthViewFixture();
+  const spy = createLiveHealthPortSpy({ view });
+  const { ipcMain, mainFrame } = setup({ liveHealth: spy.port });
+
+  const payload = await ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame));
+  assert.deepEqual(payload, view);
+  assert.deepEqual(Object.keys(payload).sort(), LIVE_HEALTH_VIEW_FIELDS, '视图字段白名单');
+  assert.equal(spy.calls(), 1);
+
+  const requestId = spy.requestIds()[0];
+  assert.ok(/^live-health-[0-9a-z]+-\d+$/.test(requestId), `请求标识形态异常：${requestId}`);
+  assert.equal(/account_id|request_id|api[_-]?key|secret|token/i.test(requestId), false);
+
+  const serialized = JSON.stringify(payload);
+  assert.equal(serialized.includes('acct_live_health_ipc'), false, '视图不得含账户标识明文');
+  assert.equal(serialized.includes('request_id'), false, '视图不得含请求追踪字段');
+});
+
+test('live:health：端口异常 ⇒ ipc_internal，异常原文不进错误与日志', async () => {
+  const spy = createLiveHealthPortSpy({
+    fail: true,
+    failure_message: `health failure ${MARKER_VALUE} at /Users/someone/app/main.js`,
+  });
+  const { ipcMain, mainFrame, ipcLog } = setup({ liveHealth: spy.port });
+
+  await assert.rejects(
+    () => ipcMain.invoke(IPC_CHANNELS.liveHealth, createEvent(mainFrame)),
+    error => {
+      assert.equal(error.code, 'ipc_internal');
+      assert.equal(error.message, IPC_ERROR_MESSAGES.ipc_internal);
+      assert.ok(!error.stack.includes('at '), '主进程堆栈不得跨 IPC 边界');
+      assert.ok(!error.message.includes(MARKER_VALUE));
+      assert.ok(!error.message.includes('/Users/'));
+      return true;
+    },
+  );
+  assert.ok(ipcLog.text.includes('ipc_internal'), '主进程日志必须记录稳定码');
+  assert.ok(!ipcLog.text.includes(MARKER_VALUE), '主进程日志不得含合成标记');
   assert.equal(spy.calls(), 1);
 });

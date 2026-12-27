@@ -1,0 +1,71 @@
+# N-08 — 健康层写入 audit_events（切片 A+ / R9 §2 刷新）
+
+- 目标文件: apps/desktop/src/main/live-health-service.ts
+- 锚点唯一命中: 1
+- 预期变红: A-13
+- 复核状态: BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）
+
+## 注入的变异
+
+```diff
+-     // 成功时刻只在 healthy 时写入；失败保留历史值（不清空）。
++     // 变异：健康层把结论写入 audit_events（以内存 sink 模拟落库调用形态）。
++     const auditRows: unknown[] = [];
++     const auditSink = {
++       appendAuditEvent: (_scope: TradeScope, row: unknown) => auditRows.push(row),
++     };
++     auditSink.appendAuditEvent(scope, {
++       event_id: `${scope.mode}:health:${safeRequestId}`,
++     });
++ 
++     // 成功时刻只在 healthy 时写入；失败保留历史值（不清空）。
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 测试计数: tests=25 pass=23 fail=2
+- 变红用例名: A-13 健康层零写入：三文件无任何落库调用标识 / A-15 端口类型级只读 + 健康三文件零写接口 / 零凭证读取 / 零落库调用
+
+```text
+✖ A-13 健康层零写入：三文件无任何落库调用标识 (1.418458ms)
+✖ A-15 端口类型级只读 + 健康三文件零写接口 / 零凭证读取 / 零落库调用 (1.235167ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 23
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 70.568042
+✖ failing tests:
+✖ A-13 健康层零写入：三文件无任何落库调用标识 (1.418458ms)
+✖ A-15 端口类型级只读 + 健康三文件零写接口 / 零凭证读取 / 零落库调用 (1.235167ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d
+- 还原后 sha256: 8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d
+- sha256 一致: 是
+- git diff -- apps/desktop/src/main/live-health-service.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 测试计数: tests=25 pass=25 fail=0
+- 失败用例: 无
+
+```text
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69.858833
+```
+

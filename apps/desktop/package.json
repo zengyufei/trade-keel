@@ -22,7 +22,9 @@
     "migrate": "npm run build && node scripts/sqlite-migrate.mjs",
     "start": "npm run build && electron .",
     "build:app": "npm run build && electron-builder --mac --arm64 --dir",
-    "smoke:app": "node scripts/app-smoke.mjs"
+    "smoke:app": "node scripts/app-smoke.mjs",
+    "scan:health": "node scripts/scan-live-health-boundary.mjs",
+    "drill:live-health": "node scripts/drill-live-health.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

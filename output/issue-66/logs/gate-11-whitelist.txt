@@ -1,0 +1,35 @@
+# gate 11 — 切片 A+ 白名单 / 禁区核对（R9 §1.5）
+
+- 基线（切片 A 冻结 head）: 608f8c9af60e44b90b5425d87706bc65fa8895d8
+- HEAD: 5784dcb376e101f96c27bc5ae0b71ada5b81a7dc
+- tree: 50f4ab68b8b6792384cd0b84b05c321cefa668e1
+- 提交数（608f8c9..HEAD）: 2
+- 首提交父 = 608f8c9: 是
+- merge 提交: 0
+- 工作树 git status --porcelain: 干净（0 行）
+- 上游跟踪: 未配置（未 push）
+- docs/** diff: 0
+
+## 608f8c9..HEAD 变更文件（逐条）
+
+| OK | apps/desktop/src/main/index.ts |
+| OK | apps/desktop/src/main/live-health-wiring.ts |
+| OK | apps/desktop/test/live-health-wiring.test.mjs |
+| OK | output/issue-66/IMPLEMENTATION-REPORT.md |
+| OK | output/issue-66/README.md |
+| OK | output/issue-66/known-issues.md |
+| OK | output/issue-66/logs/gate-02-npm-test.txt |
+| OK | output/issue-66/logs/gate-summary.json |
+| OK | output/issue-66/logs/negative/N-03.log |
+| OK | output/issue-66/logs/negative/N-06.log |
+| OK | output/issue-66/logs/negative/N-08.log |
+| OK | output/issue-66/logs/negative/negative-summary.json |
+| OK | output/issue-66/verification.md |
+
+## 结论
+
+- 白名单外: 0
+- 禁区 diff: 0
+- 三文件严格白名单: 是
+- 父链（新→旧）: 5784dcb b558b5c | b558b5c 608f8c9
+- overall: PASS

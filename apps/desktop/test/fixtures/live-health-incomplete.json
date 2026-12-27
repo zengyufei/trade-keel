@@ -1,0 +1,12 @@
+{
+  "scenario": "incomplete",
+  "note": "对账未实际执行（rule_checks_evaluated=false）：只读同步早退，未走到交叉对账。",
+  "cases": [
+    {
+      "name": "rule_checks_not_evaluated",
+      "observed_at_mode": "now",
+      "unknowns": [],
+      "rule_checks_evaluated": false
+    }
+  ]
+}

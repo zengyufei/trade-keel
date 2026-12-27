@@ -1,0 +1,13 @@
+# gate 01 — typecheck
+
+- 命令: npm run typecheck
+- 沙箱: sandbox-exec -p '(version 1) (deny network*) (allow default)'
+- 退出码: 0
+
+```text
+
+> trade-keel-desktop@0.1.0 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+```

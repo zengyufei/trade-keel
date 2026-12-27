@@ -1,0 +1,14 @@
+# gate 10 — build
+
+- 命令: npm run build
+- 沙箱: sandbox-exec -p '(version 1) (deny network*) (allow default)'
+- 退出码: 0
+
+```text
+
+> trade-keel-desktop@0.1.0 build
+> tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
+
+bundled: dist/preload/preload.js, dist/renderer/renderer.js
+
+```

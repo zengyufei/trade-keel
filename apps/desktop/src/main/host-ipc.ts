@@ -31,6 +31,7 @@ import type { SenderPolicy } from './ipc-boundary';
 import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { isTradeIpcErrorCode } from './ipc-manifest';
 import type { IpcArgSchema } from './ipc-manifest';
+import type { LiveHealthViewPort } from './live-health-service';
 import type { SignalEvidenceSessionPort } from './signal-evidence-session';
 import type { TimeGateSetEnabledOutcome, TradeSessionPort } from './trade-session';
 import type { TradeTimeGateSetRequest, TradeTimeGateSetResult } from './time-gate-ipc-contract';
@@ -61,6 +62,11 @@ export interface HostIpcOptions {
    * 未注入时该通道一律回 `ipc_internal`，不泄露任何细节。
    */
   readonly signalEvidenceSession?: SignalEvidenceSessionPort;
+  /**
+   * 只读健康视图端口（契约 R2 §18.1 / R4 的 `live:health` 通道）。
+   * 未注入或 `mode` 非 `live` 时该通道一律回 `ipc_internal`，**不伪造** healthy。
+   */
+  readonly liveHealth?: LiveHealthViewPort;
   /** 主进程内部日志出口；内容必须先过 redact.ts。 */
   readonly log?: (
     level: HostIpcLogLevel,
@@ -191,6 +197,14 @@ export function registerHostIpc(options: HostIpcOptions): void {
           );
           return toTradeTimeGateSetResult(request, outcome);
         },
+      ),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.liveHealth,
+    (event, ...args) =>
+      guardAsync(options, IPC_CHANNELS.liveHealth, 'none', event, args, () =>
+        requireLiveHealthView(options).view(nextLiveHealthRequestId()),
       ),
   );
 }
@@ -353,4 +367,43 @@ function logRejection(
     code: error.code,
     channel,
   });
+}
+
+/**
+ * invoke 型通道的异步版本：校验通过才执行；执行抛错（含 Promise 拒绝）
+ * 同样归一成稳定码 + 固定短句，主进程堆栈与内部细节不跨 IPC 边界。
+ */
+async function guardAsync<T>(
+  options: HostIpcOptions,
+  channel: string,
+  schema: IpcArgSchema,
+  event: unknown,
+  args: readonly unknown[],
+  run: (validated: unknown) => Promise<T>,
+): Promise<T> {
+  try {
+    const validated = assertAllowed(options.senderPolicy, schema, event, args);
+    return await run(validated.value);
+  } catch (error) {
+    const boundary = toBoundaryError(error, options, channel);
+    logRejection(boundary, options, channel);
+    throw boundary;
+  }
+}
+
+/** 取只读健康视图端口；未装配或 `mode` 非 `live` ⇒ 内部错误（不伪造 healthy）。 */
+function requireLiveHealthView(options: HostIpcOptions): LiveHealthViewPort {
+  const port = options.liveHealth;
+  if (port === undefined || port.scope.mode !== 'live') {
+    throw new IpcBoundaryError(IPC_ERROR_CODES.internal);
+  }
+  return port;
+}
+
+/** 主进程生成健康评估的请求标识（本通道无参数，渲染进程不提供追踪标识）。 */
+let liveHealthRequestSeq = 0;
+
+function nextLiveHealthRequestId(): string {
+  liveHealthRequestSeq += 1;
+  return `live-health-${Date.now().toString(36)}-${liveHealthRequestSeq}`;
 }

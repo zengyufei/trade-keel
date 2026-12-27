@@ -1,0 +1,59 @@
+# N-02 — 新鲜度阈值放大到 60_000
+
+- 目标文件: apps/desktop/src/trade/live-health.ts
+- 锚点唯一命中: 1
+- 预期变红: A-04
+
+## 注入的变异
+
+```diff
+- if (nowMs - observedMs > LIVE_SYNC_MAX_DATA_AGE_MS) {
++ if (nowMs - observedMs > 60_000) {
+```
+
+## 变红证据
+
+- 重建退出码: 0
+- 测试退出码: 1（期望非 0）
+- 变红用例名: A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown / A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期
+
+```text
+✖ A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown (0.483833ms)
+✖ A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期 (0.114ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 19
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 108.153875
+✖ failing tests:
+✖ A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown (0.483833ms)
+✖ A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期 (0.114ms)
+```
+
+## 还原证明
+
+- 还原后重建退出码: 0
+- 还原前 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- 还原后 sha256: 0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a
+- sha256 一致: 是
+- git diff -- apps/desktop/src/trade/live-health.ts: 空（零 diff）
+
+## 还原后复跑
+
+- 测试退出码: 0（期望 0）
+- 失败用例: 无
+
+```text
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 97.048083
+```
+

@@ -1,0 +1,220 @@
+{
+  "generated_at": "2026-12-27T00:09:08.199Z",
+  "head_note": "service-layer negatives refreshed on slice A+ head",
+  "mutations": [
+    {
+      "id": "N-01",
+      "title": "新鲜度判定由 > 改为 >=",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-05",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-01 一致且新鲜 ⇒ healthy / 无告警 / 允许绿色安全 / 永不授予新增风险",
+        "A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期",
+        "最后成功对账时间：healthy 才写入，失败保留历史值（tracker）",
+        "最后成功对账时间按命名空间分别持有，跨命名空间不串用"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-02",
+      "title": "新鲜度阈值放大到 60_000",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-04",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown",
+        "A-05 新鲜度阈值是上界：恰好 30_000 不算过期，30_001 算过期"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-03",
+      "title": "provider 抛错被吞成 healthy",
+      "file": "apps/desktop/src/main/live-health-service.ts",
+      "expected_red": "A-03、A-09、事件流容量上限 100",
+      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案",
+        "A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全",
+        "事件流容量上限 100：超出丢最旧"
+      ],
+      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": [],
+      "green_test_counts": [
+        "tests=25",
+        "pass=25",
+        "fail=0"
+      ]
+    },
+    {
+      "id": "N-04",
+      "title": "失败时清空 last_successful_reconcile_at",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-09",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全",
+        "最后成功对账时间：healthy 才写入，失败保留历史值（tracker）"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-05",
+      "title": "恢复后不更新成功时间",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-10",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全",
+        "A-10 恢复后 healthy ⇒ 成功时间更新为恢复后时刻（≥ t1 且不等于 t1）",
+        "最后成功对账时间：healthy 才写入，失败保留历史值（tracker）",
+        "最后成功对账时间按命名空间分别持有，跨命名空间不串用"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-06",
+      "title": "告警 detail 拼接原始异常文本",
+      "file": "apps/desktop/src/main/live-health-service.ts",
+      "expected_red": "A-03、A-12",
+      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案",
+        "A-12 注入合成凭证 canary ⇒ 快照 / 告警 / 日志零命中，request_id 不含凭证键名"
+      ],
+      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": [],
+      "green_test_counts": [
+        "tests=25",
+        "pass=25",
+        "fail=0"
+      ]
+    },
+    {
+      "id": "N-07",
+      "title": "green_safety_allowed 忽略 level 直接取 true",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-02、A-09",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-03 端口读取抛错 ⇒ connection 告警（query_failed）+ unknown，异常原文不进文案",
+        "A-09 先 healthy（记 t1）再失败 ⇒ 成功时间仍为 t1、unknown、不给绿色安全",
+        "A-02 无历史且本轮非 healthy ⇒ 无成功时间 / 无对账结果 / 不给绿色安全",
+        "A-04 快照超龄（>30_000 ms）⇒ freshness/snapshot_stale + unknown",
+        "A-07 未知条目 ⇒ consistency 告警逐条，诊断 / 实体 / 文案与 #65 同名字段逐一相等",
+        "A-08 对账未实际执行 ⇒ completeness/rule_checks_not_evaluated + unknown"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "N-08",
+      "title": "健康层写入 audit_events",
+      "file": "apps/desktop/src/main/live-health-service.ts",
+      "expected_red": "A-13",
+      "review_status": "BackendBot 自查（切片 A+ / 契约 R9 §2 刷新）",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-13 健康层零写入：三文件无任何落库调用标识",
+        "A-15 端口类型级只读 + 健康三文件零写接口 / 零凭证读取 / 零落库调用"
+      ],
+      "restore_sha256_before": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_after": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": [],
+      "green_test_counts": [
+        "tests=25",
+        "pass=25",
+        "fail=0"
+      ]
+    },
+    {
+      "id": "N-09",
+      "title": "移除快照级新鲜度去重（快照级 stale 与 #65 同 diagnostic 条目重复上报）",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-17（去重：快照级 stale 与 #65 同 diagnostic 条目只报一次）",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-17 去重：快照级 stale 与 #65 同 diagnostic 条目只报一次，其它条目仍逐条"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "MY-01",
+      "title": "移除 tracker 的跨命名空间守卫（别的事件写进本持有者）",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "最后成功对账时间按命名空间分别持有，跨命名空间不串用",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "最后成功对账时间按命名空间分别持有，跨命名空间不串用"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    },
+    {
+      "id": "MY-02",
+      "title": "greenSafetyAllowed 由 level === healthy 改为 level !== unknown",
+      "file": "apps/desktop/src/trade/live-health.ts",
+      "expected_red": "A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在",
+      "review_status": "BackendBot 自查、ArchBot R3 追认",
+      "red_exit_code": 1,
+      "red_tests": [
+        "A-16/A-02 合成 degraded（真实路径不可达）：不给绿色安全、无对账结果、告警逐条仍在"
+      ],
+      "restore_sha256_before": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_after": "0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a",
+      "restore_sha256_identical": true,
+      "restore_git_diff_empty": true,
+      "green_exit_code": 0,
+      "green_failed_tests": []
+    }
+  ]
+}

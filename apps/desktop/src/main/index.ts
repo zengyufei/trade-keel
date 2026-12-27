@@ -24,6 +24,7 @@ import { IpcBoundaryError } from './ipc-boundary';
 import type { IpcSenderFrameLike } from './ipc-boundary';
 import { IPC_CHANNELS, IPC_ERROR_CODES } from './ipc-manifest';
 import { registerHostIpc } from './host-ipc';
+import { createLiveHealthPort } from './live-health-wiring';
 import {
   decideInitialWindowVisibility,
   isLaunchAtLoginEnabled,
@@ -360,6 +361,10 @@ function main(): void {
       }
     };
 
+    const liveHealth = createLiveHealthPort({
+      currentScope: () => (tradeSession === null ? null : tradeSession.scope),
+    });
+
     registerHostIpc({
       ipcMain,
       senderPolicy: created.senderPolicy,
@@ -375,6 +380,7 @@ function main(): void {
       },
       tradeSession: tradePort,
       signalEvidenceSession,
+      liveHealth,
       log: (level, message, fields) => {
         logger.log(level, message, fields);
       },
