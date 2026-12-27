@@ -181,6 +181,7 @@ export class TradeSession implements TradeSessionPort {
   get scope(): { readonly mode: TradingMode; readonly account_id: string } {
     return { mode: this.mode, account_id: this.accountId };
   }
+  get recoveryRepository(): TradeRepository { return this.repository; }
 
   /** 只读快照：模式 / 账户 / 持仓 / 委托 / 预算 / 停机状态。 */
   snapshot(): TradeSnapshot {
