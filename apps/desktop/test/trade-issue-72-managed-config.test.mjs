@@ -1007,3 +1007,124 @@ test('#72 R-72-1 revoke 后新 confirm 再用旧 revoke request_id 抛 trade_dup
   assert.deepEqual(stateOf(driver, scope), before);
   assert.equal(confirmationRow(driver, scope).request_id, confirmY);
 });
+
+test('#72 R-72-1 confirm 同 kind 正重放返回首次 event 与同一 digest、行与审计零变化', () => {
+  const { driver, scope, service } = setup('r72-1-confirm-replay');
+  const requestId = 'req-r72-1-confirm-replay';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-confirm-replay') });
+  const first = service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' });
+  const rowBefore = confirmationRow(driver, scope);
+  const before = stateOf(driver, scope);
+
+  const replay = service.confirm({ ...ctx(requestId), expires_at: '2026-12-28T05:00:00.000Z' });
+  assert.equal(replay.audit_event_id, first.audit_event_id);
+  assert.equal(replay.digest, first.digest);
+  assert.deepEqual(confirmationRow(driver, scope), rowBefore);
+  assert.equal(rowBefore.request_id, requestId);
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(auditsByRequest(driver, scope, requestId).length, 1);
+});
+
+test('#72 R-72-1 revoke 同 kind 正重放返回首次 event、审计不增且确认行仍为 0', () => {
+  const { driver, scope, service } = setup('r72-1-revoke-replay');
+  const revokeRequestId = 'req-r72-1-revoke-replay';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-revoke-replay') });
+  service.confirm({ ...ctx('req-r72-1-confirm-replay-a'), expires_at: '2026-12-28T05:00:00.000Z' });
+  const first = service.revoke(ctx(revokeRequestId));
+  const before = stateOf(driver, scope);
+
+  const replay = service.revoke(ctx(revokeRequestId));
+  assert.equal(replay.audit_event_id, first.audit_event_id);
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope), null);
+  assert.equal(auditsByRequest(driver, scope, revokeRequestId).length, 1);
+});
+
+test('#72 R-72-1 consume 同 kind 正重放返回 unavailable、consumed_at 保持首次值且零新增审计', () => {
+  const { driver, scope, service } = setup('r72-1-consume-replay');
+  const requestId = 'req-r72-1-consume-replay';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-consume-replay') });
+  service.confirm({ ...ctx('req-r72-1-confirm-consume-replay'), expires_at: '2026-12-28T05:00:00.000Z' });
+  const first = service.consume(ctx(requestId));
+  assert.equal(first.ok, true);
+  const consumedAt = confirmationRow(driver, scope).consumed_at;
+  const before = stateOf(driver, scope);
+
+  const replay = service.consume(ctx(requestId));
+  assert.equal(replay.ok, false);
+  assert.equal(replay.reason, 'managed_confirmation_unavailable');
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope).consumed_at, consumedAt);
+  assert.equal(countConsumeAudits(driver, scope), 1);
+  assert.equal(auditsByRequest(driver, scope, requestId).length, 1);
+});
+
+test('#72 R-72-1 consume 成功后同 request_id confirm 抛 trade_duplicate_id、确认行仍属首次 confirm', () => {
+  const { driver, scope, service } = setup('r72-1-consume-then-confirm');
+  const confirmRequestId = 'req-r72-1-consume-confirm-first';
+  const consumeRequestId = 'req-r72-1-consume-confirm-consume';
+  service.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-set-consume-confirm') });
+  service.confirm({ ...ctx(confirmRequestId), expires_at: '2026-12-28T05:00:00.000Z' });
+  assert.equal(service.consume(ctx(consumeRequestId)).ok, true);
+  const before = stateOf(driver, scope);
+
+  assert.throws(
+    () => service.confirm({ ...ctx(consumeRequestId), expires_at: '2026-12-28T06:00:00.000Z' }),
+    error => error instanceof TradeError && error.code === 'trade_duplicate_id',
+  );
+  assert.deepEqual(stateOf(driver, scope), before);
+  assert.equal(confirmationRow(driver, scope).request_id, confirmRequestId);
+  assert.equal(auditsByRequest(driver, scope, consumeRequestId).length, 1);
+  assert.equal(auditsByRequest(driver, scope, confirmRequestId).length, 1);
+});
+
+test('#72 R-72-1 双连接交叉消费恰一赢家、两边消费标记一致且仅一条消费审计', () => {
+  const filePath = newDbPath('r72-1-cross-consume');
+  const scope = makeScope('live', 'acct_issue_72_r72_1_cross');
+  const driverA = openMigrated(filePath);
+  const repositoryA = new TradeRepository(driverA, scope);
+  seedAccount(repositoryA, scope);
+  const serviceA = new ManagedConfigService({ db: driverA, scope, repository: repositoryA, now: () => NOW });
+
+  // 第二条独立连接共用同一迁移库（migrateUp 此时为幂等无操作）。
+  const driverB = openMigrated(filePath);
+  const repositoryB = new TradeRepository(driverB, scope);
+  const serviceB = new ManagedConfigService({ db: driverB, scope, repository: repositoryB, now: () => NOW });
+
+  serviceA.setConfig({ ...BASE_INPUT, ...ctx('req-r72-1-cross-set') });
+  serviceA.confirm({ ...ctx('req-r72-1-cross-confirm-1'), expires_at: '2026-12-28T09:00:00.000Z' });
+
+  const firstA = serviceA.consume({ ...ctx('req-r72-1-cross-consume-a') });
+  assert.equal(firstA.ok, true);
+  const secondB = serviceB.consume({ ...ctx('req-r72-1-cross-consume-b') });
+  assert.equal(secondB.ok, false);
+  assert.equal(secondB.reason, 'managed_confirmation_unavailable');
+
+  const rowA1 = confirmationRow(driverA, scope);
+  const rowB1 = confirmationRow(driverB, scope);
+  assert.deepEqual(rowB1, rowA1);
+  assert.equal(rowA1.consumed_at, NOW);
+  assert.equal(rowA1.consumed_request_id, 'req-r72-1-cross-consume-a');
+  assert.equal(countConsumeAudits(driverA, scope), 1);
+  assert.equal(countConsumeAudits(driverB, scope), 1);
+
+  // 覆盖确认后反向顺序（B 先、A 后）同样恰一赢家。
+  serviceA.confirm({ ...ctx('req-r72-1-cross-confirm-2'), expires_at: '2026-12-28T10:00:00.000Z' });
+  const firstB = serviceB.consume({ ...ctx('req-r72-1-cross-consume-c') });
+  assert.equal(firstB.ok, true);
+  const secondA = serviceA.consume({ ...ctx('req-r72-1-cross-consume-d') });
+  assert.equal(secondA.ok, false);
+  assert.equal(secondA.reason, 'managed_confirmation_unavailable');
+
+  const rowA2 = confirmationRow(driverA, scope);
+  const rowB2 = confirmationRow(driverB, scope);
+  assert.deepEqual(rowB2, rowA2);
+  assert.equal(rowA2.consumed_request_id, 'req-r72-1-cross-consume-c');
+  assert.equal(countConsumeAudits(driverA, scope), 2);
+  assert.equal(countConsumeAudits(driverB, scope), 2);
+  assert.equal(auditsByRequest(driverA, scope, 'req-r72-1-cross-consume-d').length, 0);
+  assert.equal(auditsByRequest(driverB, scope, 'req-r72-1-cross-consume-d').length, 0);
+
+  driverA.close();
+  driverB.close();
+});

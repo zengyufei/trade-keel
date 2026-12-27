@@ -1,6 +1,6 @@
 # Issue #72 断言矩阵
 
-来源：`apps/desktop/test/trade-issue-72-managed-config.test.mjs`（17 条，全绿）。行号为该文件内 `test(` 起始位置。
+来源：`apps/desktop/test/trade-issue-72-managed-config.test.mjs`（26 条，全绿）。行号为该文件内 `test(` 起始位置。
 
 | 契约条款 | 测试 | 观测点 |
 | --- | --- | --- |
@@ -30,5 +30,12 @@
 | 跨 kind 守卫（confirm→consume） | `:957 confirm 后同 request_id consume 抛 trade_duplicate_id、零消费标记与零消费审计` | 抛 `trade_duplicate_id`；`consumed_at` 仍 NULL；消费审计 0；状态整体不变 |
 | confirm 重放需行仍属该 request_id | `:973 配置改写删确认行后 confirm 同 request_id 重放抛 trade_duplicate_id、零写` | 配置改写删除确认行后再重放 → `trade_duplicate_id`；配置/确认/审计状态不变、确认行仍缺失 |
 | revoke 重放遇新确认 | `:993 revoke 后新 confirm 再用旧 revoke request_id 抛 trade_duplicate_id、新确认保留` | 抛 `trade_duplicate_id`；新确认行（Y）保留且各计数不变 |
+| confirm 同 kind 正重放 | `:1011 confirm 同 kind 正重放返回首次 event 与同一 digest、行与审计零变化` | 二次 confirm 返回首次 `audit_event_id` 与同一 digest；确认行整行不变；配置/确认/审计计数不变，该 request 审计仍 1 条 |
+| revoke 同 kind 正重放 | `:1028 revoke 同 kind 正重放返回首次 event、审计不增且确认行仍为 0` | 二次 revoke 返回首次 `audit_event_id`；状态整体不变；确认行仍 0；该 request 审计仍 1 条 |
+| consume 同 kind 正重放 | `:1043 consume 同 kind 正重放返回 unavailable、consumed_at 保持首次值且零新增审计` | 返回 `ok:false` + `managed_confirmation_unavailable`；`consumed_at` 保持首次值；消费审计仍 1 条、零新增 |
+| consume 后跨 kind 反向 confirm | `:1062 consume 成功后同 request_id confirm 抛 trade_duplicate_id、确认行仍属首次 confirm` | 抛 `trade_duplicate_id` 且状态不变；确认行仍保留首次 confirm 的 `request_id`；该 request 仅 1 条消费审计、无 confirm 审计 |
+| 双连接交叉消费 | `:1081 双连接交叉消费恰一赢家、两边消费标记一致且仅一条消费审计` | 两条独立 `SqliteDriver` 连同一文件，A→B 与 B→A 两轮均恰一 `ok:true`/一 `ok:false`；两连接读到的 `consumed_at`/`consumed_request_id` 一致；每轮恰一条消费审计，输家零审计 |
 
 偏差 2 已知上限（`latestConfirmationKind` 仅看 `listAuditEvents(limit:1000)` 升序窗口、超限退化为 `missing`，仍 fail-closed）已在 README 偏差节并列记录；不改代码。
+
+ReviewBot 非阻断项 3（静态 DML 守卫的表名/关键字拆行边界）仅记录，本次不补守卫规则。
