@@ -1,8 +1,14 @@
 # gate 12 — 脱敏与表计数复核
 
+- 命令: node /tmp/tk66-gates-11-12-v2.mjs 12（仓库外脚本，只读扫描证据包与演练表计数）
+- 沙箱: sandbox-exec -p '(version 1) (deny network*) (allow default)'
+- head_sha: d6d0fec8181944132388189d2f77a48658f2d9ba
+- generated_at: 2026-12-27T02:56:34Z
+- 退出码: 0
+
 ## 证据包脱敏
 
-- 证据文件数: 38
+- 证据文件数: 39
 - 合成凭证 canary 命中总数: 0（期望 0）
 - 凭证形态字面量命中总数: 0（期望 0）
 - 阳性对照 canary 命中: 1（期望 ≥ 1）
@@ -45,6 +51,7 @@
 | output/issue-66/logs/negative/N-07.log | 0 | 0 |
 | output/issue-66/logs/negative/N-08.log | 0 | 0 |
 | output/issue-66/logs/negative/N-09.log | 0 | 0 |
+| output/issue-66/logs/negative/N-09R11.log | 0 | 0 |
 | output/issue-66/logs/negative/negative-summary.json | 0 | 0 |
 | output/issue-66/table-counts.md | 0 | 0 |
 | output/issue-66/verification.md | 0 | 0 |

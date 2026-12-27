@@ -77,8 +77,8 @@
 | 基线 | `c240b8abdf8428af3ae09630f84ab080de488679`（= `origin/main`，PR #230 合入 A+A+ 10 提交；tree `e5a7ab16…84d3`） |
 | 分支 | `zengyufei/trade-keel-66-slice-b`（旧分支 `zengyufei/trade-keel-66-live-health` 不动，仅作本地来源） |
 | A++ 实现提交 | `134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd`（tree `765f22fdb95d31298c6c95a194c340ac3b87f133`；父 = `c240b8ab`） |
-| A++ 证据提交 | 本证据提交（`output/issue-66/**` only；标注「evidence-only 提交」） |
-| A++ 门禁记录提交 | 证据提交之后的门禁 11–14 记录提交（`git rev-parse HEAD` 即冻结 head） |
+| A++ 证据提交 | `d6d0fec8181944132388189d2f77a48658f2d9ba`（tree `68d7990f92fc9a1b69440a486a1abe4bd5a1e951`；父 = `134c84c`；evidence-only 提交，仅 `output/issue-66/**`） |
+| A++ 门禁记录提交 | 证据提交之后的门禁 11–14 记录提交（`git rev-parse HEAD` 即冻结 head；日志均带 `head_sha = d6d0fec`） |
 | 父链 | 单亲链：`A++门禁记录` ← `A++证据` ← `134c84c` ← `c240b8ab`（首提交父 = `c240b8ab`） |
 | merge / push | 0 merge；未 push |
 
@@ -109,10 +109,10 @@ rm node_modules
 ```sh
 # 门禁 13：六测试文件 + 清单探针 + scan:ipc
 node /tmp/tk66-gates-13-14.mjs
-# 门禁 14：docs 三处逐字节比对（R5 §4.3 + R4 §2.1 / §2.2）
-python3 -I /tmp/tk66-doc-verify.py /tmp/archbot-66-implementation-contract-r5.md \
+# 门禁 14：R4 §2.1/§2.2 逐字节 + R5 §10.7 剥离 R11 授权行后逐字节（R11 §1.5）
+python3 -I /tmp/tk66-doc-verify-r11.py /tmp/archbot-66-implementation-contract-r5.md \
   /tmp/archbot-66-implementation-contract-r4.md \
-  docs/architecture/desktop-ipc-contract.md /tmp/tk66-r5-cmp
+  docs/architecture/desktop-ipc-contract.md /tmp/tk66-r11-cmp
 ```
 
 > 两个脚本的路径与内容属于本次核对工具，不是仓库产物；若脚本丢失，可用 `verification.md` §7 记录的 sha256 与 `logs/gate-14-doc-append.txt` 的完整 diff 复现比对结论。
