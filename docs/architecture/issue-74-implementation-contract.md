@@ -1,10 +1,11 @@
-# #74 实现契约 v1.1 —— 停机、人工急停与恢复对账（REQ-T8-04 / REQ-T8-05）
+# #74 实现契约 v1.2 —— 停机、人工急停与恢复对账（REQ-T8-04 / REQ-T8-05）
 
-> 状态：**v1.1（定稿，替代 v1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
-> 基线：`origin/main` = `587b2e8ce466443c07e2e5f50e4fb18262549e25`（#71 收口后），对象 `apps/desktop`
+> 状态：**v1.2（定稿，替代 v1.1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
+> 核对基线：`origin/main` = `587b2e8c`（#71 收口后）· v1.1 入档后 main = `aef6f586`（本版入档前 main）· 对象 `apps/desktop`
 > 上游：PMBot #74 准入（`#74 comment 2026-12-27T13:01:20Z`）· 前置 #34 / #67 均 CLOSED · 与 #72 并行，均属 #224 前置
-> v1.1 相对 v1 的变更：①§5 与 MH-11 的「renderer/preload 对 `managed` 0 命中」判据改为**基线感知**——收窄为 `managed_halt|managed_config|managed_confirmation` 且新增 0 命中，并注明基线既有 1 处 `renderer.ts:270 auto_managed_label` 保持不动（PMBot 核对：基线该词恰 1 命中，字面 0 命中不可达）；②非阻断观察并入断言：MH-01 补「未知证据路径不撤单 + 恰一条 `risk.reject`/`managed_halt`」，MH-07 补该拒绝行。裁定、白名单、其余断言与顺序不变。
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.2、v1.3…），不就地编辑本版。
+> v1.1 相对 v1 的变更：①§5 与 MH-11 的「renderer/preload 对 `managed` 0 命中」判据改为**基线感知**（收窄词元 + 基线既有 `auto_managed_label` 保持）；②MH-01/MH-07 并入未知证据路径观察点。
+> v1.2 相对 v1.1 的变更（**补齐 §6 构造选项缺口**）：`LiveManagedHaltService` 构造选项追加 `database: TradeTransactionalPort`——旗标持久化必须调用既有 `writeRiskChanges(db, …)`（`account-risk-state.ts:27`），而 `TradeRepository` 的 `db` 为私有（`repository.ts:217-229`）且无公开取值口；该端口是**既有端口**、与 `TimeGateService` 先例一致，**不是新增端口/新增表**。另把 `halt_inputs` 四项取值口径写死（见 §4），避免实现自行推算。裁定 B1–B4、白名单、断言与顺序不变。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.3、v1.4…），不就地编辑本版。
 
 ---
 
@@ -66,6 +67,7 @@
 ## §4 口径（本票必须成立的语义）
 
 - **决策三态**：`none`（旗标 `none` 且无变化）/ `stop`（重评估产出新旗标变化）/ `unknown`（观测缺失、不可解析或跨 scope → fail-closed，等同「需对账」）。
+- **`halt_inputs` 取值口径（写死，不自行推算）**：`adjusted_equity` ← `queryAccountReport` 的 `total_equity`；日/周 `net_pnl` ← `verifyAccountRiskObservation` 校验后的值（含 `ownership='external'` 盈亏）；`locked_r` ← `evidence.lockedRisk(scope)`；`high_water` ← `risk_state` 行既有值；任一缺失/不可解析 → `evidence_available=false` → 决策 `unknown`。旗标持久化经注入的 `database: TradeTransactionalPort` 调既有 `writeRiskChanges(db, scope, …)`（`TradeRepository` 无公开 `db` 取值口，`repository.ts:217-229`；不得用类型转换越权读私有成员）。
 - **停机触发顺序（fail-closed）**：①先 `disarm`（同步、零 IO）；②落旗标（`writeRiskChanges`，单事务）；③撤入场单计划执行；④写审计。任何一步异常不得让闸门回到 armed。
 - **撤单计划（纯函数）**：输入 = 只读委托集合 + 持仓集合；
   - 活动委托 = `state ∈ {new, open, partially_filled}`；
@@ -130,7 +132,8 @@ export function isSignalEligibleAfterResume(received_at: string, watermark: stri
 // apps/desktop/src/main/live-managed-halt-service.ts（主进程编排；零 IPC、零 UI、零定时器）
 export class LiveManagedHaltService {
   constructor(options: {
-    readonly repository: TradeRepository;                    // scope 绑定 live
+    readonly repository: TradeRepository;                    // scope 绑定 live（审计/读）
+    readonly database: TradeTransactionalPort;                // 既有端口：旗标持久化 writeRiskChanges(db, …)
     readonly gate: TradingArmGate;                            // 装配层缓存同一实例
     readonly halt: LiveHaltControl;                           // #67 既有类
     readonly ordersPort: LiveReadOnlyQueryPort;               // 既有只读端口
@@ -163,6 +166,7 @@ export class LiveManagedHaltService {
 - 幂等：`findAuditEventByRequest(scope, request_id, action, entity_type)`；同 `request_id` 重放返回首次 `event_id`，不写第二条。
 - 脱敏：`entity_id` = `<mode>:<account_masked>`（复用 `live-health-view.ts` 掩码），payload 只含计数与状态，不含账户明文、凭证键名/值、价格与数量。
 - 顺序：`disarm` 先于一切 IO；旗标与审计同事务；审计失败 → 事务回滚、闸门保持关闭并整体重抛（不回滚 disarm）。
+- **科目划分（本版写死）**：`resume` 路径只写 `host.toggle`（`kind='manual_resume'`），**resume 被拒时零审计**（MH-05 字面成立）；`config.change`/`live_reconcile` 行只由**对账执行步骤**写（复用 #67 `LiveSafetyService.recordReconcile` 既有口径），**不得由 resume 内部触发**；本票不新增对账入口。MH-07 的「对账结论恰一条」按「对账执行一次 → 一条」判，resume 拒绝用例不计入。
 
 ---
 
@@ -224,6 +228,6 @@ export class LiveManagedHaltService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.1** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
-- 版本历史：v1（B1 既有 `assessAccountHalt` 为唯一阈值源 + 新纯模块组装（无迁移）；B2 复用 `LiveSyncResult`/`LiveHealth`/`LiveProtectionReport` + 既有只读 `queryOrders`；B3 复用 `host.toggle`/`config.change`/`risk.reject`（`managed_halt`/`manual_resume` 以 `payload.kind` 区分）；B4 复用十三门禁；MH-01…MH-11）→ v1.1（本版：§5 与 MH-11 的 renderer/preload 判据收窄为 managed 词元并注明基线既有 `auto_managed_label` 1 处保持；MH-01/MH-07 并入未知证据路径的「不撤单 + 恰一条 risk.reject」观察点；其余不变）。
-- 版本号规则：v1.1、v1.2… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
+- 本文件为 **v1.2** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
+- 版本历史：v1（B1 既有 `assessAccountHalt` 为唯一阈值源 + 新纯模块组装（无迁移）；B2 复用 `LiveSyncResult`/`LiveHealth`/`LiveProtectionReport` + 既有只读 `queryOrders`；B3 复用 `host.toggle`/`config.change`/`risk.reject`；B4 复用十三门禁；MH-01…MH-11）→ v1.1（§5 与 MH-11 判据收窄；MH-01/MH-07 并入未知证据路径观察点）→ v1.2（本版：§6 构造选项追加 `database: TradeTransactionalPort`（既有端口，供 `writeRiskChanges`）；§4 写死 `halt_inputs` 四项取值口径，禁类型转换越权读私有成员；§7 写死对账审计与 resume 零审计的科目划分（原裁定文本正式入契约）；其余不变）。
+- 版本号规则：v1.3、v1.4… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
