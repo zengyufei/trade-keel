@@ -1,10 +1,11 @@
-# #72 实现契约 v1.1 —— 实盘托管配置与二次确认（REQ-T8-02）
+# #72 实现契约 v1.2 —— 实盘托管配置与二次确认（REQ-T8-02）
 
-> 状态：**v1.1（定稿，替代 v1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
-> 基线：`origin/main` = `587b2e8ce466443c07e2e5f50e4fb18262549e25`（#71 收口后），对象 `apps/desktop`
+> 状态：**v1.2（定稿，替代 v1.1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
+> 核对基线：`origin/main` = `587b2e8c`（#71 收口后）· v1.1 入档后 main = `aef6f586`（本版入档前 main）· 对象 `apps/desktop`
 > 上游：PMBot #72 准入（`#72 comment 2026-12-27T13:00:29Z`）· 前置 #71 / #64 均 CLOSED · 与 #74 并行，均属 #224 前置
-> v1.1 相对 v1 的变更：①§5 与 MC-10 的「renderer/preload 对 `managed` 0 命中」判据改为**基线感知**——收窄为 `managed_config|managed_confirmation` 且新增 0 命中，并注明基线既有 1 处 `renderer.ts:270 auto_managed_label` 保持不动（PMBot 核对：基线该词恰 1 命中，字面 0 命中不可达）；②新增 **MC-11**（审计写失败 → 状态不变，补齐准入 AC5 的第 8 条观察点）。裁定、白名单、其余断言与顺序不变。
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.2、v1.3…），不就地编辑本版。
+> v1.1 相对 v1 的变更：①§5 与 MC-10 的「renderer/preload 对 `managed` 0 命中」判据改为**基线感知**——收窄为 `managed_config|managed_confirmation` 且新增 0 命中，并注明基线既有 1 处 `renderer.ts:270 auto_managed_label` 保持不动；②新增 **MC-11**（审计写失败 → 状态不变）。
+> v1.2 相对 v1.1 的变更（**解除 v1.1 内部冲突**：迁移 v8 使 `LATEST_SCHEMA_VERSION` 变 8，而两个既有测试硬编码 7，「既有 test/** 0 diff」与「迁移 v8」不可兼得）：§5 授权对两个既有测试做**仅版本数字/列表/latest 名称/含版本号测试标题**的最小机械改动（逐处列明），其余既有测试仍 0 diff；§8 新增 **MC-12**（v8 迁移 up/down 行为，放在新测试文件内）。裁定 A1–A4、其余断言与顺序不变。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.3、v1.4…），不就地编辑本版。
 
 ---
 
@@ -85,19 +86,22 @@
 
 ## §5 写入白名单与复核判据
 
-**允许的文件面**（新增 4 个 + 改写 2 个 + 证据目录）：
+**允许的文件面**（新增 4 个 + 改写 4 个（其中 2 个既有测试仅机械改版本号）+ 证据目录）：
 1. `apps/desktop/src/storage/migrations.ts`（只追加 v8 迁移块与版本推导不变；既有迁移 0 改动）；
 2. `apps/desktop/src/trade/managed-config.ts`（新，纯函数）；
 3. `apps/desktop/src/trade/managed-config-store.ts`（新，SQL 与事务，无审计）；
 4. `apps/desktop/src/main/managed-config-service.ts`（新，主进程编排：摘要、审计、掩码、事务）；
 5. `apps/desktop/src/trade/index.ts`（只追加导出）；
 6. `apps/desktop/test/trade-issue-72-managed-config.test.mjs`（新）；
-7. `output/issue-72/**`（证据：README、断言矩阵、十三门禁日志）。
+7. `apps/desktop/test/trade-migration.test.mjs`（**仅授权下列机械改动**，其它断言与结构 0 变化）：`:74` `LATEST_SCHEMA_VERSION` 期望 `7→8`；`:78` latest 名称 `'007_time_gate_config'→'008_managed_live_config'`；`:110` `appliedVersions` `[1..7]→[1..8]`、`:111` `to 7→8`、`:116` `again.to 7→8`；`:395` `[6, 7]→[6, 7, 8]`、`:396` `to 7→8`；`:484` `[7]→[7, 8]`、`:485` `to 7→8`；标题中含「版本 7」的用例名（`:104` 一带）可同步为「版本 8」；
+8. `apps/desktop/test/trade-audit-request-id-kind.test.mjs`（**仅授权** `:165` 版本列表期望 `[1, 2, 3, 4, 5, 6, 7]→[1, 2, 3, 4, 5, 6, 7, 8]` 及其断言消息措辞，其它 0 变化）；
+9. `output/issue-72/**`（证据：README、断言矩阵、十三门禁日志）。
 
-**禁区（0 diff）**：`src/renderer/**`、`src/preload/**`、既有 `test/**`（除新文件）、`apps/desktop/scripts/**`、`package.json`、`docs/**`、`contracts/**`、`src/trade/live-safety.ts`、`src/main/live-safety-service.ts`、`src/main/live-*.ts` 其余文件、`src/trade/auto-open-owner.ts`、`src/trade/account-risk*.ts`、`.env*` 与任何凭证文件。
+**禁区（0 diff）**：`src/renderer/**`、`src/preload/**`、其余既有 `test/**`（除新文件与上面第 7、8 两文件的授权行）、`apps/desktop/scripts/**`、`package.json`、`docs/**`、`contracts/**`、`src/trade/live-safety.ts`、`src/main/live-safety-service.ts`、`src/main/live-*.ts` 其余文件、`src/trade/auto-open-owner.ts`、`src/trade/account-risk*.ts`、`.env*` 与任何凭证文件。`sqlite-storage.test.mjs`、`default-services.test.mjs` 已用 `LATEST_SCHEMA_VERSION` 动态值，**不得改**。
 
 **复核判据**（以**切片基线** `<BASE>` 表达：`<BASE>` = 本契约入档后、派单时的 `origin/main`）：
-- `git diff --name-status <BASE>..HEAD` 只出现上述 7 类路径；
+- `git diff --name-status <BASE>..HEAD` 只出现上述九类路径；
+- `git diff <BASE>..HEAD -- apps/desktop/test/trade-migration.test.mjs apps/desktop/test/trade-audit-request-id-kind.test.mjs` 的改动行只落在第 7、8 项列明的位置（数字 `7→8`、列表追加 `8`、名称 `008_managed_live_config`、含版本号的标题），无其它语义改动；
 - `git diff --stat <BASE>..HEAD -- apps/desktop/src/renderer apps/desktop/src/preload apps/desktop/scripts apps/desktop/package.json` 为空；
 - `git diff <BASE>..HEAD -- apps/desktop/src/storage/migrations.ts` 只新增 v8 块，v1–v7 逐字节不变；
 - 既有扫描脚本 0 diff；`git grep -n -E 'managed_config|managed_confirmation' apps/desktop/src/renderer apps/desktop/src/preload` = 0（无 UI/通道）；`git diff <BASE>..HEAD -- apps/desktop/src/renderer apps/desktop/src/preload` 为空。**基线既有 1 处含 `managed` 的文本**（`renderer.ts:270` 的 `auto_managed_label`，属既有「自动管理」展示标签）不在本约束内、不得因本票改动或删除；判据按词元 `managed_config|managed_confirmation` 收窄，不按裸 `managed` 判。
@@ -167,7 +171,7 @@ export class ManagedConfigService {
 
 ---
 
-## §8 断言清单（MC-01…MC-11，可观察、全自动化）
+## §8 断言清单（MC-01…MC-12，可观察、全自动化）
 
 | 编号 | 断言 | 观察点 |
 | :--- | :--- | :--- |
@@ -182,6 +186,7 @@ export class ManagedConfigService {
 | MC-09 | 重启语义：被拒（不完整）的确认请求零持久化，重开数据库后仍 `confirmation_valid=false`；已完成的确认持久存在，但过期/摘要不符时判失效 | 重开 DB 后返回 |
 | MC-10 | 边界：`validateEnablement` 对未配置账户恒 `config_complete:false`；IPC 通道数仍 13 且无 `managed_config` 类通道；`managed_config` / `managed_confirmation` 在 `src/renderer`/`src/preload` 0 命中且这两目录 0 diff（基线既有 `renderer.ts:270 auto_managed_label` 保持，不按裸 `managed` 判）；`scan:credential` / `scan:live` / `scan:safety` / `scan:compat` / `scan:health` / `scan:trade` / `scan:ipc` / `scan:storage` 全 0 | 门禁 + 静态断言 |
 | MC-11 | 审计写失败 ⇒ 状态不变：注入 `appendAuditEvent` 抛错 → 配置写入/确认/撤销/消费四路径各自整体回滚（配置行与确认行均为调用前值、`audit_events` 行数不变）、异常整体重抛、不留半条记录；重试同一 `request_id` 可在修复后成功且只落一条 | 行数 + 抛出 + 重试 |
+| MC-12 | 迁移 v8 行为（写在新测试文件 `trade-issue-72-managed-config.test.mjs` 内，不改既有迁移用例语义）：`migrateUp` 后 `managed_config`/`managed_config_confirmation` 两表存在且 **0 行**（up 不写默认行）、`LATEST_SCHEMA_VERSION=8`；空表 `migrateDown` 到 7 成功且再 `migrateUp` 的 `appliedVersions=[8]`；任一表写入 1 行后 `migrateDown` 到 7 抛错并整事务回滚（两表仍在、行仍在、版本仍 8）；`schema_migrations` 含 `008_managed_live_config` | 迁移结果 + 行数 + 抛出 |
 
 **说明**：MC-07 的「白名单变更」以 `instrument_authorizations` 既有增删入口操作（不新增接口）；MC-09 的「重启」用关闭驱动后重开同一 SQLite 文件实测。测试不得写死总数，以实测为准。
 
@@ -200,7 +205,7 @@ export class ManagedConfigService {
 
 - **单切片 → BackendBot**（非界面；本票无界面部分）。分支从**切片基线** `<BASE>`（= 本契约入档后的 `origin/main`）起，命名 `zengyufei/trade-keel-72-managed-config`，单提交或按阶段提交均可，父 `<BASE>`。
 - **与 #74 并行**：两票文件面不重叠（本票只改 `migrations.ts` + 新增 managed-config 三件套；#74 不改迁移）；唯一共享文件是 `apps/desktop/src/trade/index.ts`（各自只追加导出）。若两票同窗口合入，按合并顺序：**先合入者对 index.ts 追加完成后，后合入者用 merge 把 main 并入分支**（不 rebase / 不 amend / 不 squash），解决同文件冲突后重跑门禁。
-- 流程：实现（代码 + 迁移 + 测试 + 证据）+ 自跑十三门禁 → 回交 head/tree/父链/提交数/门禁真实读数 → **ArchBot 复核冻结** → **ReviewBot 独立复核**（MC-01…MC-11，含迁移 down 守卫、审计脱敏与写失败回滚）→ **PMBot 推送/PR/全量复跑/请 owner 授权** → merge commit 合入 → 删远端分支。
+- 流程：实现（代码 + 迁移 + 测试 + 证据）+ 自跑十三门禁 → 回交 head/tree/父链/提交数/门禁真实读数 → **ArchBot 复核冻结** → **ReviewBot 独立复核**（MC-01…MC-12，含迁移 down 守卫、审计脱敏与写失败回滚、两既有测试仅版本号机械改动）→ **PMBot 推送/PR/全量复跑/请 owner 授权** → merge commit 合入 → 删远端分支。
 - 若断言暴露与 #71 §6 冲突、或需要新增表/接口/通道：**停并回报**（§2 例外），不自行扩范围；我出新版本或另开票。
 
 ---
@@ -225,6 +230,6 @@ export class ManagedConfigService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.1** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
-- 版本历史：v1（A1 新表 v8 + 回滚守卫（否 app_config / 否只落审计）；A2 复用 `config.change` 两 entity_type；A3 主进程一次性确认记录 + sha256 摘要 + 原子消费；A4 复用十三门禁、静态守卫入新测试；MC-01…MC-10；白名单 4 新 2 改 + 测试 + 证据）→ v1.1（本版：§5 与 MC-10 的 renderer/preload 判据收窄为 `managed_config|managed_confirmation` 并注明基线既有 `auto_managed_label` 1 处保持；新增 MC-11 审计写失败状态不变；其余不变）。
-- 版本号规则：v1.1、v1.2… 每次口径变化（裁定、断言、边界、迁移、顺序）出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
+- 本文件为 **v1.2** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
+- 版本历史：v1（A1 新表 v8 + 回滚守卫（否 app_config / 否只落审计）；A2 复用 `config.change` 两 entity_type；A3 主进程一次性确认记录 + sha256 摘要 + 原子消费；A4 复用十三门禁、静态守卫入新测试；MC-01…MC-10；白名单 4 新 2 改 + 测试 + 证据）→ v1.1（§5 与 MC-10 的 renderer/preload 判据收窄为 `managed_config|managed_confirmation` 并注明基线既有 `auto_managed_label` 1 处保持；新增 MC-11 审计写失败状态不变）→ v1.2（本版：解除「迁移 v8 使 `LATEST_SCHEMA_VERSION`=8」与「既有 test/** 0 diff」的冲突——§5 授权 `trade-migration.test.mjs` 与 `trade-audit-request-id-kind.test.mjs` 仅版本数字/列表/latest 名称/标题的机械改动并逐处列明，其余既有测试仍 0 diff；新增 MC-12 v8 up/down 行为放新测试文件内；其余不变）。
+- 版本号规则：v1.3、v1.4… 每次口径变化（裁定、断言、边界、迁移、顺序）出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
