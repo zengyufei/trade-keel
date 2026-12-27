@@ -567,9 +567,10 @@ function loadSignalEvidence(): void {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 连接与同步健康面板接线（#66 / REQ-T7-03 · 切片 B）                          */
+/* 连接与同步健康面板接线（#66 / REQ-T7-03 · 切片 B；#68 切片 B 增量）        */
 /*                                                                            */
-/* 仅三个触发点：首载（首次交易快照就绪后一次）/ 点击刷新 / 可见性；           */
+/* 四个触发点：首载（首次交易快照就绪后一次）/ 点击刷新 / 可见性 / 窗口聚焦；  */
+/* 窗口聚焦用于休眠唤醒后重拉（#68 / REQ-T7-05），与可见性同在既有读取路径。   */
 /* 无轮询、无订阅推送、无新增通道。`mode` 只取页面上已显示的既有快照模式状态。 */
 /* -------------------------------------------------------------------------- */
 
@@ -653,8 +654,9 @@ function startLiveHealthOnce(): void {
 }
 
 /**
- * 可见性触发：页面 / 窗口由不可见变可见时再拉一次；有 `IntersectionObserver`
- * 时同时监听面板再次进入视口。两者都不是轮询，也不订阅任何后端推送。
+ * 可见性 / 聚焦触发：页面 / 窗口由不可见变可见、以及窗口重新获得焦点时再拉一次
+ * （后者覆盖休眠唤醒，见 #68 / REQ-T7-05）；有 `IntersectionObserver` 时同时监听
+ * 面板再次进入视口。三者都不是轮询，也不订阅任何后端推送。
  */
 function installLiveHealthVisibilityTrigger(): void {
   const doc = document as unknown as {
@@ -666,6 +668,14 @@ function installLiveHealthVisibilityTrigger(): void {
       if (doc.visibilityState === 'visible') {
         loadLiveHealth();
       }
+    });
+  }
+
+  // 唤醒后窗口取得焦点即重拉（#68 切片 B）：复用既有读取路径与既有在途去重，
+  // 不新增通道、不新增轮询、不新增新状态机。
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', () => {
+      loadLiveHealth();
     });
   }
 
