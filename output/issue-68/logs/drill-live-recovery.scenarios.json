@@ -1,0 +1,29 @@
+{
+  "suspend": {
+    "armed_after": false,
+    "audit_rows": 1,
+    "disarm_before_audit_violations": 0
+  },
+  "resume": {
+    "armed_after": false,
+    "audit_rows": 2,
+    "has_reconcile_result": false
+  },
+  "repeat_events": {
+    "audit_before": 2,
+    "audit_after": 2,
+    "armed_after": false
+  },
+  "wake_evaluate_failed": {
+    "level": "unknown",
+    "green_safety_allowed": false,
+    "has_reconcile_result": false,
+    "armed_after": false
+  },
+  "recovery_midway_suspend": {
+    "level": "healthy",
+    "has_reconcile_result": true,
+    "armed_after": false,
+    "audit_rows": 4
+  }
+}
