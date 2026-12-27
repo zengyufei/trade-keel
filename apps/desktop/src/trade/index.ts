@@ -721,6 +721,30 @@ export {
   type LiveHealthSnapshot,
 } from './live-health';
 
+export {
+  MANAGED_CONFIG_FIELDS,
+  MANAGED_LEVERAGES,
+  MANAGED_ON_DISCONNECT,
+  MANAGED_STRATEGIES,
+  assertManagedConfigInput,
+  canonicalManagedConfigText,
+  evaluateManagedConfigCompleteness,
+  type ManagedConfigCompleteness,
+  type ManagedConfigField,
+  type ManagedConfigInput,
+  type ManagedConfigRecord,
+  type ManagedConfigWhitelistEntry,
+  type ManagedLeverage,
+  type ManagedOnDisconnect,
+  type ManagedStrategy,
+} from './managed-config';
+
+export {
+  ManagedConfigStore,
+  type ManagedConfigContext,
+  type ManagedConfirmationRow,
+} from './managed-config-store';
+
 // #74：托管停机 / 人工急停的判定、撤单计划与恢复后信号资格（纯函数）。
 export {
   evaluateManagedHalt,

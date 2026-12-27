@@ -162,7 +162,7 @@ test('B4 标注只进 payload 顶层键：reason_code 仍是既有领域码，�
     assert.equal(columns.length, 13, 'audit_events 仍是 13 列');
     assert.ok(!columns.includes(KIND_KEY), '不得新增独立列');
     const versions = handle.driver.all('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(versions.map(entry => entry.version), [1, 2, 3, 4, 5, 6, 7], '迁移版本不得变化');
+    assert.deepEqual(versions.map(entry => entry.version), [1, 2, 3, 4, 5, 6, 7, 8], '迁移版本不得变化');
   });
 });
 
