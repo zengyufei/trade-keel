@@ -1,10 +1,11 @@
-# #68 实现契约 v1.1 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
+# #68 实现契约 v1.2 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
 
-> 状态：**v1.1（已冻结，替代 v1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
+> 状态：**v1.2（已冻结，替代 v1 与 v1.1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
 > 基线：`origin/main` = `76e585d2baf7c39aa10dc32f589100b75425b4ba`（#66 收口后），对象 `apps/desktop`（T 系列正式应用）
 > 上游：PMBot #68 准入（`#68 comment 8116624221`）· 前置 #66/#65/#67/#69 均 CLOSED
 > 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.2、v1.3…），不就地编辑本版。
 > v1.1 相对 v1 的变更：§2 负向断言表述精确化；§8 A-03/A-04 标注各自可证明范围；§12 L-2 挂跟进票 #233；§5 白名单新增 `src/main/trade-session.ts` 一行只读访问器（复用会话既有 `TradeRepository`，不建第二个数据库连接）。实现范围除这一行外不变。
+> v1.2 相对 v1.1 的变更：新增 §5.1 `repository` 访问面复核判据（基线 `76e585d` 实算 38 行 / 4 文件，只判增量、基线命中不判阻断）；实现范围与断言不变。
 
 ---
 
@@ -138,6 +139,27 @@
 
 ---
 
+## §5.1 复核判据：`repository` 访问面（v1.2 新增，阻断项）
+
+基线 `76e585d` 上 `git grep -n '\.repository' HEAD -- apps/desktop/src/main` 实算命中 **38 行 / 4 文件**（ArchBot 于 2026-12-27 在基线树实测）：
+
+| 文件 | 命中行数 | 性质 |
+| :--- | :--- | :--- |
+| `src/main/account-mode-compat-service.ts` | 7 | 既有服务自持 repository（审计 / 事务） |
+| `src/main/demo-sync-service.ts` | 3 | demo 同步自持 repository |
+| `src/main/live-safety-service.ts` | 10 | #67 演练服务自持 repository（审计 / 事务） |
+| `src/main/trade-session.ts` | 18 | 会话自持 repository（业务读写） |
+
+口径（**只判增量，基线命中不判阻断**）：
+1. 基线 38 行 / 4 文件的命中集合**必须保持**：不得删除、不得改写引用形态来规避判据；行号可随本切片改动平移（本切片不触碰前三文件）。
+2. 允许**新增**命中只落在两处：`src/main/live-recovery-service.ts`（经注入的 `repositoryFor` 调 `appendAuditEvent` / `findAuditEventByRequest`、及 `inTransaction()` / `writeTransaction()` 事务判断）与 `src/main/index.ts`（取会话既有 repository 实例并按 `scopeEquals` 校验命名空间）。
+3. `src/main/trade-session.ts` 的新增命中只允许**一行**（`get repository()` 的 `return this.repository;`，该文件合计 19 行）。
+4. 其它任何文件的新增命中、或新增命中用于读写以外的用途（建第二个 `SqliteDriver` / `TradeRepository`、改 schema、数据迁移、绕过审计）→ **阻断**，停并回契约冲突，不在实现内解释。
+5. 复核命令与实现者自查命令同一口径：`git grep -c '\.repository' HEAD -- apps/desktop/src/main`，按文件计数与上表比对；差异逐条解释。
+6. 既有扫描脚本不得为放行本切片而改动；新 `scan-live-recovery-boundary.mjs` 只扫本切片五个文件（`src/trade/live-recovery.ts`、`src/main/power-lifecycle-bridge.ts`、`src/main/live-recovery-service.ts`、`src/main/live-recovery-wiring.ts`、`scripts/drill-live-recovery.mjs`），不把 `live-health-*` 等既有文件纳入新规则。
+
+---
+
 ## §6 接口与错误语义
 
 ```ts
@@ -257,6 +279,6 @@ export interface LiveRecoveryService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.1** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
-- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（本版：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）。
+- 本文件为 **v1.2** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
+- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（262 行 / 26930 字节 / `b879683d…fa3b1`：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）→ v1.2（本版：新增 §5.1 复核判据与基线命中集合 38 行 / 4 文件；实现范围与断言不变）。
 - 版本号规则：v1.1、v1.2… 每次口径变化（裁定、断言、边界、顺序）出一版；实现者遇到未覆盖冲突必须停并回报，不得自行解释。
