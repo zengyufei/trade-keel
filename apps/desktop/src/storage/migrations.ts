@@ -506,6 +506,49 @@ SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END FROM time_gate_config`,
       `DROP TABLE time_gate_config`,
     ],
   },
+  {
+    version: 8,
+    name: '008_managed_live_config',
+    up: [
+      // #72 契约 v1.2 §11：实盘托管配置与二次确认各一张表，(mode, account_id) 主键。
+      // Up 只建表、不写默认行；缺行 = 未配置，天然 fail-closed。
+      // 值域字段允许 NULL，使「缺项」可由完整性判定表达（缺项清单只报字段名，不写默认值）。
+      `CREATE TABLE managed_config (
+  mode          TEXT NOT NULL CHECK (mode = 'live'),
+  account_id    TEXT NOT NULL,
+  strategy      TEXT CHECK (strategy IN ('strategy_a', 'strategy_b')),
+  reserve_ratio TEXT,
+  leverage      TEXT CHECK (leverage IN ('1', '2', '3')),
+  on_disconnect TEXT CHECK (on_disconnect IN ('halt')),
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id),
+  FOREIGN KEY (mode, account_id) REFERENCES trading_accounts (mode, account_id)
+) STRICT`,
+      `CREATE TABLE managed_config_confirmation (
+  mode                TEXT NOT NULL CHECK (mode = 'live'),
+  account_id          TEXT NOT NULL,
+  config_digest       TEXT NOT NULL,
+  confirmed_at        TEXT NOT NULL,
+  expires_at          TEXT NOT NULL,
+  consumed_at         TEXT,
+  consumed_request_id TEXT,
+  request_id          TEXT NOT NULL,
+  PRIMARY KEY (mode, account_id),
+  FOREIGN KEY (mode, account_id) REFERENCES trading_accounts (mode, account_id)
+) STRICT`,
+    ],
+    down: [
+      // 两表行数之和 > 0 时整版本事务回滚并报错，绝不静默丢用户配置；空表可回滚并重升。
+      `CREATE TABLE _managed_live_config_down_guard (
+  has_rows INTEGER NOT NULL CHECK (has_rows = 0)
+) STRICT`,
+      `INSERT INTO _managed_live_config_down_guard
+SELECT CASE WHEN (SELECT COUNT(*) FROM managed_config) + (SELECT COUNT(*) FROM managed_config_confirmation) > 0 THEN 1 ELSE 0 END`,
+      `DROP TABLE _managed_live_config_down_guard`,
+      `DROP TABLE managed_config_confirmation`,
+      `DROP TABLE managed_config`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION: number = MIGRATIONS.reduce(
