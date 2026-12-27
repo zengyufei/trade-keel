@@ -1,12 +1,13 @@
-# #68 实现契约 v1.3 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
+# #68 实现契约 v1.4 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
 
-> 状态：**v1.3（已冻结，替代 v1 与 v1.1 / v1.2）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
+> 状态：**v1.4（定稿，替代 v1.3 及更早）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
 > 基线：`origin/main` = `76e585d2baf7c39aa10dc32f589100b75425b4ba`（#66 收口后），对象 `apps/desktop`（T 系列正式应用）
 > 上游：PMBot #68 准入（`#68 comment 8116624221`）· 前置 #66/#65/#67/#69 均 CLOSED
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.4、v1.5…），不就地编辑本版。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.5、v1.6…），不就地编辑本版。
 > v1.1 相对 v1 的变更：§2 负向断言表述精确化；§8 A-03/A-04 标注各自可证明范围；§12 L-2 挂跟进票 #233；§5 白名单新增 `src/main/trade-session.ts` 一行只读访问器（复用会话既有 `TradeRepository`，不建第二个数据库连接）。实现范围除这一行外不变。
 > v1.2 相对 v1.1 的变更：新增 §5.1 `repository` 访问面复核判据（基线 `76e585d` 实算 38 行 / 4 文件，只判增量、基线命中不判阻断）；实现范围与断言不变。
 > v1.3 相对 v1.2 的变更：§5 / §5.1 / §6 把 `trade-session.ts` 的只读访问器由 `get repository()` 改为 `get recoveryRepository()`。原因：TS 同名字段与 accessor 冲突（`TS2300 Duplicate identifier`），PMBot 在工作区 tsc 探针实测确认；按方案 D 落地——不改私有字段、不绕过 `private`、不加第二数据库连接。实现范围其余与断言 A-01…A-18 / V-01…V-06 不变。
+> v1.4 相对 v1.3 的变更：只订正 §6 `dispose()` 的文字自述（原文「退订 + 幂等」把端口退订错归给服务，而服务不持有端口，退订由 `index.ts` 的 `releasePower()` 成对完成）。把职责写清为「释放内部状态 + 幂等；端口退订归装配层」。**实现范围、切片 A/B 已冻结代码、断言 A-01…A-18 / V-01…V-06、门禁与顺序全部不变**；切片 A（`7ec63ca`）按 v1.3 的落地与 v1.4 文字完全一致，无需返工。
 
 ---
 
@@ -183,11 +184,13 @@ export interface LiveRecoveryOptions {
 }
 export interface LiveRecoveryService {
   handle(event: PowerLifecycleEvent): void;   // 同步、不返回 Promise、不抛错（内部吞并 + 日志）
-  dispose(): void;                            // 退订 + 幂等
+  dispose(): void;                            // 释放内部状态 + 幂等；端口退订归装配层（见下）
 }
 ```
 
-**错误语义**：`handle` 对任何输入都**不抛出**（非 live 会话、非法 scope、审计失败、健康失效失败 → 一律记脱敏日志后继续）；不新增错误码；`live:health` 读取仍只可能返回 `ipc_internal`（既有）。`request_id` 形态须满足既有 `^[A-Za-z0-9_.:@-]{1,128}$`（`live-safety-service.ts` 的 `CONTEXT_IDENTIFIER`）。
+**端口订阅生命周期（v1.4 订正）**：端口订阅由装配层 `index.ts` 在 `whenReady` 后建立（`powerPort.subscribe(e => liveRecovery.handle(e))`），对应退订只能由同一处的 `releasePower()` 完成——该函数在 `window-all-closed` 与 `before-quit` 双处调用，内部为「退订一次 + `liveRecovery.dispose()`」，重复调用无损（幂等）。因此 `LiveRecoveryService` 不持有端口、**不承担退订**；`dispose()` 只释放自身内部状态并幂等。A-15 以「退订后两端事件都停止、`listenerCount === 0`、重复退订无损失」观测这一分工，不以「服务内部退订」为判据。
+
+**错误语义**：`handle` 对任何输入都**不抛出**（非 live 会话、非法 scope、审计失败、健康失效失败 → 一律记脱敏日志后继续）；不新增错误码；`live:health` 读取仍只可能返回 `ipc_internal`（既有）。`request_id` 形态须满足既有 `^[A-Za-z0-9_.:@-]{1,128}$`（`live-safety-service.ts` 的 `CONTEXT_IDENTIFIER`）；`occurred_at` 无法解析时实现可兜底为固定时刻（须仍满足该形态），但 disarm 必须先于任何审计/IO 完成，兜底不改变「先关闭新增风险」的语义。
 
 ---
 
@@ -280,6 +283,6 @@ export interface LiveRecoveryService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.3** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
-- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（262 行 / 26930 字节 / `b879683d…fa3b1`：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）→ v1.2（284 行 / 29462 字节 / `6380e057…0991`：新增 §5.1 复核判据与基线命中集合 38 行 / 4 文件）→ v1.3（本版：同名字段与 accessor 的 TS2300 冲突，访问器改名 `recoveryRepository`，字段不动；实现范围其余与断言不变）。
-- 版本号规则：v1.4、v1.5… 每次口径变化（裁定、断言、边界、顺序）出一版；实现者遇到未覆盖冲突必须停并回报，不得自行解释。
+- 本文件为 **v1.4** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
+- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（262 行 / 26930 字节 / `b879683d…fa3b1`：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）→ v1.2（284 行 / 29462 字节 / `6380e057…0991`：新增 §5.1 复核判据与基线命中集合 38 行 / 4 文件）→ v1.3（285 行 / 30511 字节 / `fff789e7…ed48`：同名字段与 accessor 的 TS2300 冲突，访问器改名 `recoveryRepository`，字段不动；实现范围其余与断言不变）→ v1.4（本版：§6 订正 `dispose()` 职责归属——服务只释放内部状态并幂等，端口退订由装配层 `releasePower()` 双处成对完成；`occurred_at` 非法兜底写入文字。实现、断言、门禁不变）。
+- 版本号规则：v1.5、v1.6… 每次口径变化（裁定、断言、边界、顺序）出一版；实现者遇到未覆盖冲突必须停并回报，不得自行解释。
