@@ -1,0 +1,21 @@
+#71 十三门禁真实退出码（apps/desktop，无网沙箱 `sandbox-exec -p '(version 1) (deny network*) (allow default)'`）
+# 命令形态：eval sandbox-exec -p "'(version 1) (deny network*) (allow default)'" npm run <script> > logs/<script>.log 2>&1; echo rc=$?
+# 测量时点：2026-12-27，测试库与证据文件均未清理前；node_modules 保留（ArchBot 可在同一 worktree 复跑）。
+# 原始输出见同目录 <script>.log（文件名中 `:` 记为 `-`）。
+typecheck rc=0
+test rc=0
+scan:credential rc=0
+scan:live rc=0
+scan:safety rc=0
+scan:compat rc=0
+scan:health rc=0
+evidence:marker rc=0
+drill:live-health rc=0
+drill:live-safety rc=0
+scan:recovery rc=0
+drill:recovery rc=0
+build rc=0
+
+# npm test 实测计数
+# 基线（新增测试文件前，logs/test-baseline-1164.log）：tests 1164 / pass 1164 / fail 0 / skipped 0
+# 本次（logs/test.log）：tests 1177 / pass 1177 / fail 0 / skipped 0 → 新增 13 例（OA-01…OA-10 映射见 assertion-matrix.md）
