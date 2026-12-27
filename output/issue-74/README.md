@@ -134,6 +134,9 @@
    需要该语义，由 ArchBot 出 v1.3 扩上下文。
 5. **Q-74-2**：撤单 `confirmed` 仅在测试替身可写通道成立；真实适配器属 owner 授权后项，本票不建。
 6. 未新增 `TradeError` 稳定码与 `reason_code`；`LATEST_SCHEMA_VERSION` 未变（仍为 7）。
-7. **ReviewBot 非阻断项 2（记录，本提交不改）**：`resume` 对 history 中其它科目的同 `request_id`
+7. **重放返回的已知限制**（R-74-3 记录）：`replayOutcome` 的 `protection_orders` 恒为 0；
+   `audit_event_ids` 顺序与首次可能不同（集合与主 `audit_event_id` 相同）。两者不影响状态与幂等；
+   修正 `protection_orders` 需 v1.3 扩展审计 payload。
+8. **ReviewBot 非阻断项 2（记录，本提交不改）**：`resume` 对 history 中其它科目的同 `request_id`
    不拒绝（只查 `host.toggle`）；当前由 `host.toggle` 分域与实时旗标重评估兜底，后续如需拒绝由 ArchBot 裁定。
-8. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。
+9. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。

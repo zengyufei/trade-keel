@@ -1,6 +1,6 @@
 # Issue #74 断言矩阵（MH-01…MH-11）
 
-测试文件：`apps/desktop/test/trade-issue-74-managed-halt.test.mjs`（26 个用例，全部随
+测试文件：`apps/desktop/test/trade-issue-74-managed-halt.test.mjs`（33 个用例 = MH 26 + R-74-1 5 + R-74-2 2，全部随
 `npm test` 运行；无 `.skip`、无空断言）。所有用例均为本地临时 SQLite + 合成数据 +
 测试替身端口。
 
@@ -48,6 +48,20 @@
 
 自检：把 `risk_state` 单独恢复为「认重放」的变异后，`R-74-2 外来 risk_state 行…` 转红
 （Missing expected rejection），已复原并全绿。
+
+## 1.3 R-74-3 重放 `reason_code` 对齐（ArchBot msg_1a25e23cfd3e）
+
+`replayOutcome.reason_code` 依次取：`risk.reject` 行 `reason_code` → `config.change`/`risk_state`
+行 `reason_code`（`writeRiskChanges` 已写入）→ 按重放时 `storedFlags()` 经 `haltRejection`
+推导 → `null`。不改审计 payload、不读端口、`audit_event_id` 与幂等语义不变。
+
+断言位置（未新增用例，总数仍 33）：
+
+- armed 停机重放：`MH-02 服务层：同 request_id 重放…` 内 `replay.reason_code === first.reason_code`；
+- disarmed 旗标+撤单重放：`R-74-2 本服务旗标+撤单重放…` 内 `first.reason_code === 'risk_daily_stop'`
+  且 `replay.reason_code === first.reason_code`。
+
+自检：把 `reason_code` 变异为恒 `null` 后，上述两条断言均转红（armed / disarmed 两路径），已复原并全绿。
 
 跨类拒绝断言：`TradeError('trade_duplicate_id', …, { request_id })`、零审计、闸门原状；
 `applyHalt` 另断言端口查询计数为 0（判定先于一切 IO）。既有 MH-02/MH-08 重放用例未改断言。

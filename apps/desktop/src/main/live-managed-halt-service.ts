@@ -1122,11 +1122,17 @@ export class LiveManagedHaltService {
     const togglePayload = this.parsePayload(toggle?.payload ?? null);
     const riskPayload = this.parsePayload(riskChange?.payload ?? null);
     const status: ManagedHaltStatus = reject !== undefined ? 'unknown' : 'stop';
+    const haltFlags = this.storedFlags();
+    // R-74-3：重放的 reason_code 与首次结论对齐——未知拒绝行 → 旗标审计行 → 由
+    // 实时旗标推导；不改 payload、不读端口。
+    const reasonCode =
+      this.recoveryReason(reject?.reason_code ?? riskChange?.reason_code ?? null) ??
+      haltRejection(haltFlags);
     const trigger =
       this.triggerFromPayload(togglePayload) ?? this.triggerFromFlag(riskPayload?.flag);
     return {
       status,
-      halt_flags: this.storedFlags(),
+      halt_flags: haltFlags,
       trigger,
       changed: false,
       armed: this.options.gate.isArmed,
@@ -1136,7 +1142,7 @@ export class LiveManagedHaltService {
       kept_count: this.countFromPayload(cancelPayload, 'kept_count'),
       pending_count: this.countFromPayload(cancelPayload, 'pending_count'),
       protection_orders: 0,
-      reason_code: this.recoveryReason(reject?.reason_code),
+      reason_code: reasonCode,
       audit_event_id:
         toggle?.event_id ?? reject?.event_id ?? riskChange?.event_id ?? cancel?.event_id ?? '',
       audit_event_ids: [riskChange?.event_id, toggle?.event_id, reject?.event_id, cancel?.event_id].filter(

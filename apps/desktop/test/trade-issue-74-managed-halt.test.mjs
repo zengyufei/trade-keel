@@ -750,6 +750,7 @@ test('MH-02 服务层：同 request_id 重放不再撤单、不写第二条审�
   const replay = await h.service.applyHalt(request);
   assert.equal(replay.duplicate, true);
   assert.equal(replay.audit_event_id, first.audit_event_id);
+  assert.equal(replay.reason_code, first.reason_code, 'R-74-3：armed 重放 reason_code 与首次一致');
   assert.equal(transport.calls.length, cancelCalls, '重放不得再次撤单');
   assert.equal(audits(h).length, auditCount, '重放不得写第二条审计');
   assert.equal(h.state.orderQueries, 2, '重放不得读端口');
@@ -1580,6 +1581,7 @@ test('R-74-2 本服务旗标+撤单重放：无 host.toggle 的停机返回首�
   assert.equal(first.status, 'stop');
   assert.equal(first.trigger, 'daily_stop');
   assert.equal(first.halt_flags, 'daily_stop');
+  assert.equal(first.reason_code, 'risk_daily_stop');
   assert.equal(first.changed, false, '闸门本已 disarmed');
   assert.equal(first.cancel_status, 'unconfirmed');
   assert.equal(first.cancelled_count, 0);
@@ -1620,6 +1622,7 @@ test('R-74-2 本服务旗标+撤单重放：无 host.toggle 的停机返回首�
   assert.equal(replay.kept_count, first.kept_count);
   assert.equal(replay.pending_count, first.pending_count);
   assert.equal(replay.audit_event_id, first.audit_event_id);
+  assert.equal(replay.reason_code, first.reason_code, 'R-74-3：disarmed 重放 reason_code 与首次一致');
   assert.deepEqual(replay.audit_event_ids, first.audit_event_ids);
   assert.equal(audits(h).length, auditCount, '重放零新增审计');
   assert.equal(h.state.orderQueries, 1, '重放不得读端口');
