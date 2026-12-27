@@ -17,7 +17,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 import panelModule from '../dist/renderer/live-health-panel.js';
-import { IPC_CHANNELS } from '../dist/main/ipc-manifest.js';
+import { IPC_CHANNELS, IPC_MANIFEST } from '../dist/main/ipc-manifest.js';
 import { createHostApi } from '../dist/preload/host-api.js';
 import { stripComments } from '../scripts/scan-trade-boundary.mjs';
 import { createFakeBridge } from './ipc-helpers.mjs';
@@ -1202,8 +1202,23 @@ async function renderBundle({ tradeMode = 'live', healthSeq = [], health } = {})
     },
   });
   const api = createHostApi(bridge);
+  // #68 切片 B：渲染进程在 `window` 上挂 focus 监听；这里只记录并允许按需派发。
+  const focusListeners = [];
+  const windowStub = {
+    tradeKeelHost: api,
+    addEventListener: (type, listener) => {
+      if (type === 'focus') {
+        focusListeners.push(listener);
+      }
+    },
+    dispatchFocus: () => {
+      for (const listener of focusListeners) {
+        listener();
+      }
+    },
+  };
   const context = vm.createContext({
-    window: { tradeKeelHost: api },
+    window: windowStub,
     document,
     console,
     setTimeout,
@@ -1213,7 +1228,7 @@ async function renderBundle({ tradeMode = 'live', healthSeq = [], health } = {})
   });
   vm.runInContext(bundle, context, { filename: 'renderer.js' });
   await settle();
-  return { document, bridge, api };
+  return { document, bridge, api, window: windowStub };
 }
 
 test('接线：首载一次 / 点击一次 / 可见性一次，共三个触发点（无轮询）', async () => {
@@ -1281,4 +1296,275 @@ test('接线：live 模式的通道失败按 M-10，含 ipc_internal 与读取�
   assert.ok(text.includes('ipc_internal'));
   assert.ok(text.includes('读取时间（本机）'));
   assert.ok(!text.includes('当前模式无实盘健康语义'), 'M-10 与 M-12 文案不互窜');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 接线集成（#68 / REQ-T7-05 · 切片 B）：窗口聚焦唤醒后重拉 + V-01…V-06        */
+/*                                                                            */
+/* 断言口径来自实现契约 v1.1 §8「界面 V-01…V-06」。假桥计数即真实 invoke 计数； */
+/* 「绿色」按面板写入口径判定：状态区 `data-tone=ok` 或任一 `data-state=ready`。 */
+/* -------------------------------------------------------------------------- */
+
+function wiringStatusTone(document) {
+  return document.getElementById('live-health-status')?.dataset?.tone;
+}
+
+function wiringReadyBadges(document) {
+  const status = document.getElementById('live-health-status');
+  return (status?.childNodes ?? []).filter(
+    node => node !== null && typeof node === 'object' && node.dataset?.state === 'ready',
+  );
+}
+
+function assertNoGreen(document, label) {
+  assert.notEqual(wiringStatusTone(document), 'ok', `${label}：状态区不得为绿色 ok`);
+  assert.equal(wiringReadyBadges(document).length, 0, `${label}：不得出现 ready 徽章`);
+}
+
+test('V-01（#68 唤醒）：focus 重拉起步即渲染 loading，同帧清绿且不残留旧值', async () => {
+  const { document, bridge, window } = await renderBundle({
+    tradeMode: 'live',
+    healthSeq: [M.M1, M.M4],
+  });
+  assert.equal(wiringStatusTone(document), 'ok', '前置：首载为绿色安全');
+  assert.ok(fakePanelText(document).includes(ACCOUNT_MASKED), '前置：首载显示账户掩码');
+
+  // 同步派发 focus：读取中状态必须在同一帧出现（此处不 await）。
+  window.dispatchFocus();
+  const text = fakePanelText(document);
+  assert.ok(text.includes('正在读取健康状态…'), 'V-01：读取中主句同帧出现');
+  assertNoGreen(document, 'V-01');
+  for (const oldValue of [
+    '● 安全',
+    '同步健康 · 本轮对账通过',
+    ACCOUNT_MASKED,
+    T_EVAL,
+    T_RECON,
+  ]) {
+    assert.ok(!text.includes(oldValue), `V-01：读取中不得残留旧值「${oldValue}」`);
+  }
+  assert.ok(!ACCOUNT_PATTERN.test(text), 'V-01：读取中无账户明文形态');
+
+  await settle();
+  assert.equal(healthCalls(bridge), 2, 'V-01：focus 只触发一次读取');
+  assert.ok(fakePanelText(document).includes('▲ 状态未知'), 'V-01：随后渲染本次读取结果');
+});
+
+test('V-02（#68 唤醒）：focus 后读到 unknown ⇒ 不显示绿色「安全」', async () => {
+  const { document, window } = await renderBundle({ tradeMode: 'live', healthSeq: [M.M1, M.M4] });
+  window.dispatchFocus();
+  await settle();
+
+  const text = fakePanelText(document);
+  assertNoGreen(document, 'V-02');
+  assert.equal(wiringStatusTone(document), 'bad', 'V-02：未知态 tone=bad');
+  assert.ok(text.includes('▲ 状态未知'), 'V-02：未知徽章');
+  assert.ok(text.includes('健康未知 · 连接或同步失败'), 'V-02：未知/待对账主句');
+  assert.ok(!text.includes('● 安全'), 'V-02：不得出现绿色「安全」表达');
+  assert.ok(!text.includes('同步健康 · 本轮对账通过'), 'V-02：不得保留上一帧健康主句');
+  assert.ok(text.includes('历史记录，不代表本轮结论'), 'V-02：历史对账时间必须带括注');
+});
+
+test('V-03（#68 唤醒）：focus 后读到 healthy ⇒ 可显示绿，data_source 徽章照旧', async () => {
+  const { document, window } = await renderBundle({
+    tradeMode: 'live',
+    healthSeq: [M.M1, ADAPTER_VIEW],
+  });
+  const badgeBefore = document.getElementById('live-health-source');
+  const noteBefore = document.getElementById('live-health-source-note').textContent;
+  assert.equal(badgeBefore.textContent, `${SOURCE_ICON} ${SOURCE_TEXT.synthetic}`, '前置：synthetic 徽章');
+
+  window.dispatchFocus();
+  await settle();
+
+  const text = fakePanelText(document);
+  assert.equal(wiringStatusTone(document), 'ok', 'V-03：healthy 且有对账结果可显示绿');
+  assert.ok(text.includes('● 安全'));
+  assert.ok(text.includes('同步健康 · 本轮对账通过'));
+
+  // 徽章仍是同一个元素（位置不受重拉影响），文案按本次读取的 data_source 更新。
+  assert.equal(
+    document.getElementById('live-health-source'),
+    badgeBefore,
+    'V-03：来源徽章元素与位置不变',
+  );
+  assert.equal(badgeBefore.textContent, `${SOURCE_ICON} ${SOURCE_TEXT.adapter}`, 'V-03：adapter 文案逐字');
+  assert.equal(badgeBefore['aria-label'], SOURCE_TEXT.adapter, 'V-03：aria-label 同文案');
+  assert.equal(badgeBefore['data-state'], 'plain', 'V-03：中性徽章 data-state 不变');
+  assert.equal(
+    document.getElementById('live-health-source-note').textContent,
+    noteBefore,
+    'V-03：限定语照旧',
+  );
+  assert.equal(document.getElementById('live-health-host').hidden, false, 'V-03：来源行照旧可见');
+});
+
+test('V-04（#68 唤醒）：window focus 触发一次重拉；同一帧重复派发仍只算一次', async () => {
+  const { document, bridge, window } = await renderBundle({ tradeMode: 'live', health: M.M1 });
+  assert.equal(healthCalls(bridge), 1, '前置：首载一次');
+
+  window.dispatchFocus();
+  await settle();
+  assert.equal(healthCalls(bridge), 2, 'V-04：一次 focus 恰好触发一次重拉');
+  assert.ok(fakePanelText(document).includes('同步健康 · 本轮对账通过'));
+
+  // 同一帧连续派发两次：由既有在途去重吸收，只多一次调用。
+  window.dispatchFocus();
+  window.dispatchFocus();
+  assert.equal(healthCalls(bridge), 3, 'V-04：同一帧重复 focus 只算一次调用');
+  await settle();
+  assert.equal(healthCalls(bridge), 3, 'V-04：settle 后不追加调用（无轮询）');
+
+  window.dispatchFocus();
+  await settle();
+  assert.equal(healthCalls(bridge), 4, 'V-04：下一次独立 focus 再触发一次');
+
+  document.dispatchVisibility('visible');
+  await settle();
+  assert.equal(healthCalls(bridge), 5, 'V-04：既有可见性触发不受影响');
+});
+
+test('V-05（#68 唤醒）：focus 后失败（ipc_internal）⇒ 清空绿与旧视图值', async () => {
+  const { document, window } = await renderBundle({
+    tradeMode: 'live',
+    healthSeq: [
+      M.M1,
+      () => Promise.reject(Object.assign(new Error('ipc_internal: 内部错误'), { code: 'ipc_internal' })),
+    ],
+  });
+  assert.equal(wiringStatusTone(document), 'ok', '前置：上一帧为绿色安全');
+  assert.ok(fakePanelText(document).includes(T_RECON), '前置：上一帧含对账时间');
+
+  window.dispatchFocus();
+  await settle();
+
+  const text = fakePanelText(document);
+  assertNoGreen(document, 'V-05');
+  assert.equal(wiringStatusTone(document), 'unavailable', 'V-05：失败态 tone=unavailable');
+  assert.ok(text.includes('健康未知'));
+  assert.ok(text.includes('ipc_internal'));
+  assert.ok(text.includes('读取时间（本机）'));
+  for (const oldValue of [
+    ACCOUNT_MASKED,
+    '同步健康 · 本轮对账通过',
+    T_EVAL,
+    T_RECON,
+    '● 安全',
+  ]) {
+    assert.ok(!text.includes(oldValue), `V-05：不残留旧视图值「${oldValue}」`);
+  }
+  assert.equal(
+    document.getElementById('live-health-source').textContent,
+    '',
+    'V-05：来源徽章清空（与既有清空口径一致）',
+  );
+  assert.ok(!ACCOUNT_PATTERN.test(text));
+});
+
+/* -------------------------------------------------------------------------- */
+/* V-06：通道 / 字段静态不变（renderer 源码 + 测试夹具）                        */
+/* -------------------------------------------------------------------------- */
+
+/** 冻结基线 76e585d2：`ipc-manifest.ts` 的 13 条通道（顺序即声明序）。 */
+const FROZEN_IPC_CHANNELS = [
+  'host:snapshot',
+  'host:state',
+  'host:explicit-quit',
+  'window:hide',
+  'launch-at-login:get',
+  'launch-at-login:set',
+  'trade:snapshot',
+  'trade:intent-submit',
+  'trade:intent-cancel',
+  'trade:position-close',
+  'signal:evidence',
+  'trade:time-gate-set',
+  'live:health',
+];
+
+/** 冻结基线 76e585d2：`LiveHealthView` 的 11 个字段（顺序即声明序）。 */
+const FROZEN_VIEW_FIELDS = [
+  'mode',
+  'account_masked',
+  'level',
+  'green_safety_allowed',
+  'has_reconcile_result',
+  'last_successful_reconcile_at',
+  'evaluated_at',
+  'alerts',
+  'new_risk_allowed',
+  'managed',
+  'data_source',
+];
+
+/**
+ * 通道字面量形态：前缀必须是 manifest 既有命名空间（`host` / `window` /
+ * `launch-at-login` / `trade` / `signal` / `live`），避免把 `node:test` 之类内置模块
+ * 误判为通道。渲染层与测试夹具都不得自造通道。
+ */
+const CHANNEL_LITERAL = /'(host|window|launch-at-login|trade|signal|live):[a-z][a-z0-9_.-]*'/g;
+
+const RENDERER_RUNTIME = stripComments(readProjectFile('src/renderer/renderer.ts'));
+
+test('V-06（#68 唤醒）：renderer 源码无 ipcRenderer / 通用 invoke / 通道字面量 / 轮询定时器', () => {
+  for (const token of ['ipcRenderer', 'contextBridge', 'invoke(']) {
+    assert.ok(!RENDERER_RUNTIME.includes(token), `V-06：renderer 不得出现 ${token}`);
+  }
+  assert.ok(!RENDERER_RUNTIME.includes('setInterval'), 'V-06：不得出现 setInterval 轮询');
+  // 基线 76e585d2 的唯一 setTimeout 是交易快照读取重试；本票不得新增定时器。
+  assert.equal(
+    [...RENDERER_RUNTIME.matchAll(/setTimeout\s*\(/g)].length,
+    1,
+    'V-06：setTimeout 数量保持基线 1 处（refreshTradeSnapshot 重试）',
+  );
+  assert.deepEqual(
+    [...RENDERER_RUNTIME.matchAll(CHANNEL_LITERAL)].map(match => match[0]),
+    [],
+    'V-06：renderer 源码不得出现通道字面量',
+  );
+
+  // focus 监听只复用既有 loadLiveHealth 路径，不引入其它读取。
+  const focusBlock = /window\.addEventListener\('focus',[\s\S]*?\}\);/g.exec(RENDERER_RUNTIME);
+  assert.ok(focusBlock, 'V-06：renderer 存在 window focus 监听');
+  assert.equal(
+    [...RENDERER_RUNTIME.matchAll(/window\.addEventListener\('focus'/g)].length,
+    1,
+    'V-06：focus 监听只注册一处',
+  );
+  const focusBody = focusBlock[0];
+  assert.ok(focusBody.includes('loadLiveHealth()'), 'V-06：focus 只调用既有 loadLiveHealth');
+  assert.ok(!focusBody.includes('setTimeout'), 'V-06：focus 路径无定时器');
+});
+
+test('V-06（#68 唤醒）：IPC 通道集合与 LiveHealthView 字段集合均不变', () => {
+  assert.deepEqual(Object.values(IPC_CHANNELS), FROZEN_IPC_CHANNELS, 'V-06：IPC 通道集合不变');
+  assert.equal(Object.keys(IPC_CHANNELS).length, 13, 'V-06：通道数 13');
+  assert.equal(IPC_MANIFEST.length, 13, 'V-06：manifest 通道数 13');
+
+  const source = readProjectFile('src/main/live-health-view.ts');
+  const body = /export interface LiveHealthView \{([\s\S]*?)\n\}/.exec(source);
+  assert.ok(body, 'V-06：缺少 LiveHealthView 接口');
+  const fields = [...body[1].matchAll(/readonly\s+([a-z_]+):/g)].map(match => match[1]);
+  assert.deepEqual(fields, FROZEN_VIEW_FIELDS, 'V-06：LiveHealthView 字段集合不变');
+  assert.equal(fields.length, 11, 'V-06：视图 11 字段');
+
+  // 测试夹具不得比视图白名单多出字段。
+  assert.deepEqual(Object.keys(view()), FROZEN_VIEW_FIELDS, 'V-06：测试夹具 view() 字段与白名单一致');
+  assert.deepEqual(
+    Object.keys(view({ data_source: 'adapter' })),
+    FROZEN_VIEW_FIELDS,
+    'V-06：覆盖项不改字段集合',
+  );
+});
+
+test('V-06（#68 唤醒）：测试夹具不自造通道字面量（假桥只经 IPC_CHANNELS）', () => {
+  const testSource = stripComments(readProjectFile('test/renderer-live-health.test.mjs'));
+  const literals = [...testSource.matchAll(CHANNEL_LITERAL)].map(match => match[0].slice(1, -1));
+  assert.ok(literals.length > 0, 'V-06：冻结通道清单本身在测试里留档（非空转）');
+  for (const literal of literals) {
+    assert.ok(
+      FROZEN_IPC_CHANNELS.includes(literal),
+      `V-06：测试夹具出现未冻结的通道字面量「${literal}」`,
+    );
+  }
 });

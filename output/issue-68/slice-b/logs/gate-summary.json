@@ -1,0 +1,74 @@
+{
+  "issue": 68,
+  "slice": "B",
+  "contract": "v1.2",
+  "contract_sha256": "6380e0575d675320e099ac6f7e5acb3a43525832ab57e76712ddee8fd5e30991",
+  "contract_size": { "lines": 284, "bytes": 29462 },
+  "contract_chain": [
+    {"version": "v1", "lines": 259, "bytes": 25341, "sha256": "f1a57ccab38d45a8e7ddc4d237bc2c2c917975d8169f182eeeecfd9b4546fe4c", "status": "superseded"},
+    {"version": "v1.1", "lines": 262, "bytes": 26930, "sha256": "b879683dbde341a58ff901b6bb1c372b045ca774057e749d53ef93acd6bfa3b1", "status": "superseded"},
+    {"version": "v1.2", "lines": 284, "bytes": 29462, "sha256": "6380e0575d675320e099ac6f7e5acb3a43525832ab57e76712ddee8fd5e30991", "status": "active"}
+  ],
+  "contract_changes_affecting_slice_b": "none（v1.1 改断言表述与后端白名单；v1.2 新增 §5.1 后端 repository 复核判据；V-01…V-06 与切片 B 写入范围不变）",
+  "origin_main": "76e585d2baf7c39aa10dc32f589100b75425b4ba",
+  "base": "76e585d2baf7c39aa10dc32f589100b75425b4ba",
+  "base_tree": "604e4906ba67925e950f04f17b4aed978772a680",
+  "branch": "zengyufei/trade-keel-68-slice-b",
+  "code_head": "6312d7bd7428c9364e8eb902b9f938d53577b205",
+  "code_tree": "13ae5a4711b103380cad5ef422f0185a1ba54718",
+  "code_parent": "76e585d2baf7c39aa10dc32f589100b75425b4ba",
+  "commits_code": 1,
+  "merges": 0,
+  "docs_tree_base": "e7818d513864d4db5aa9c6c5cdd0bb71b5931527",
+  "docs_tree_head": "e7818d513864d4db5aa9c6c5cdd0bb71b5931527",
+  "files_modified": [
+    "apps/desktop/src/renderer/renderer.ts",
+    "apps/desktop/test/renderer-live-health.test.mjs"
+  ],
+  "numstat": [
+    {"file": "apps/desktop/src/renderer/renderer.ts", "added": 14, "deleted": 4},
+    {"file": "apps/desktop/test/renderer-live-health.test.mjs", "added": 289, "deleted": 3}
+  ],
+  "test_counts": {
+    "tests": 1131,
+    "suites": 0,
+    "pass": 1131,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "slice_b_file_tests": 55,
+    "slice_b_file_tests_baseline": 47,
+    "slice_b_new_cases": 8
+  },
+  "gates_run_at": "2026-12-27（代码提交 6312d7b 的同一工作树内容，提交前实测；证据提交不改代码）",
+  "gates": [
+    {"n": 1, "cmd": "npm run typecheck", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-01-typecheck.txt"},
+    {"n": 2, "cmd": "npm test", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-02-npm-test.txt", "scan_ipc": 0, "scan_storage": 0, "scan_trade": 0},
+    {"n": 3, "cmd": "npm run build", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-03-build.txt"},
+    {"n": 4, "cmd": "npm run scan:credential", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-04-scan-credential.txt", "extra": true},
+    {"n": 5, "cmd": "npm run scan:live", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-05-scan-live.txt", "extra": true},
+    {"n": 6, "cmd": "npm run scan:safety", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-06-scan-safety.txt", "extra": true},
+    {"n": 7, "cmd": "npm run scan:compat", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-07-scan-compat.txt", "extra": true},
+    {"n": 8, "cmd": "npm run scan:health", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-08-scan-health.txt", "extra": true},
+    {"n": 9, "cmd": "npm run evidence:marker", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-09-evidence-marker.txt", "extra": true},
+    {"n": 10, "cmd": "node --test test/renderer-live-health.test.mjs", "cwd": "apps/desktop", "exit": 0, "log": "logs/gate-10-renderer-live-health.txt"},
+    {"n": 11, "cmd": "阳性对照：dist 产物 \"focus\" → \"focus_disabled\" 后 node --test", "cwd": "apps/desktop", "exit": 1, "expected": "fail", "log": "logs/gate-11-negative-control.txt", "failed_cases": ["V-01", "V-02", "V-03", "V-04", "V-05"]}
+  ],
+  "gates_deferred_to_combination_tree": [
+    {"cmd": "npm run drill:live-health", "reason": "会写 output/issue-66/logs（它票证据目录）；本切片不写他人证据目录"},
+    {"cmd": "npm run drill:live-safety", "reason": "会写 output/issue-67/logs（它票证据目录）"},
+    {"cmd": "npm run scan:recovery", "reason": "package.json 新增 script 属切片 A"},
+    {"cmd": "npm run drill:recovery", "reason": "package.json 新增 script 属切片 A"}
+  ],
+  "assertions": {
+    "source": "契约 v1.2 §8 界面 V-01…V-06",
+    "cases": 8,
+    "mapping": "assertion-matrix.md",
+    "negative_control": "V-01…V-05 在移除 focus 触发的产物上全部转红"
+  },
+  "forbidden_diff": 0,
+  "whitelist_violations": 0,
+  "worktree_clean_at_report": true,
+  "result": "pass"
+}

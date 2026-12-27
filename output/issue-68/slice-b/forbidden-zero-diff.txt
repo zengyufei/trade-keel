@@ -1,0 +1,31 @@
+# #68 切片 B 禁区零 diff 证明
+
+基线: 76e585d2baf7c39aa10dc32f589100b75425b4ba（origin/main）
+HEAD:  6312d7bd7428c9364e8eb902b9f938d53577b205（代码提交；本文件所在的证据提交只改 output/issue-68/slice-b/**）
+
+$ git diff --name-only 76e585d2..6312d7b -- \
+    apps/desktop/src/renderer/live-health-panel.ts \
+    apps/desktop/src/renderer/index.html \
+    apps/desktop/src/renderer/renderer.css \
+    apps/desktop/src/main \
+    apps/desktop/src/preload \
+    apps/desktop/package.json \
+    apps/desktop/package-lock.json \
+    apps/desktop/scripts \
+    scripts docs contracts AGENTS.md GLOSSARY.md '交易系统技术实现方案.md'
+（空 = 0 文件）
+
+$ git rev-parse 76e585d2:docs 6312d7b:docs
+e7818d513864d4db5aa9c6c5cdd0bb71b5931527
+e7818d513864d4db5aa9c6c5cdd0bb71b5931527
+（相同 ⇒ docs/** 内容零变化）
+
+$ git diff --stat 76e585d2..6312d7b -- apps/desktop/src/main apps/desktop/src/preload apps/desktop/src/trade
+（空 ⇒ 未改切片 A / 后端代码与共享领域层）
+
+$ git diff --stat 76e585d2..6312d7b -- ':(glob)**/.env*'
+（空 ⇒ 未触碰任何 .env / 凭证文件；本证据包亦不含凭证或账户明文）
+
+说明：
+- `apps/desktop/package.json` 的 `scan:recovery` / `drill:recovery` 两条 script 属切片 A（契约 v1.2 §5），本切片未改 package.json。
+- 契约 v1.2 §5.1「repository 访问面」是切片 A 自查判据；本切片不改 `apps/desktop/src/main`，基线 38 行 / 4 文件命中集合原样保留。
