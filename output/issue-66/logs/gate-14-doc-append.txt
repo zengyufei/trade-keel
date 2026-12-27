@@ -3,7 +3,9 @@
 - 命令: python3 -I /tmp/tk66-doc-verify.py（只读核对，不改文件）
 - 文本来源: R5 §4.3（§10.7，R4 §2.3 已作废）+ R4 §2.1 / §2.2（§3 行 / §5 行）
 - 契约文件: /tmp/archbot-66-implementation-contract-r5.md、/tmp/archbot-66-implementation-contract-r4.md
-- 契约版本: v1 + R2 + R3 + R4 + R5；R5 = 220 行 / sha256 687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab；R4 = 117 行 / sha256 7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc
+- 契约版本: v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9（比对文本来源仍为 R5 §4.3 + R4 §2.1/§2.2；R9 §3 明确 §10.7 不改）
+- R5 = 220 行 / sha256 687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab；R4 = 117 行 / sha256 7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc
+- 复跑: 切片 A+ head（docs/** 相对 608f8c9 零 diff，三处文本自 db1e5a6 起未改）
 - 退出码: 0
 
 ```text

@@ -32,10 +32,10 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 | 8 | `npm run evidence:marker` | 0 | **0** | 合成标记未出现在快照 / IPC 错误 / 主进程日志 / DOM 文本 | `logs/gate-08-evidence-marker.txt` |
 | 9 | `npm run drill:live-health`（v1 新） | 十场景全过 | **0** | 十场景全过 + 事件流上限压力步；业务表与 `audit_events` 0 → 0 | `logs/gate-09-drill-live-health.txt`、`logs/drill-live-health.out.txt` |
 | 10 | `npm run build` | 0 | **0** | `tsc` + esbuild 打包通过 | `logs/gate-10-build.txt` |
-| 11 | 白名单 / 禁区核对（R2 §18.5 / R4 §2 / R5 §7.4 版） | diff 逐条落在白名单；禁区 0 diff；0 merge；未推；工作树干净 | **pass** | 白名单外 0；禁区 diff 合计 0（含 `preload.ts`、其它 `docs/**` 0）；merge 0；上游未配置（未推送）；`git status --porcelain` 0 行（证据包已先行提交，检查时点无未提交改动） | `logs/gate-11-whitelist.txt` |
-| 12 | 脱敏与表计数复核 | 证据包 0 凭证命中 + 阳性对照命中；七表 0 → 0 | **pass** | 证据文件 canary 0、凭证形态字面量 0；阳性对照 canary 1、字面量 1；七张表全部 0 → 0 | `logs/gate-12-redaction-tables.txt` |
+| 11 | 白名单 / 禁区核对（切片 A+ 版，R9 §1.5） | `608f8c9..HEAD` 严格等于三文件 + `output/issue-66/**`；禁区 0 diff；docs 零 diff；0 merge；未推；工作树干净 | **pass** | 基线 `608f8c9`、受检 HEAD `5784dcb`（实现 + 证据 2 提交）；白名单外 0；禁区 diff 0（含 `preload.ts`、`ipc-boundary.ts`、`ipc-manifest.ts`、`host-ipc.ts`、服务 / 视图 / fixture）；`docs/**` diff 0；merge 0；首提交父 = `608f8c9`；上游未配置（未推送）；`git status --porcelain` 0 行 | `logs/gate-11-whitelist.txt` |
+| 12 | 脱敏与表计数复核 | 证据包 0 凭证命中 + 阳性对照命中；七表 0 → 0 | **pass** | 证据文件 38；canary 0、凭证形态字面量 0；阳性对照 canary 1、字面量 1；七张表全部 0 → 0 | `logs/gate-12-redaction-tables.txt` |
 | 13 | R2 通道登记与视图测试（新） | 六测试文件全绿；通道数 1；manifest 与文档末位一致；`scan:ipc` 0 | **pass** | `node --test` 六文件 `tests 75 / pass 75 / fail 0`；`live:health` 恰好 1 条 / 清单共 13 条；`IPC_MANIFEST` 末位 = 文档 §3 表末行 = `live:health`；`trade-time-gate-set-ipc.test.mjs` 未修改且 I-1 / I-7 自然转绿；`scan:ipc` 0 | `logs/gate-13-ipc-channel.txt` |
-| 14 | 文档三处逐字追加核对（新，R5 §7.4） | 三处文本逐字节等于契约；位置一致；docs 只此一文件 | **pass** | `row-3` = `618050b8…ce6fb6`、`row-5` = `a81c5d27…fe5b5c`、`section-10.7-v2` = `11ddc4ac…0cd2b5`（expected 与 doc 两侧 sha256 相同）；docs numstat 37 / 0；位置一致 | `logs/gate-14-doc-append.txt` |
+| 14 | 文档三处逐字追加核对（新，R5 §7.4） | 三处文本逐字节等于契约；位置一致；docs 只此一文件 | **pass** | 切片 A+ head 复跑 `overall: PASS`；`row-3` = `618050b8…ce6fb6`、`row-5` = `a81c5d27…fe5b5c`、`section-10.7-v2` = `11ddc4ac…0cd2b5`（expected 与 doc 两侧 sha256 相同）；docs numstat 37 / 0；位置一致；`docs/**` 相对 `608f8c9` 零 diff | `logs/gate-14-doc-append.txt` |
 
 既有门禁（`scan:ipc` / `scan:storage` / `scan:trade` / `scan:credential` / `scan:live` / `scan:safety` / `scan:compat`）的语义与断言**未改动、未放宽**；`scan:health` 由 v1 扩展到视图 / preload 桥 / 渲染层，v1 规则一条未删；`scan:health` / `drill:live-health` **未并入** `npm test` 主链（契约 §7.5 后项）。
 
@@ -141,7 +141,7 @@ R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值�
 - 其它 `docs/**` 文件 diff 数 **0**；`contracts/**` / `GLOSSARY.md` / `AGENTS.md` 零 diff。
 - 机械提取由脚本完成（`/tmp/tk66-r5-doc-replace.py`、`/tmp/tk66-doc-verify.py`，均在仓库外运行、不入提交）；COPY 标记行未写入文档。
 - 完整 diff 见 `logs/gate-14-doc-append.txt`「docs 三处 diff」段。
-- R6 仅更正 R5 §7.1 的分支名笔误（以 `zengyufei/trade-keel-66-live-health` 为准），**不改** §3 行 / §5 行 / §10.7 文本，因此门禁 14 的比对对象仍为 R5 §4.3 + R4 §2.1 / §2.2，结论沿用。
+- R6 仅更正 R5 §7.1 的分支名笔误（以 `zengyufei/trade-keel-66-live-health` 为准），**不改** §3 行 / §5 行 / §10.7 文本，因此门禁 14 的比对对象仍为 R5 §4.3 + R4 §2.1 / §2.2，结论沿用。R9 §3 同样明确 §10.7 **不改**；切片 A+ 对 `docs/**` 零 diff（门禁 11）。
 
 ## 8. 证据脱敏
 

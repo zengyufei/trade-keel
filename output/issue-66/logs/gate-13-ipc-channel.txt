@@ -53,26 +53,26 @@
 ## 测试输出
 
 ```text
-✔ live:health：端口未注入 ⇒ ipc_internal，不伪造 healthy (0.1675ms)
-✔ live:health：带任何参数 ⇒ ipc_bad_args 且不读取健康端口 (0.312958ms)
-✔ live:health：错误 sender ⇒ ipc_forbidden 且不读取健康端口 (0.232625ms)
-✔ live:health：mode 非 live ⇒ ipc_internal，不伪造 healthy (0.172167ms)
-✔ live:health：就绪时返回视图白名单载荷，账户无明文、无请求追踪标识 (0.286333ms)
-✔ live:health：端口异常 ⇒ ipc_internal，异常原文不进错误与日志 (0.46875ms)
-✔ live:health：清单声明 args=none，渲染进程传 mode/account_id 一律被拒 (0.14425ms)
-✔ live:health：只读 invoke、无参数、返回 LiveHealthView、preload 方法 getLiveHealth (0.061708ms)
-✔ I-1：清单含 trade:time-gate-set 一条，preload 方法名双向一致 (0.804667ms)
-✔ I-2：参数缺失 / 未知字段 / 类型不符 / enabled 非布尔 → ipc_bad_args 且不回显被拒值 (10.373084ms)
-✔ I-2：合法载荷（含证据）被接受 (6.892ms)
-✔ I-3：成功返回审计字段，前后状态与变更一致 (5.608375ms)
-✔ I-4：同一 request_id 同结果重放幂等且不重复写审计；不同结果 → trade_duplicate_id (6.4725ms)
-✔ I-5：作用域不符 → trade_scope_violation（跨边界保留领域码且不回显命名空间） (4.178791ms)
-✔ I-5：enabled 非布尔在领域层 → trade_invalid_argument (4.39825ms)
-✔ I-6：sender 不是主窗口顶层 frame 或 URL 不合法 → ipc_forbidden 且不回显来源 (4.102958ms)
-✔ I-7：契约 §3 通道表与 ipc-manifest 双向一致（含 trade:time-gate-set） (0.924958ms)
-✔ I-7：契约 §5 参数校验覆盖全部 renderer 可调用通道 (0.248208ms)
-✔ I-7：契约 §10.2 补入 time_gate 及其 8 字段 (0.358708ms)
-✔ I-7：契约 §10.6 载荷与返回白名单与实现字段一致 (0.483958ms)
+✔ live:health：端口未注入 ⇒ ipc_internal，不伪造 healthy (0.157042ms)
+✔ live:health：带任何参数 ⇒ ipc_bad_args 且不读取健康端口 (0.284292ms)
+✔ live:health：错误 sender ⇒ ipc_forbidden 且不读取健康端口 (0.221125ms)
+✔ live:health：mode 非 live ⇒ ipc_internal，不伪造 healthy (0.163667ms)
+✔ live:health：就绪时返回视图白名单载荷，账户无明文、无请求追踪标识 (0.23ms)
+✔ live:health：端口异常 ⇒ ipc_internal，异常原文不进错误与日志 (0.403917ms)
+✔ live:health：清单声明 args=none，渲染进程传 mode/account_id 一律被拒 (0.3035ms)
+✔ live:health：只读 invoke、无参数、返回 LiveHealthView、preload 方法 getLiveHealth (0.098042ms)
+✔ I-1：清单含 trade:time-gate-set 一条，preload 方法名双向一致 (0.953791ms)
+✔ I-2：参数缺失 / 未知字段 / 类型不符 / enabled 非布尔 → ipc_bad_args 且不回显被拒值 (16.213333ms)
+✔ I-2：合法载荷（含证据）被接受 (7.392458ms)
+✔ I-3：成功返回审计字段，前后状态与变更一致 (4.806791ms)
+✔ I-4：同一 request_id 同结果重放幂等且不重复写审计；不同结果 → trade_duplicate_id (5.159875ms)
+✔ I-5：作用域不符 → trade_scope_violation（跨边界保留领域码且不回显命名空间） (4.026625ms)
+✔ I-5：enabled 非布尔在领域层 → trade_invalid_argument (3.990667ms)
+✔ I-6：sender 不是主窗口顶层 frame 或 URL 不合法 → ipc_forbidden 且不回显来源 (3.56175ms)
+✔ I-7：契约 §3 通道表与 ipc-manifest 双向一致（含 trade:time-gate-set） (1.025708ms)
+✔ I-7：契约 §5 参数校验覆盖全部 renderer 可调用通道 (0.231417ms)
+✔ I-7：契约 §10.2 补入 time_gate 及其 8 字段 (0.340875ms)
+✔ I-7：契约 §10.6 载荷与返回白名单与实现字段一致 (0.480459ms)
 ℹ tests 75
 ℹ suites 0
 ℹ pass 75
@@ -80,7 +80,7 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 178.989167
+ℹ duration_ms 180.312292
 ```
 
 ## scan:ipc 输出

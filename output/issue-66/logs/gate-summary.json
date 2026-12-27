@@ -178,35 +178,40 @@
     },
     {
       "id": 11,
-      "name": "whitelist",
-      "command": "git diff --name-only <base>..HEAD + 禁区抽查（干净工作树）",
-      "exit_code": "pending",
+      "name": "whitelist-aplus",
+      "command": "git diff --name-only 608f8c9..HEAD 严格等于三文件 + output/issue-66/**；禁区 / docs 零 diff；干净树",
+      "exit_code": "pass",
       "outside_whitelist": 0,
       "forbidden_diff": 0,
       "merge_commits": 0,
       "pushed": false,
       "working_tree_clean": true,
       "log": "logs/gate-11-whitelist.txt",
-      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
+      "base": "608f8c9af60e44b90b5425d87706bc65fa8895d8",
+      "checked_head": "5784dcb376e101f96c27bc5ae0b71ada5b81a7dc",
+      "commit_count": 2,
+      "first_parent_is_slice_a_head": true,
+      "three_files_exact": true,
+      "docs_diff": 0
     },
     {
       "id": 12,
       "name": "redaction-and-tables",
       "command": "证据包脱敏扫描 + 表计数复核",
-      "exit_code": "pending",
+      "exit_code": "pass",
       "credential_canary_hits": 0,
       "credential_literal_hits": 0,
       "positive_control_canary_hits": 1,
       "positive_control_literal_hits": 1,
       "tables_0_to_0": true,
       "log": "logs/gate-12-redaction-tables.txt",
-      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
+      "evidence_files": 38
     },
     {
       "id": 13,
       "name": "ipc-channel-and-view",
       "command": "node --test 六个测试文件 + 清单探针 + npm run scan:ipc",
-      "exit_code": "pending",
+      "exit_code": "pass",
       "tests": 75,
       "pass": 75,
       "fail": 0,
@@ -214,21 +219,21 @@
       "manifest_length": 13,
       "renderer_callable": 12,
       "i7_file_unmodified": true,
-      "log": "logs/gate-13-ipc-channel.txt",
-      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
+      "log": "logs/gate-13-ipc-channel.txt"
     },
     {
       "id": 14,
       "name": "doc-append-verbatim",
       "command": "python3 -I tk66-doc-verify.py（R5 §4.3 + R4 §2.1/§2.2 逐字节比对）",
-      "exit_code": "pending",
+      "exit_code": "pass",
       "row_3_sha256": "618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6",
       "row_5_sha256": "a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c",
       "section_10_7_sha256": "11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5",
       "docs_numstat": "37/0",
       "position_match": true,
       "log": "logs/gate-14-doc-append.txt",
-      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
+      "contract_chain": "v1…R9（比对文本仍为 R5 §4.3 + R4 §2.1/§2.2）",
+      "docs_aplus_diff": 0
     }
   ],
   "acceptance": {
@@ -291,5 +296,8 @@
       "N-08"
     ],
     "service_sha256": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d"
-  }
+  },
+  "record_note": "门禁 11 在证据提交 5784dcb 的干净工作树实测；11–14 记录随后以本记录提交追加。最终 head 由 ArchBot 冻结复跑实测（git rev-parse HEAD）。",
+  "evidence_head": "5784dcb376e101f96c27bc5ae0b71ada5b81a7dc",
+  "evidence_tree": "50f4ab68b8b6792384cd0b84b05c321cefa668e1"
 }

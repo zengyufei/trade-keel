@@ -1,126 +1,35 @@
-# gate 11 — 白名单 / 禁区核对（R2 + R4 版）
+# gate 11 — 切片 A+ 白名单 / 禁区核对（R9 §1.5）
 
-- 基线: 827529a142809bb87516eb0b4471f8eecdb0c30f
-- 分支: zengyufei/trade-keel-66-live-health
-- head: 469cb5db249f009e403ce286a2f4555f0b268c34
-- tree: 407d6f6d4d4c79fb3159d34bb817a81ea54f9aea
-- 提交数: 5
-- 父链:
-  - 469cb5db249f009e403ce286a2f4555f0b268c34 db1e5a670308d540df483bf6cf3d8423f0990625
-  - db1e5a670308d540df483bf6cf3d8423f0990625 69765ae0738076aa78c74ed4c0be52cc58b71e74
-  - 69765ae0738076aa78c74ed4c0be52cc58b71e74 7a4cddd4a855eb004557b4f21fbe7eda2144eaf2
-  - 7a4cddd4a855eb004557b4f21fbe7eda2144eaf2 14eb8a24473557ab62672eb467038cb359c20078
-  - 14eb8a24473557ab62672eb467038cb359c20078 827529a142809bb87516eb0b4471f8eecdb0c30f
+- 基线（切片 A 冻结 head）: 608f8c9af60e44b90b5425d87706bc65fa8895d8
+- HEAD: 5784dcb376e101f96c27bc5ae0b71ada5b81a7dc
+- tree: 50f4ab68b8b6792384cd0b84b05c321cefa668e1
+- 提交数（608f8c9..HEAD）: 2
+- 首提交父 = 608f8c9: 是
+- merge 提交: 0
+- 工作树 git status --porcelain: 干净（0 行）
+- 上游跟踪: 未配置（未 push）
+- docs/** diff: 0
 
-## 已提交改动（BASE..HEAD）逐条对照白名单
+## 608f8c9..HEAD 变更文件（逐条）
 
-| 文件 | 白名单内 | 动作 |
-| --- | --- | --- |
-| apps/desktop/package.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/scripts/drill-live-health.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/scripts/scan-live-health-boundary.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/main/host-ipc.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/main/ipc-manifest.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/main/live-health-fixture.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/main/live-health-service.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/main/live-health-view.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/preload/host-api.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/trade/index.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/src/trade/live-health.ts | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/fixtures/live-health-consistent.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/fixtures/live-health-incomplete.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/fixtures/live-health-stale.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/fixtures/live-health-unknowns.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/host-ipc.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/ipc-boundary.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/ipc-manifest.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/live-health-service.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/live-health-view.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/live-health.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| apps/desktop/test/preload-contract.test.mjs | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| docs/architecture/desktop-ipc-contract.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/IMPLEMENTATION-REPORT.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/README.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/alerts-samples.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/known-issues.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/drill-alerts.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/drill-live-health.out.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/drill-snapshots.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/drill-table-counts.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-01-typecheck.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-02-npm-test.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-03-scan-credential.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-04-scan-live.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-05-scan-safety.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-06-scan-compat.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-07-scan-health.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-08-evidence-marker.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-09-drill-live-health.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-10-build.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-11-whitelist.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-12-redaction-tables.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-13-ipc-channel.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-14-doc-append.txt | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-run-summary.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/gate-summary.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/MY-01.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/MY-02.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-01.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-02.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-03.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-04.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-05.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-06.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-07.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-08.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/N-09.log | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/logs/negative/negative-summary.json | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/table-counts.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
-| output/issue-66/verification.md | 是 | 落在契约 §9.1 / R2 §18.5 / R4 §2 白名单 |
+| OK | apps/desktop/src/main/index.ts |
+| OK | apps/desktop/src/main/live-health-wiring.ts |
+| OK | apps/desktop/test/live-health-wiring.test.mjs |
+| OK | output/issue-66/IMPLEMENTATION-REPORT.md |
+| OK | output/issue-66/README.md |
+| OK | output/issue-66/known-issues.md |
+| OK | output/issue-66/logs/gate-02-npm-test.txt |
+| OK | output/issue-66/logs/gate-summary.json |
+| OK | output/issue-66/logs/negative/N-03.log |
+| OK | output/issue-66/logs/negative/N-06.log |
+| OK | output/issue-66/logs/negative/N-08.log |
+| OK | output/issue-66/logs/negative/negative-summary.json |
+| OK | output/issue-66/verification.md |
 
-## 白名单外文件数: 0（期望 0）
+## 结论
 
-- 已提交改动全部落在白名单内
-
-## docs 记账（R4 §3.4：本票唯一允许的 docs 改动）
-
-- docs diff 文件集合: docs/architecture/desktop-ipc-contract.md
-- 唯一允许文件: docs/architecture/desktop-ipc-contract.md
-- 其它 docs 文件 diff 数: 0（期望 0）
-- numstat（新增行 / 删除行 / 文件）: 37 / 0 / docs/architecture/desktop-ipc-contract.md
-
-## 证据包提交状态（output/issue-66/**，落在白名单前缀内）
-
-- 未提交文件数（检查时点）: 0（期望 0；证据包已先行提交，因此无待提交条目）
-- 白名单外: 0（期望 0）
-
-## 禁区抽查（零 diff）
-
-| 禁区 | diff 文件数 |
-| --- | ---: |
-| apps/desktop/src/trade/**（除 live-health.ts 与 index.ts） | 0 |
-| apps/desktop/src/main/**（除 v1 两文件 + R2 三文件） | 0 |
-| apps/desktop/src/preload/**（除 host-api.ts；preload.ts 必须零 diff） | 0 |
-| apps/desktop/scripts/**（除两个新脚本） | 0 |
-| apps/desktop/test/**（除六个测试与 fixture） | 0 |
-| src/renderer、src/host、src/config、src/storage、src/services | 0 |
-| docs/**（除 R4 §2 授权的 docs/architecture/desktop-ipc-contract.md） | 0 |
-| contracts/**、GLOSSARY.md、AGENTS.md、.github/**、.env* | 0 |
-| output/issue-65、67、69 及其余 output/**（除 issue-66） | 0 |
-| services/kline/** | 0 |
-
-- 禁区 diff 合计: 0（期望 0）
-
-## git 动作
-
-- merge 提交数: 0（期望 0）
-- 上游跟踪分支: 未配置（本分支未推送）
-- push / PR / merge 命令: 本轮未执行
-
-## 工作树（检查时点）
-
-- git status --porcelain 行数: 0（期望 0）
-
-- 说明：本门禁在证据包提交之后的干净工作树上运行（node_modules 临时软链已删除）；门禁日志本身写在本仓库之外，随后以单独提交落盘，以免检查时点出现未跟踪文件。
-
-- 结论: pass
+- 白名单外: 0
+- 禁区 diff: 0
+- 三文件严格白名单: 是
+- 父链（新→旧）: 5784dcb b558b5c | b558b5c 608f8c9
+- overall: PASS
