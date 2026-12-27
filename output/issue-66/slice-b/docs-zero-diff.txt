@@ -1,0 +1,17 @@
+# docs/** 与禁区零 diff 证明
+
+基线: 793ca567aaefe595c363f497ab22a8ad8f0cf966
+HEAD: da82c73c135bb61025988c87d3987c1194730e96
+
+$ git diff --name-only 793ca56..HEAD -- docs
+（空 = 0 文件）
+
+$ git rev-parse 793ca56:docs HEAD:docs
+75f520adea2a3da9a96943a371280a0d3863f421
+75f520adea2a3da9a96943a371280a0d3863f421
+
+$ git diff --stat 793ca56..HEAD -- contracts AGENTS.md .github package.json scripts ":(glob)**/.env*" output/issue-65 output/issue-67 output/issue-69
+（空 = 0 diff）
+
+$ git diff --name-only 793ca56..HEAD -- apps/desktop/package.json apps/desktop/package-lock.json
+（空 = 依赖未改）

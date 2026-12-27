@@ -1,0 +1,37 @@
+{
+  "issue": 66,
+  "slice": "B",
+  "base": "793ca567aaefe595c363f497ab22a8ad8f0cf966",
+  "code_head": "da82c73c135bb61025988c87d3987c1194730e96",
+  "code_tree": "a96cf87763aa822d697b89b431f1273b71db1702",
+  "test_counts": {
+    "tests": 1108,
+    "pass": 1108,
+    "fail": 0,
+    "skipped": 0,
+    "todo": 0,
+    "baseline_aplus": 1069,
+    "slice_b_new": 39
+  },
+  "gates": [
+    { "n": 1, "cmd": "npm run typecheck", "exit": 0, "log": "gate-01-typecheck.txt" },
+    { "n": 2, "cmd": "npm test", "exit": 0, "log": "gate-02-npm-test.txt", "scan_ipc": 0, "scan_storage": 0, "scan_trade": 0 },
+    { "n": 3, "cmd": "npm run scan:credential", "exit": 0, "log": "gate-03-scan-credential.txt", "positive_control": "3/3" },
+    { "n": 4, "cmd": "npm run scan:live", "exit": 0, "log": "gate-04-scan-live.txt", "positive_control": 7 },
+    { "n": 5, "cmd": "npm run scan:safety", "exit": 0, "log": "gate-05-scan-safety.txt", "positive_classes": 14, "positive_hits": 22 },
+    { "n": 6, "cmd": "npm run scan:compat", "exit": 0, "log": "gate-06-scan-compat.txt", "positive_classes": 17, "positive_hits": 23 },
+    { "n": 7, "cmd": "npm run scan:health", "exit": 0, "log": "gate-07-scan-health.txt", "renderer_source_files": 16, "renderer_health_files": 1, "violations": 0, "positive_classes": 24, "positive_hits": 29 },
+    { "n": 8, "cmd": "npm run evidence:marker", "exit": 0, "log": "gate-08-evidence-marker.txt" },
+    { "n": 9, "cmd": "npm run drill:live-health", "exit": 0, "log": "gate-09-drill-live-health.txt", "scenarios": 10, "table_counts": "0->0" },
+    { "n": 10, "cmd": "npm run build", "exit": 0, "log": "gate-10-build.txt" },
+    { "n": 11, "cmd": "白名单/禁区核对（git）", "exit": 0, "log": "gate-11-whitelist.txt", "outside_whitelist": 0, "forbidden_diff": 0, "merges": 0 },
+    { "n": 12, "cmd": "证据脱敏 + 表计数复核", "exit": 0, "log": "gate-12-redaction-tables.txt", "canary_hits": 0, "credential_hits": 0, "positive_control": 1 }
+  ],
+  "assertions": {
+    "design": "v1.2 §9",
+    "checks": 51,
+    "numbers": 49,
+    "mapping": "verification.md §3"
+  },
+  "result": "pass"
+}

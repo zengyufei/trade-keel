@@ -7,6 +7,7 @@
   sha256：v1 `cb303393…`、R2 `6ddff7d6…`、R3 `523374be…`、R4 `7af6f037…`、R5 `687108c5…`、R6 `2420402b…`、R7 `dd3eae31…`、R8 `43eab4d8…`、R9 `2bcf3660…`、R10 `91d11f8d…`。
 - 起点（切片 A+ 冻结）：`793ca567aaefe595c363f497ab22a8ad8f0cf966` / tree `e5a7ab16ab69193ec642a3c4a123d711ca9c84d3`；基线 `origin/main = 827529a142809bb87516eb0b4471f8eecdb0c30f`。
 - 新增测试：`test/renderer-live-health.test.mjs`，**39 用例 / 39 通过 / 0 跳过 / 0 空断言**。
+- 切片 B 代码提交：`da82c73c135bb61025988c87d3987c1194730e96` / tree `a96cf87763aa822d697b89b431f1273b71db1702`（父 = `793ca56`，1 提交、0 merge）；随后仅追加 `output/issue-66/slice-b/` 下的门禁 11、白名单与 docs 零 diff 核对记录。
 
 ## 结论
 
