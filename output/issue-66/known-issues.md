@@ -1,6 +1,6 @@
 # #66 已知问题与「本版不做」清单
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6**。
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。
 
 ## 1. 告警去重边界（R3 §1 追认，口径定稿）
 
@@ -29,6 +29,8 @@
 > `docs/architecture/desktop-ipc-contract.md` §3 约束「上表之外不存在任何通道。新增通道必须先改本文并另立票，不得在实现里临时注册」中的「票」即本票 #66：#66 是 owner 于 2026-12-27 在 tracking item 350 裁定「在本票内加界面」的票，单一只读 `live:health` 通道是该裁定的最小必要接入，本票即该变更的载体，不另立票。文档文本由 ArchBot 在实现开工前起草并冻结（契约 R4 / R5），实现只做逐字机械落地；清单与文档在同一冻结 head 同批相等，满足「先改本文」与「不得在实现里临时注册」两条实质。
 
 **R6 §1 分支名勘误**：R5 §7.1 的分支名是笔误，正确分支为 `zengyufei/trade-keel-66-live-health`（与本工作区实际分支 `refs/heads/zengyufei/trade-keel-66-live-health` 一致）。切片 A 无需任何操作；R5 五项要求继续有效。
+
+**R9 §4 两处措辞澄清（保留，不删）**：① `ipc-boundary.test.mjs` 的 +23/−1 **保留**——R2 §18.5③ 已授权该文件为切片 A 测试面，R5 §2.4「无需改动」只是当时的盘点结论，不构成删除义务；`-1` 为 import 行扩宽，非断言删除。② `host-ipc.test.mjs` 的 `setup()` 追加 `liveHealth: options.liveHealth` **保留**——R5 §2.1#5 允许最小 stub / 可选透传；默认 `undefined` 路径由 `live-health-wiring.test.mjs` 用例 1 覆盖。③ R9 §5 同时更正冻结记录里的 `scan:health` 措辞：**实为 24 类 / 29 命中**（本证据包各文件原本即记录 24 类 / 29 命中，无需改动）。
 
 ## 3. 待 owner 裁定项
 
@@ -71,7 +73,7 @@ owner 于 2026-12-27 裁定「在本票内加界面」。本票因此新增**唯
 3. **`request_id` 不合格时改用派生标识** `req_health_<sha256 前 16 位>`（不回显原文、不含凭证键名），而不是抛错：只读路径可用性优先，代价是原始标识不再逐字出现在告警里。
 4. **健康层自身告警的固定文案**只有三条（`snapshot_stale` / `snapshot_time_invalid` / `rule_checks_not_evaluated`）；一致性告警一律逐条沿用 #65 `unknowns[]` 的 `diagnostic` / `entity` / `detail`，不另建文案表。
 5. **N-08 负向变异的形态**：以内存 sink 模拟 `appendAuditEvent` 落库调用（健康层出现写审计行的路径）。A-13 的断言是「健康三文件零落库调用标识」，该变异直接使其变红；由于服务层本身不持有数据库连接，落库调用在运行时不可能真正发生。
-6. **视图不携带追踪标识**：`LiveHealthView` 不含 `request_id`，`alerts[].entity` 改为主进程掩码后的 `entity_masked`；掩码只保留 `acct_` 前缀与末 4 位、等长填充，非法输入固定 `acct_****`，不引入哈希 / 加密依赖，掩码结果不得当作可关联标识（界面不得用掩码做主键比较）。
+6. **视图不携带追踪标识**：`LiveHealthView` 不含 `request_id`，`alerts[].entity` 改为主进程掩码后的 `entity_masked`；掩码保留 `acct_` 前缀与末 4 位、等长填充（短体边界见 §9），非法输入固定 `acct_****`，不引入哈希 / 加密依赖，掩码结果不得当作可关联标识（界面不得用掩码做主键比较）。
 7. **通道注册与依赖可选**：`registerHostIpc` 的健康服务依赖是可选参数，缺席时**仍注册** `live:health` handler 并回 `ipc_internal`（不伪造 healthy、不在注册期抛错）；`src/preload/host-api.ts` **无条件**暴露 `getLiveHealth`。这样既有调用点（含 `trade-time-gate-set-ipc.test.mjs`）无需补参即可全绿。
 
 ## 7. 跨票后项（本票不修，已登记）
@@ -87,3 +89,19 @@ owner 于 2026-12-27 裁定「在本票内加界面」。本票因此新增**唯
 - 界面呈现（切片 B：`src/renderer/**` 健康面板 + `test/renderer-live-health.test.mjs`，V-01…V-10 界面断言）。
 - `scan:health` / `drill:live-health` 并入 `npm test` 主链（与 #69 Q3 同批）。
 - `docs/requirements` REQ-T7-03 补基线指向、`GLOSSARY.md` 补术语（切片 C，归 ArchBot 独立 doc-only 分支）。
+
+## 9. 掩码边界（R9 §3 写死）
+
+`maskLiveAccountId` 的短体边界以 **R9 §3** 为准（实现位于 `src/main/live-health-view.ts:111`，本票**未改码**；测试已钉死 `acct_abcd → acct_****`）：
+
+- **`body`（`acct_` 前缀之后的字符数）≤ 4（含恰好 4）⇒ 全部掩码**，长度不变；
+- **`body > 4` ⇒ 保留末 4 位**，其余（前缀之后部分）以 `*` 填充，总长度不变；
+- 优先级：**「永不返回明文」高于「保留末 4 位」**——`body === 4` 时两条规则互斥，取前者；
+- 非法输入（不合 `ACCOUNT_ID_PATTERN`）⇒ 固定 `acct_****`。
+
+R2 §18.4 的「剩余可保留字符不足 4 位」措辞以 R9 本条为准；`docs/architecture/desktop-ipc-contract.md` §10.7 **不改**（现有「绝不含明文」已足以覆盖）。
+
+## 10. 切片 A+ 的其他记录
+
+- **服务层负向刷新（R9 §2）**：N-03 / N-06 / N-08 在 A+ head 重跑，目标文件 sha256 自 `22b22c61…834c` 变为 `8656fe64…00e5d`（切片 A 后服务层文件的当前值），三条均还原一致、`git diff` 为空、复跑 25/25 绿；红集与 ReviewBot 一致。详见 `logs/negative/negative-summary.json`（`head_note = service-layer negatives refreshed on slice A+ head`）。
+- **生产装配已接通**：`index.ts` 传入 `liveHealth` 后，真实应用里 `live:health` 具备真实数据来源；无会话 / 非 live 仍回 `ipc_internal`，不伪造 healthy。界面呈现仍归切片 B。

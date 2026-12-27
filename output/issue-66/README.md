@@ -4,7 +4,7 @@
 
 它**不是**「实盘托管已就绪」，也**不是**「真实账户健康已验证」：live 只读从不授予新增风险（`new_risk_allowed` 恒 `false`）、不开启托管（`managed` 恒 `false`）、不落任何业务表、不写 `audit_events`；唯一 IPC 变更是**一条只读 `invoke` 通道**（无参数、无订阅推送、无自动轮询）。真实 OKX 只读适配器与真实连接健康信号属后项（需 owner 授权读真实凭证）。
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6**（冲突处以 R6 为准）。各份实算核对：
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。各份实算核对：
 
 | 版本 | 行数 | 字节 | sha256 |
 | --- | ---: | ---: | --- |
@@ -14,6 +14,9 @@
 | R4 | 117 | 9147 | `7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc` |
 | R5 | 220 | 18341 | `687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab` |
 | R6 | 207 | 17051 | `2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb` |
+| R7 | 113 | 8328 | `dd3eae31ec6a72e5e29dba4695065c1cbba4394e61bcface91b1a7349324a7b9` |
+| R8 | 72 | 4691 | `43eab4d89df18309ed9ac4e0d970b651bce6fdd91c69424d246548726f85280b` |
+| R9 | 105 | 8279 | `2bcf3660a093b2b5de48f6093a64fda3f15c04bbf7704c2d23a1f790df157deb` |
 
 ## 本包内容
 
@@ -38,7 +41,7 @@
 - `gate-summary.json`：门禁 14 条汇总（命令 + 退出码 + 关键计数）
 - `negative/*.log`、`negative/negative-summary.json`：负向验证与还原证明
 
-## 冻结身份（切片 A）
+## 冻结身份（切片 A / A+）
 
 | 项 | 值 |
 | --- | --- |
@@ -50,14 +53,19 @@
 | R4/R5 收尾提交 | `db1e5a670308d540df483bf6cf3d8423f0990625`（tree `c24765366c18231ad5b0cf9692ccf38b6914467d`） |
 | 证据包提交 | `469cb5db249f009e403ce286a2f4555f0b268c34`（tree `407d6f6d4d4c79fb3159d34bb817a81ea54f9aea`） |
 | 门禁 11 记录 + 汇总提交 | `89bef2ba1901f44c4a95dba1ece5fb720735ba98`（tree `34a3961d5b963ace9ac3634e278c060e27820552`） |
-| 父链 | 单亲链：`89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
-| 提交数 | 6（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾 + 证据包 + 门禁记录） |
+| 切片 A 冻结 head | `608f8c9af60e44b90b5425d87706bc65fa8895d8`（tree `c2d018cb74da7b930840bd1ab2eec60cd52a1386`） |
+| 切片 A+ 实现提交 | `b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef`（tree `b62d9603a5710ac37940b33500093245d860de27`；父 = `608f8c9`） |
+| 切片 A+ 证据提交 | 本提交（`git rev-parse HEAD`）；其后仅追加门禁记录提交 |
+| 父链 | 单亲链：`A+实现` ← `608f8c9` ← `89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
+| 提交数 | 切片 A 7 个（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾 + 证据包 + 门禁记录 + 冻结同步）；切片 A+ 追加 2 个（实现 + 证据），其后仅门禁记录提交 |
 | merge 提交 | 0 |
 | 推送 | 未推送（分支无上游跟踪，未执行 push / PR / merge） |
 
 > `db1e5a6` 是**代码 + 文档冻结点**；证据包落在其后的提交中。最终 head 见 ArchBot 冻结复跑时的实测值。
 
 > R6 对本切片（A）的唯一影响是**分支名勘误**：以 `zengyufei/trade-keel-66-live-health` 为准（与本工作区实际分支 `refs/heads/zengyufei/trade-keel-66-live-health` 一致）；R6 的其余条款（设计契约基线、切片 B 断言范围与文案）不改变切片 A 的代码、测试、docs 三处与门禁。
+
+> **R9 新增切片 A+**（在冻结 head `608f8c9` 之上追加提交，不改写切片 A）：只做生产装配（新增 `src/main/live-health-wiring.ts`、`index.ts` 两处追加）与证据刷新（N-03 / N-06 / N-08 在当前服务层 sha256 `8656fe64…` 上复跑、掩码边界写入 `known-issues.md`、契约版本链补到 R9）。R7 / R8 只约束切片 B（设计 v1.1 基线与 M-13 读取中不显示旧值），对切片 A / A+ 无代码影响；R9 §3 明确 docs §10.7 **不改**（既有文字「绝不含明文」已覆盖），docs 三处文本与逐字节比对结论沿用。
 
 ## 复跑命令
 
@@ -94,13 +102,14 @@ python3 -I /tmp/tk66-doc-verify.py /tmp/archbot-66-implementation-contract-r5.md
 
 ## 结论
 
-- 门禁 14 条全部通过（12 条 v1 基线 + R2 通道登记 + R5 文档逐字核对）。
-- `npm test` 1063 / 1063 通过、0 失败（v1 1038 → +25）；`trade-time-gate-set-ipc.test.mjs` **未修改**，I-1 / I-7 自然转绿。
+- 门禁 14 条全部通过（12 条 v1 基线 + R2 通道登记 + R5 文档逐字核对）；切片 A+ 在同一 head 复跑十门禁与门禁 11–14，全部退出码 0 / pass。
+- `npm test` 1069 / 1069 通过、0 失败（v1 1038 → 切片 A 1063 → A+ 1069，本轮 +6 条装配用例）；`trade-time-gate-set-ipc.test.mjs` **未修改**，I-1 / I-7 自然转绿。
 - `live:health` 恰好一条（清单共 13 条、renderer 可调用 12 条）；`IPC_MANIFEST` 末项 == 文档 §3 表末行。
 - A-01…A-17 逐条通过；R3 追加的 A-17 与合成 degraded 用例已落地；A-07 按 R3 为条件式。
-- N-01…N-09 / MY-01 / MY-02 每条变异都让目标断言变红（R3 三条只命中目标用例），原样还原后 sha256 前后一致、`git diff` 为空、复跑全绿。
+- 切片 A+ 生产装配：`createLiveHealthPort` 把当前会话命名空间适配为 `LiveHealthViewPort`，真实应用不再恒回 `ipc_internal`；六条装配用例全绿（详见 `verification.md` §9）。
+- N-01…N-09 / MY-01 / MY-02 每条变异都让目标断言变红（R3 三条只命中目标用例）；N-03 / N-06 / N-08 已在 A+ head 的服务层 sha256 `8656fe64…` 上复跑，红/绿集合与 ReviewBot 结论一致，还原后 sha256 前后一致、`git diff` 为空、复跑全绿。
 - 演练十场景全过：全场景 `new_risk_allowed=false`、`managed=false`；六业务表与 `audit_events` 0 → 0；事件流上限 100 生效。
-- docs 三处逐字节等于契约文本（`row-3` / `row-5` / `section-10.7-v2` 三处 PASS）；docs numstat 37 / 0，其它 `docs/**` 零 diff。
+- docs 三处逐字节等于契约文本（`row-3` / `row-5` / `section-10.7-v2` 三处 PASS）；docs numstat 37 / 0，其它 `docs/**` 零 diff；切片 A+ 对 `docs/**` **零 diff**。
 
 ## 证据等级
 

@@ -1,6 +1,6 @@
 # #66 验证记录 — 门禁 14 条、A-01…A-17、N-01…N-09 / MY-01 / MY-02、V 主进程侧
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6**（冲突处以 R6 为准）。逐份实算核对（开工前与收尾各一次）：
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。逐份实算核对（开工前与收尾各一次）：
 
 | 版本 | 行数 | 字节 | sha256 |
 | --- | ---: | ---: | --- |
@@ -10,6 +10,11 @@
 | R4 | 117 | 9147 | `7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc` |
 | R5 | 220 | 18341 | `687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab` |
 | R6 | 207 | 17051 | `2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb` |
+| R7 | 113 | 8328 | `dd3eae31ec6a72e5e29dba4695065c1cbba4394e61bcface91b1a7349324a7b9` |
+| R8 | 72 | 4691 | `43eab4d89df18309ed9ac4e0d970b651bce6fdd91c69424d246548726f85280b` |
+| R9 | 105 | 8279 | `2bcf3660a093b2b5de48f6093a64fda3f15c04bbf7704c2d23a1f790df157deb` |
+
+R7 / R8 只约束切片 B（设计 v1.1 基线、M-13 读取中不显示旧值），R9 开切片 A+（生产装配 + 证据刷新），三者均不改切片 A 的代码、docs 三处与既有门禁语义。下表门禁 1–10 为切片 A+ head 复跑实测。
 
 所有命令在 `apps/desktop` 下以 `sandbox-exec -p '(version 1) (deny network*) (allow default)'` 执行。
 
@@ -18,7 +23,7 @@
 | # | 命令 | 通过标准 | 实测退出码 | 实测结果 | 日志 |
 | --- | --- | --- | ---: | --- | --- |
 | 1 | `npm run typecheck` | 0 错误 | **0** | 无输出（`tsc --noEmit` 通过） | `logs/gate-01-typecheck.txt` |
-| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1063 / pass 1063 / fail 0`（v1 1038 → **+25** 新用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
+| 2 | `npm test` | 全绿，既有测试数不得减少 | **0** | `tests 1069 / pass 1069 / fail 0`（v1 1038 → 切片 A 1063 → A+ **+6** 装配用例，未减少）；`scan:ipc` / `scan:storage` / `scan:trade` 均 0 违规 | `logs/gate-02-npm-test.txt` |
 | 3 | `npm run scan:credential` | 0 违规，阳性 3/3 | **0** | 阳性对照 3/3；SQLite 字节扫描命中 0 | `logs/gate-03-scan-credential.txt` |
 | 4 | `npm run scan:live` | 0 违规，阳性 7 | **0** | 阳性对照命中 7 | `logs/gate-04-scan-live.txt` |
 | 5 | `npm run scan:safety` | 0 违规，阳性 14 类 / 22 命中 | **0** | 阳性对照 14 类 / 22 命中 | `logs/gate-05-scan-safety.txt` |
@@ -75,6 +80,8 @@
 
 方法：备份 → 精确锚点注入（锚点唯一命中）→ 重建 → 跑受影响测试文件（记录**变红用例名**）→ 原样还原 → 重建 → sha256 前后一致 + `git diff -- <file>` 为空 → 复跑全绿。日志见 `logs/negative/*.log` 与 `logs/negative/negative-summary.json`。
 
+**切片 A+ 刷新（R9 §2）**：N-03 / N-06 / N-08 在 A+ head 上重跑（服务层文件 sha256 `8656fe64…`），红/绿集合与 ReviewBot 复跑一致：N-03 红 = A-03 / A-09 / 事件流容量上限 100；N-06 红 = A-03 / A-12；N-08 红 = A-13 / A-15。三条均在还原后验证 sha256 一致、`git diff` 为空，并复跑 `live-health.test.mjs` + `live-health-service.test.mjs` 得到 `tests=25 / pass=25 / fail=0`（服务层单独 9/9 绿）。`generated_at` 与 `review_status` 已随 `negative-summary.json` 更新。
+
 | 编号 | 变异 | 预期变红 | 实测变红用例 | 变红退出码 | 还原后 sha256 一致 | 还原后 `git diff` 空 | 复跑退出码 |
 | --- | --- | --- | --- | ---: | --- | --- | ---: |
 | N-01 | 新鲜度 `>` 改 `>=` | A-05 | A-01、A-05、两条 tracker 用例 | 1 | 是 | 是 | 0 |
@@ -94,7 +101,7 @@
 | 编号 | 目标文件 | 还原前 / 后 sha256 |
 | --- | --- | --- |
 | N-01 / N-02 / N-04 / N-05 / N-07 / N-09 / MY-01 / MY-02 | `src/trade/live-health.ts` | `0ad0c6d2a8e1598d49b815241162bd828277117f3f3ce6395ab8621f82e62b1a`（前后一致） |
-| N-03 / N-06 / N-08 | `src/main/live-health-service.ts` | `22b22c61b78a1966b6a8c8e96f30f3eede6459ebe50a0bf9af6de1ca258b834c`（前后一致） |
+| N-03 / N-06 / N-08（A+ 刷新） | `src/main/live-health-service.ts` | `8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d`（前后一致；切片 A 时为 `22b22c61…834c`） |
 
 > N-09 / MY-01 / MY-02 的复核状态标注为「BackendBot 自查、ArchBot R3 追认」（见 `negative-summary.json` 的 `review_status` 字段）。
 > 说明：部分变异会让**多于一条** A 断言变红（如 N-01 的 `>=` 连带 A-01）。契约要求「至少一条 A 断言变红」，多于一条不构成放宽；R3 的三条复跑均**只**命中目标用例。
@@ -141,3 +148,18 @@
 - 证据包（`output/issue-66/**`）对合成凭证 canary 命中 **0**、对凭证形态字面量命中 **0**（门禁 12 实测，逐文件计数见 `logs/gate-12-redaction-tables.txt`）。
 - 阳性对照：同一检测规则对探针文本命中 canary **1** 次、凭证形态字面量 **1** 次，证明零命中不是空转。
 - 演练与日志中的账户号只以命名空间标签出现（`实盘/acct#17`，即模式名 + 账户号长度），不回显账户号明文；视图测试断言 `getLiveHealth` 返回 JSON 不含 `acct_live` 明文。
+
+## 9. 切片 A+ 生产装配（R9 §1.3 / §1.4）
+
+新增 `src/main/live-health-wiring.ts`，`index.ts` 两处追加（构造 + 传入 `registerHostIpc`），新增 `test/live-health-wiring.test.mjs` 六条用例。全部命令在切片 A+ head（实现提交 `b558b5c`）上实测。
+
+| # | 用例 | 断言要点 | 实测 |
+| --- | --- | --- | --- |
+| 1 | 无会话：经 `registerHostIpc` 调用 `live:health` ⇒ `ipc_internal`（固定短句、不含通道细节） | 无会话 ⇒ `IpcBoundaryError('ipc_internal')`，消息固定、不含 `live:health` | ✅ |
+| 2 | live 会话：返回 `LiveHealthView`（10 字段白名单、`account_masked` 无明文） | 字段恰 10 项；`account_masked='acct_******ocal'`；JSON 无 `acct_live` 明文；`healthy` / `green_safety_allowed=true` / `evaluated_at=NOW` | ✅ |
+| 3 | 同一 live scope 连续两次：实例被复用，第二次保住历史成功时间与对账结果 | 构造工厂只调用 1 次、读取 2 次；第二次虽 `unknown` 仍保留 `has_reconcile_result=true` 与 `last_successful_reconcile_at` | ✅ |
+| 4 | live scope A → live scope B：实例被重建，B 首拉无历史（`has_reconcile_result=false`） | 工厂调用 2 次；B 首拉 `unknown` / `green=false` / `has=false` / `last=null`，掩码随 B 账户 | ✅ |
+| 5 | sandbox 会话：通道回 `ipc_internal`，不伪造 healthy | 拒绝码 `ipc_internal`，消息不含 `healthy` | ✅ |
+| 6 | 异常归一：适配器内的无会话 / 非 live / 构造期 `TradeError` 一律转成 `ipc_internal` | 直接读 `scope` 与调用 `view()` 均抛 `IpcBoundaryError(ipc_internal)`；错误消息 / 堆栈无 `trade_*` 领域码 | ✅ |
+
+结果：`node --test test/live-health-wiring.test.mjs` → `tests 6 / pass 6 / fail 0`；并入全量 `npm test` 后 `tests 1069 / pass 1069 / fail 0`。装配不改清单、不改 docs、不新增错误码；`docs/**` 相对 `608f8c9` 零 diff。

@@ -1,6 +1,6 @@
 # #66 实现报告 — 实盘只读健康快照、可追踪告警、最后成功对账时间与只读健康视图（REQ-T7-03）
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6**。开工前与收尾各实算一次行数与 sha256 均相符（v1 520 行 / R2 235 行 / R3 68 行 / R4 117 行 / R5 220 行 / R6 207 行；摘要见 `README.md`）。契约未修改、白名单未私扩：R2 的通道面由 owner 裁定（tracking item 350），R4 授权 docs 三处机械追加，R5 授权测试追加与 §10.7 定稿；R6 仅更正分支名笔误，对切片 A 无新增要求。
+契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。开工前与收尾各实算一次行数与 sha256 均相符（v1 520 行 / R2 235 行 / R3 68 行 / R4 117 行 / R5 220 行 / R6 207 行 / R7 113 行 / R8 72 行 / R9 105 行；摘要见 `README.md`）。契约未修改、白名单未私扩：R2 的通道面由 owner 裁定（tracking item 350），R4 授权 docs 三处机械追加，R5 授权测试追加与 §10.7 定稿；R6 仅更正分支名笔误，R7 / R8 只约束切片 B；R9 开切片 **A+**（生产装配 + 证据刷新），授权文件仅三件（见 §1.3）。
 
 ## 1. 改了什么
 
@@ -36,6 +36,16 @@
 | 21 | `docs/architecture/desktop-ipc-contract.md` | **三处机械追加** | R4 §2.1 / §2.2（§3 / §5 行）+ R5 §4.3（§10.7 整节） |
 
 禁区文件**零 diff**（门禁 11 实测，见 `logs/gate-11-whitelist.txt`）；`src/renderer/**`、`contracts/**`、`GLOSSARY.md`、`AGENTS.md`、`preload.ts` 均零 diff。
+
+### 1.3 切片 A+ 生产装配（R9 §1，父 `608f8c9`）
+
+| # | 文件 | 动作 | 契约条款 |
+| --- | --- | --- | --- |
+| 22 | `apps/desktop/src/main/live-health-wiring.ts` | **新增** | R9 §1.2 / §1.3：`createLiveHealthPort` 把当前会话命名空间适配为 `LiveHealthViewPort` |
+| 23 | `apps/desktop/src/main/index.ts` | **仅两处追加**（+1 import 行） | R9 §1.2：构造 `liveHealth` 并传入既有 `registerHostIpc({…})` |
+| 24 | `apps/desktop/test/live-health-wiring.test.mjs` | **新增** | R9 §1.4：六条装配用例 |
+
+A+ 只碰上述三文件与 `output/issue-66/**`；R9 §1.2 列出的其余区域（`ipc-boundary.ts`、`ipc-manifest.ts`、`host-ipc.ts`、`src/preload/**`、`src/renderer/**`、`docs/**`）**零 diff**；服务层文件仅在负向复跑时被临时改动并原样还原（sha256 `8656fe64…` 前后一致）。
 
 ## 2. 判定口径落地（逐条）
 
@@ -90,7 +100,7 @@
 
 - `LiveHealthView` 精确 10 字段（`mode` / `account_masked` / `level` / `green_safety_allowed` / `has_reconcile_result` / `last_successful_reconcile_at` / `evaluated_at` / `alerts` / `new_risk_allowed` / `managed`），`alerts[]` 为 5 字段 `LiveHealthAlertView`。
 - **不含** `account_id` 明文、`request_id`、`unknowns[]` 原始数组、堆栈、路径、凭证；不新增 `stale` / `ok` 等判定字段。
-- `maskLiveAccountId(accountId)`：保留 `acct_` 前缀与末 **4** 位，其余以 `*` 等长填充（总长度不变）；剩余可保留字符不足 4 位 ⇒ 全部 `*`（形如 `acct_****`）；输入不合 `ACCOUNT_ID_PATTERN` ⇒ 固定 `acct_****`；**永不返回明文**，不引入哈希 / 加密依赖。
+- `maskLiveAccountId(accountId)`：保留 `acct_` 前缀与末 **4** 位，其余以 `*` 等长填充（总长度不变）；**`body`（前缀之后字符数）≤ 4（含恰好 4）⇒ 全部掩码**、长度不变；输入不合 `ACCOUNT_ID_PATTERN` ⇒ 固定 `acct_****`；**「永不返回明文」优先于「保留末 4 位」**，不引入哈希 / 加密依赖（R9 §3 写死，边界详见 `known-issues.md` §9）。
 - 掩码在**主进程侧**完成（`buildLiveHealthView` 构造视图时掩码）；preload / 渲染层不二次掩码、收不到明文。
 - 实现细节：视图输入字段用 `rawAccount`（camelCase）接收 `snapshot.account_id`，使视图文件本身不出现被扫描禁止的字段名词元（`scan:health` 规则⑥文本级零命中）。
 
@@ -101,6 +111,13 @@
 - `host-api.ts` **无条件**暴露 `getLiveHealth`；`registerHostIpc` 的健康服务依赖为**可选参数**：缺席时仍注册 handler 并回 `ipc_internal`，注册期不抛错、不跳过注册。
 - 错误语义只沿用既有稳定码：`ipc_internal`（服务未装配 / 会话未就绪 / `mode` 非 `live`）与 `ipc_bad_args`（参数非法）；**不新增错误码**，`mode` 非 `live` 时**不返回伪造的健康结论**。
 - 无 `subscribe` 推送、无自动轮询、无后台定时器；刷新节奏归渲染层（切片 B）。
+
+### 2.8 生产装配适配器（A+）
+
+- `createLiveHealthPort({ currentScope })`：`scope` getter 原样返回当前会话 scope；`currentScope()` 为 `null` ⇒ `IpcBoundaryError('ipc_internal')`。非 live 的拒绝仍由 `host-ipc` 既有检查完成——适配器**不**伪装 sandbox / demo 为 live。
+- `view(requestId)`：无会话 ⇒ `ipc_internal`；`mode !== 'live'` ⇒ `ipc_internal`；否则按 `${mode}|${account_id}` **懒构造并缓存** `LiveHealthService`。同 scope 复用同一实例，tracker 历史与事件流在两次拉取间保留；scope 变化立即丢弃旧实例，新 scope 首拉 `has_reconcile_result=false`、`last_successful_reconcile_at=null`。
+- **异常归一**：适配器内所有异常（含 `LiveHealthService` 构造抛出的 `TradeError`，如 `trade_scope_violation`）一律转成 `IpcBoundaryError('ipc_internal')`，不让交易领域码经 `toBoundaryError` 暴露到 `live:health`。
+- 只读：无定时器、无订阅、不读写凭证、不联网、零写库；无新增字段 / 错误码 / 通道，不改清单与文档。
 
 ## 3. 与契约的对应关系（要点）
 
@@ -120,6 +137,10 @@
 | R4 §2.1 / §2.2 + R5 §4.3 文档三处 | `docs/architecture/desktop-ipc-contract.md` 的 §3 行 / §5 行 / §10.7 |
 | R3 §1 / §2 | `live-health.test.mjs` 的 A-17 两条 + 合成 degraded + A-16 三分支 |
 | R5 §2 / §5 测试追加 | `host-ipc.test.mjs` / `preload-contract.test.mjs` / `ipc-manifest.test.mjs`（行号见 §4） |
+| R9 §1.2 / §1.3 生产装配 | `live-health-wiring.ts` 的 `createLiveHealthPort` + `index.ts` 两处追加 |
+| R9 §1.4 装配用例 | `test/live-health-wiring.test.mjs`（六条） |
+| R9 §2 负向刷新 | `logs/negative/N-03.log` / `N-06.log` / `N-08.log` + `negative-summary.json` |
+| R9 §3 掩码边界 | `live-health-view.ts`（实现未改）+ `known-issues.md` §9 |
 | v1 §10 演练十场景 | `scripts/drill-live-health.mjs` |
 | v1 §11 / R2 §18.7 扫描 | `scripts/scan-live-health-boundary.mjs` |
 | v1 §12 / R3 §1.4–§1.5 / R2 §18.7 A-01…A-17 | 领域层与服务层测试 + `live-health-view.test.mjs` |
@@ -145,6 +166,7 @@
 | 同上 | 88–114 / 116–134 / 136–150 | 新增 fixture 与两条独立用例（白名单 / 错误归一） |
 | `test/ipc-boundary.test.mjs` | 新用例段 | `live:health` 的 `args=none` 与参数拒绝（R2 §18.5③） |
 | `test/trade-time-gate-set-ipc.test.mjs` | — | **未修改**（`git diff` 空，hash-object 记录见 `logs/gate-13-ipc-channel.txt`） |
+| `test/live-health-wiring.test.mjs`（A+） | 全文件新增 | R9 §1.4 六条装配用例（无会话 / live 白名单 / 同 scope 复用 / A→B 重建 / sandbox / 异常归一） |
 
 全部为**追加 + 计数同步**：无删除、无 `deepEqual` 降级、无改值、无 `skip`、无排序规避（R5 §1.1 / §1.2）。
 
@@ -163,6 +185,9 @@
 | D-9 | `host-ipc.test.mjs` 的 `setup()` | 追加一行可选透传 `liveHealth: options.liveHealth` | R5 §2.1.5 允许在 `setup()` 内提供最小 stub；`registerHostIpc` 调用点本身未补必填参数，既有用例行为不变 |
 | D-10 | `live:health` 的守卫形态 | 追加 `guardAsync`（与既有 `guard` 同形：来源 + 参数校验 → 运行 → 错误归一），错误只映射到 `ipc_internal` | 既有 `guard` 为同步形；健康视图是异步端口读取，不能复用同步包装，故并行追加异步版本，不改既有 `guard` |
 | D-11 | §10.7 标题层级 | `### 10.7`（R5 §4.1 定稿；R4 的 `## 10.7` 作废） | 与 §10.1–§10.4 / §10.6 同级；`section()` 两种层级都能解析，不影响 I-7 断言 |
+| D-12（A+） | 适配器缓存键 | `${mode}|${account_id}` 字符串键，scope 变化即丢弃旧实例 | R9 §1.3.2 / §1.3.3 要求同 scope 复用、跨 scope 不迁移历史；键与 tracker 的命名空间口径一致 |
+| D-13（A+） | `scope` getter 的失败边界 | 只对 `null` 抛 `ipc_internal`；非 live 由 `host-ipc` 既有检查拒绝 | R9 §1.3.1 明确适配器不得把 sandbox / demo 伪装成 live；重复实现拒绝会扩大改动面 |
+| D-14（A+） | 装配用例 4 的构造 | scope B 的 provider 首读抛错，使 B 首拉为 `unknown`、`has=false`、`last=null` | `LiveHealthService.evaluate` 在 healthy 首拉时先记成功再出快照，healthy 首拉本身会得到 `has=true`；要让 R9 §1.3.3「历史不迁移」可观测，必须让 B 首拉非 healthy |
 
 ## 6. 未验证项（本版不声称）
 
@@ -175,5 +200,5 @@
 ## 7. git 动作声明
 
 - 未 push、未建 PR、未合并、未改 `origin/main`、未关 issue。
-- 0 merge 提交；单亲链（截至门禁记录提交）：`89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a`；共 6 个提交（v1 2 + 切片 A 代码/文档 2 + 证据/门禁 2）；不换基线、不折叠历史、不 amend。
+- 0 merge 提交；单亲链：切片 A+ 实现 `b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef` ← 切片 A 冻结 head `608f8c9` ← `89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a`。切片 A 共 7 个提交；切片 A+ **追加 3 个**（实现 + 证据 + 门禁记录），不换基线、不折叠历史、不 amend、不 rebase。
 - 提交只用显式路径 `git add <file>`；`node_modules` 临时软链已删除、未进提交。

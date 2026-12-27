@@ -1,7 +1,7 @@
 {
   "issue": 66,
   "contract": {
-    "version": "v1 + R2 + R3 + R4 + R5 + R6",
+    "version": "v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9",
     "chain": [
       {
         "version": "v1",
@@ -44,15 +44,39 @@
         "bytes": 17051,
         "sha256": "2420402b27be9c2e895588196207e0422dc1ff20681dd0057bc37b79c67c68fb",
         "path": "/tmp/archbot-66-implementation-contract-r6.md"
+      },
+      {
+        "version": "R7",
+        "lines": 113,
+        "bytes": 8328,
+        "sha256": "dd3eae31ec6a72e5e29dba4695065c1cbba4394e61bcface91b1a7349324a7b9",
+        "path": "/tmp/archbot-66-implementation-contract-r7.md"
+      },
+      {
+        "version": "R8",
+        "lines": 72,
+        "bytes": 4691,
+        "sha256": "43eab4d89df18309ed9ac4e0d970b651bce6fdd91c69424d246548726f85280b",
+        "path": "/tmp/archbot-66-implementation-contract-r8.md"
+      },
+      {
+        "version": "R9",
+        "lines": 105,
+        "bytes": 8279,
+        "sha256": "2bcf3660a093b2b5de48f6093a64fda3f15c04bbf7704c2d23a1f790df157deb",
+        "path": "/tmp/archbot-66-implementation-contract-r9.md"
       }
     ],
     "checked_before_start": true
   },
   "baseline": "827529a142809bb87516eb0b4471f8eecdb0c30f",
   "branch": "zengyufei/trade-keel-66-live-health",
-  "code_head": "469cb5db249f009e403ce286a2f4555f0b268c34",
-  "code_tree": "407d6f6d4d4c79fb3159d34bb817a81ea54f9aea",
+  "code_head": "b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef",
+  "code_tree": "b62d9603a5710ac37940b33500093245d860de27",
   "parent_chain": [
+    "b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef 608f8c9af60e44b90b5425d87706bc65fa8895d8",
+    "608f8c9af60e44b90b5425d87706bc65fa8895d8 89bef2ba1901f44c4a95dba1ece5fb720735ba98",
+    "89bef2ba1901f44c4a95dba1ece5fb720735ba98 469cb5db249f009e403ce286a2f4555f0b268c34",
     "469cb5db249f009e403ce286a2f4555f0b268c34 db1e5a670308d540df483bf6cf3d8423f0990625",
     "db1e5a670308d540df483bf6cf3d8423f0990625 69765ae0738076aa78c74ed4c0be52cc58b71e74",
     "69765ae0738076aa78c74ed4c0be52cc58b71e74 7a4cddd4a855eb004557b4f21fbe7eda2144eaf2",
@@ -73,12 +97,14 @@
       "name": "npm-test",
       "command": "npm test",
       "exit_code": 0,
-      "tests": 1063,
-      "pass": 1063,
+      "tests": 1069,
+      "pass": 1069,
       "fail": 0,
       "baseline_tests": 1017,
       "v1_tests": 1038,
-      "log": "logs/gate-02-npm-test.txt"
+      "log": "logs/gate-02-npm-test.txt",
+      "slice_a_tests": 1063,
+      "aplus_new_tests": 6
     },
     {
       "id": 3,
@@ -154,31 +180,33 @@
       "id": 11,
       "name": "whitelist",
       "command": "git diff --name-only <base>..HEAD + 禁区抽查（干净工作树）",
-      "exit_code": "pass",
+      "exit_code": "pending",
       "outside_whitelist": 0,
       "forbidden_diff": 0,
       "merge_commits": 0,
       "pushed": false,
       "working_tree_clean": true,
-      "log": "logs/gate-11-whitelist.txt"
+      "log": "logs/gate-11-whitelist.txt",
+      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
     },
     {
       "id": 12,
       "name": "redaction-and-tables",
       "command": "证据包脱敏扫描 + 表计数复核",
-      "exit_code": "pass",
+      "exit_code": "pending",
       "credential_canary_hits": 0,
       "credential_literal_hits": 0,
       "positive_control_canary_hits": 1,
       "positive_control_literal_hits": 1,
       "tables_0_to_0": true,
-      "log": "logs/gate-12-redaction-tables.txt"
+      "log": "logs/gate-12-redaction-tables.txt",
+      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
     },
     {
       "id": 13,
       "name": "ipc-channel-and-view",
       "command": "node --test 六个测试文件 + 清单探针 + npm run scan:ipc",
-      "exit_code": "pass",
+      "exit_code": "pending",
       "tests": 75,
       "pass": 75,
       "fail": 0,
@@ -186,19 +214,21 @@
       "manifest_length": 13,
       "renderer_callable": 12,
       "i7_file_unmodified": true,
-      "log": "logs/gate-13-ipc-channel.txt"
+      "log": "logs/gate-13-ipc-channel.txt",
+      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
     },
     {
       "id": 14,
       "name": "doc-append-verbatim",
       "command": "python3 -I tk66-doc-verify.py（R5 §4.3 + R4 §2.1/§2.2 逐字节比对）",
-      "exit_code": "pass",
+      "exit_code": "pending",
       "row_3_sha256": "618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6",
       "row_5_sha256": "a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c",
       "section_10_7_sha256": "11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5",
       "docs_numstat": "37/0",
       "position_match": true,
-      "log": "logs/gate-14-doc-append.txt"
+      "log": "logs/gate-14-doc-append.txt",
+      "note": "切片 A+ head 复跑后更新（R9 §1.5）"
     }
   ],
   "acceptance": {
@@ -233,7 +263,7 @@
     "MY-01": "pass",
     "MY-02": "pass"
   },
-  "negative_detail": "logs/negative/negative-summary.json",
+  "negative_detail": "logs/negative/negative-summary.json（N-03/N-06/N-08 已在 A+ head 刷新）",
   "git_actions": {
     "pushed": false,
     "pull_request": false,
@@ -243,5 +273,23 @@
     "merge_commits": 0,
     "amend": false,
     "history_rewrite": false
+  },
+  "slice_a_head": "608f8c9af60e44b90b5425d87706bc65fa8895d8",
+  "aplus": {
+    "scope": "R9 §1 生产装配 + §2 负向刷新 + §3 掩码边界记档",
+    "implementation_commit": "b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef",
+    "implementation_parent": "608f8c9af60e44b90b5425d87706bc65fa8895d8",
+    "files": [
+      "apps/desktop/src/main/live-health-wiring.ts",
+      "apps/desktop/src/main/index.ts",
+      "apps/desktop/test/live-health-wiring.test.mjs"
+    ],
+    "wiring_tests": 6,
+    "negative_refresh": [
+      "N-03",
+      "N-06",
+      "N-08"
+    ],
+    "service_sha256": "8656fe641cf0a198ddf82e0534907014ed076e3dfd3e8cf500e206e92d000e5d"
   }
 }
