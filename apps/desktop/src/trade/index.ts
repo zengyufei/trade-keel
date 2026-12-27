@@ -720,3 +720,27 @@ export {
   type LiveHealthLevel,
   type LiveHealthSnapshot,
 } from './live-health';
+
+export {
+  MANAGED_CONFIG_FIELDS,
+  MANAGED_LEVERAGES,
+  MANAGED_ON_DISCONNECT,
+  MANAGED_STRATEGIES,
+  assertManagedConfigInput,
+  canonicalManagedConfigText,
+  evaluateManagedConfigCompleteness,
+  type ManagedConfigCompleteness,
+  type ManagedConfigField,
+  type ManagedConfigInput,
+  type ManagedConfigRecord,
+  type ManagedConfigWhitelistEntry,
+  type ManagedLeverage,
+  type ManagedOnDisconnect,
+  type ManagedStrategy,
+} from './managed-config';
+
+export {
+  ManagedConfigStore,
+  type ManagedConfigContext,
+  type ManagedConfirmationRow,
+} from './managed-config-store';

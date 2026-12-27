@@ -71,11 +71,11 @@ test('迁移版本从 #20 head 继续、单调递增，SQL 不重复建已有表
   assert.equal(new Set(versions).size, versions.length);
   assert.equal(versions[0], 1);
   assert.equal(versions[1], 2);
-  assert.equal(LATEST_SCHEMA_VERSION, 7);
+  assert.equal(LATEST_SCHEMA_VERSION, 8);
 
   const latest = MIGRATIONS.find((migration) => migration.version === LATEST_SCHEMA_VERSION);
   assert.ok(latest);
-  assert.equal(latest.name, '007_time_gate_config');
+  assert.equal(latest.name, '008_managed_live_config');
 
   for (const statement of latest.up) {
     for (const table of PREEXISTING_TABLES) {
@@ -104,16 +104,16 @@ test('#62：版本 5 把保护确认来源扩到三值（exchange / sandbox_sim 
   driver.close();
 });
 
-test('Up：一次迁移到版本 7，11 张 T2 表全部 STRICT，主键与唯一键符合契约', () => {
+test('Up：一次迁移到版本 8，11 张 T2 表全部 STRICT，主键与唯一键符合契约', () => {
   const driver = open(tempDbPath());
   const result = migrateUp(driver);
-  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5, 6, 7]);
-  assert.equal(result.to, 7);
+  assert.deepEqual(result.appliedVersions, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(result.to, 8);
 
   // 幂等：再跑一次不改变版本。
   const again = migrateUp(driver);
   assert.equal(again.alreadyUpToDate, true);
-  assert.equal(again.to, 7);
+  assert.equal(again.to, 8);
 
   const tables = driver
     .all(`SELECT name, sql FROM sqlite_master WHERE type = 'table' ORDER BY name`)
@@ -235,7 +235,7 @@ test('Down：逆序回滚到版本 3，删所有者与授权表；其他表保�
   const driver = open(tempDbPath());
   migrateUp(driver);
   const result = migrateDown(driver, 3);
-  assert.deepEqual(result.revertedVersions, [7, 6, 5, 4]);
+  assert.deepEqual(result.revertedVersions, [8, 7, 6, 5, 4]);
   assert.equal(result.to, 3);
 
   const names = driver.all(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((row) => String(row.name));
@@ -392,8 +392,8 @@ test('#58 v6 Down：有任意行时整版本回滚报错且库不变；空表可
   assert.equal(migrateDown(driver, 5).to, 5);
   assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'auto_open_owner'`), undefined);
   const reup = migrateUp(driver);
-  assert.deepEqual(reup.appliedVersions, [6, 7]);
-  assert.equal(reup.to, 7);
+  assert.deepEqual(reup.appliedVersions, [6, 7, 8]);
+  assert.equal(reup.to, 8);
   driver.close();
 });
 
@@ -481,8 +481,8 @@ test('#38 v7 Down：有任意行时整版本回滚报错且库不变；空表可
   assert.equal(migrateDown(driver, 6).to, 6);
   assert.equal(driver.get(`SELECT name FROM sqlite_master WHERE name = 'time_gate_config'`), undefined);
   const reup = migrateUp(driver);
-  assert.deepEqual(reup.appliedVersions, [7]);
-  assert.equal(reup.to, 7);
+  assert.deepEqual(reup.appliedVersions, [7, 8]);
+  assert.equal(reup.to, 8);
   driver.close();
 });
 
