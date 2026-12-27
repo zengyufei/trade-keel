@@ -9,7 +9,7 @@
 | :--- | :--- |
 | 切片基线 | `dd7bc4ed23f68ec671d6a358a2354d8121716608`（tree `4c3047ffd512a982013a0a3c0c8c6f6e24d31f31`） |
 | 契约 | `docs/architecture/issue-74-implementation-contract.md` v1.2（233 行 / 30124 字节 / sha256 `51d33c8778ef0912fcb8a2f9cea94ba93a77a768aefab6f9cd4a8855814583d4`） |
-| 测试基线 | `npm test` 1177（本票新增 31 → 1208） |
+| 测试基线 | `npm test` 1177（本票新增 33 → 1210） |
 
 ## 改动面（仅白名单）
 
@@ -89,6 +89,9 @@
   （不读端口、不切闸门、不写审计）；闸门保持原状。
 - 同一 `applyHalt` 请求的 `risk.reject`/`managed_halt`、`config.change`/`managed_halt`、
   `config.change`/`risk_state` 重放行为不变（MH-02/MH-08 原断言不变）。
+- R-74-2：`risk_state` 行只有在同请求存在托管行（`risk.reject` 或 `config.change`/`managed_halt`）
+  时才认作重放；仅有外来的 `config.change`/`risk_state` 行 → `trade_duplicate_id`（零写零 IO、闸门原状），
+  防止返回 `status:'stop'` 却不落旗标/不切闸门的停机 fail-open。
 - 未新增错误码、表、action、端口。
 
 ## 门禁（真实退出码，network-deny 沙箱）
@@ -96,7 +99,7 @@
 | 门禁 | rc | 日志 |
 | :--- | :--- | :--- |
 | `npm run typecheck` | 0 | `logs/typecheck.log` |
-| `npm test` | 0 | `logs/test.log`（`tests 1208 / pass 1208 / fail 0 / skipped 0`） |
+| `npm test` | 0 | `logs/test.log`（`tests 1210 / pass 1210 / fail 0 / skipped 0`） |
 | `npm run scan:credential` | 0 | `logs/scan_credential.log` |
 | `npm run scan:live` | 0 | `logs/scan_live.log` |
 | `npm run scan:safety` | 0 | `logs/scan_safety.log` |
@@ -131,4 +134,6 @@
    需要该语义，由 ArchBot 出 v1.3 扩上下文。
 5. **Q-74-2**：撤单 `confirmed` 仅在测试替身可写通道成立；真实适配器属 owner 授权后项，本票不建。
 6. 未新增 `TradeError` 稳定码与 `reason_code`；`LATEST_SCHEMA_VERSION` 未变（仍为 7）。
-7. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。
+7. **ReviewBot 非阻断项 2（记录，本提交不改）**：`resume` 对 history 中其它科目的同 `request_id`
+   不拒绝（只查 `host.toggle`）；当前由 `host.toggle` 分域与实时旗标重评估兜底，后续如需拒绝由 ArchBot 裁定。
+8. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。

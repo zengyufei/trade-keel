@@ -1517,3 +1517,111 @@ test('R-74-1 不可解析 / 无 kind：不得认作重放，applyHalt 与 resume
     h.driver.close();
   }
 });
+
+// ============================================================ R-74-2 外来 risk_state 行
+
+test('R-74-2 外来 risk_state 行：applyHalt 同 request_id → trade_duplicate_id，闸门/审计/端口不变', async () => {
+  const h = createService({
+    armed: true,
+    orders: [liveOrder()],
+    positions: [livePosition()],
+    evidence: createEvidence({ netPnl: '-15.00000000' }),
+    transport: createCancelTransport(),
+  });
+  const requestId = 'r74-foreign-risk-state-1';
+  h.repository.appendAuditEvent(h.scope, {
+    event_id: `risk_state:0:${requestId}`,
+    occurred_at: AT,
+    actor: 'other-writer',
+    action: 'config.change',
+    entity_type: 'risk_state',
+    entity_id: `${h.scope.mode}:${h.scope.account_id}`,
+    request_id: requestId,
+    before_state: JSON.stringify({ halt_flags: 'none' }),
+    after_state: JSON.stringify({ halt_flags: 'none' }),
+    reason_code: null,
+    payload: JSON.stringify({ kind: 'external_risk_change', flag: 'weekly_stop' }),
+  });
+  const auditCount = audits(h).length;
+
+  await assert.rejects(
+    () =>
+      h.service.applyHalt({
+        actor: ACTOR,
+        request_id: requestId,
+        occurred_at: AT,
+      }),
+    { code: 'trade_duplicate_id' },
+  );
+  assert.equal(h.gate.isArmed, true, '外来行不得被当作停机重放而放行');
+  assert.equal(audits(h).length, auditCount, '跨类拒绝零审计');
+  assert.equal(h.state.orderQueries, 0, '拒绝必须在端口读取之前');
+  assert.equal(h.state.accountQueries, 0);
+  assert.equal(h.state.positionQueries, 0);
+  assert.deepEqual(h.transport.calls, [], '零撤单');
+  assert.equal(h.repository.getRiskState(h.scope).halt_flags, 'none', '不得落停机旗标');
+});
+
+test('R-74-2 本服务旗标+撤单重放：无 host.toggle 的停机返回首次结论与 audit_event_ids', async () => {
+  const h = createService({
+    armed: false,
+    orders: [],
+    positions: [livePosition()],
+    evidence: createEvidence({ netPnl: '-15.00000000' }),
+    transport: createCancelTransport({ writable: false }),
+  });
+  const requestId = 'r74-flag-only-stop-1';
+  const first = await h.service.applyHalt({
+    actor: ACTOR,
+    request_id: requestId,
+    occurred_at: AT,
+  });
+
+  assert.equal(first.status, 'stop');
+  assert.equal(first.trigger, 'daily_stop');
+  assert.equal(first.halt_flags, 'daily_stop');
+  assert.equal(first.changed, false, '闸门本已 disarmed');
+  assert.equal(first.cancel_status, 'unconfirmed');
+  assert.equal(first.cancelled_count, 0);
+  assert.equal(first.kept_count, 0);
+  assert.equal(first.pending_count, 0);
+  assert.equal(h.gate.isArmed, false);
+
+  const rows = audits(h);
+  assert.equal(rows.filter(row => row.action === 'host.toggle').length, 0,
+    'armed:false 的 assess 停机不得写 host.toggle');
+  const flagRows = rows.filter(row => row.entity_type === 'risk_state');
+  const cancelRows = rows.filter(
+    row => row.entity_type === 'managed_halt' && row.action === 'config.change',
+  );
+  assert.equal(flagRows.length, 1);
+  assert.equal(cancelRows.length, 1);
+  assert.deepEqual(first.audit_event_ids, [
+    `risk_state:0:${requestId}`,
+    `config.change:managed_halt:${requestId}`,
+  ]);
+  assert.equal(first.audit_event_id, `risk_state:0:${requestId}`);
+  assert.equal(h.state.orderQueries, 1, '无写通道时只读一次观测');
+  const auditCount = rows.length;
+
+  const replay = await h.service.applyHalt({
+    actor: ACTOR,
+    request_id: requestId,
+    occurred_at: AT,
+  });
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.status, first.status);
+  assert.equal(replay.trigger, first.trigger);
+  assert.equal(replay.halt_flags, first.halt_flags);
+  assert.equal(replay.changed, first.changed);
+  assert.equal(replay.armed, first.armed);
+  assert.equal(replay.cancel_status, first.cancel_status);
+  assert.equal(replay.cancelled_count, first.cancelled_count);
+  assert.equal(replay.kept_count, first.kept_count);
+  assert.equal(replay.pending_count, first.pending_count);
+  assert.equal(replay.audit_event_id, first.audit_event_id);
+  assert.deepEqual(replay.audit_event_ids, first.audit_event_ids);
+  assert.equal(audits(h).length, auditCount, '重放零新增审计');
+  assert.equal(h.state.orderQueries, 1, '重放不得读端口');
+  assert.deepEqual(h.transport.calls, [], '重放不得撤单');
+});

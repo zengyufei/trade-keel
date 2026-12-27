@@ -1075,11 +1075,17 @@ export class LiveManagedHaltService {
   /** 同一 `applyHalt` 请求的其余落库行（未知拒绝 / 撤单结果 / 旗标变化）。 */
   private findManagedPrior(requestId: string): AuditEventRow | undefined {
     const scope = this.scope;
-    return (
+    const managed =
       this.repository.findAuditEventByRequest(scope, requestId, 'risk.reject', MANAGED_HALT_ENTITY_TYPE) ??
-      this.repository.findAuditEventByRequest(scope, requestId, 'config.change', MANAGED_HALT_ENTITY_TYPE) ??
-      this.repository.findAuditEventByRequest(scope, requestId, 'config.change', 'risk_state')
-    );
+      this.repository.findAuditEventByRequest(scope, requestId, 'config.change', MANAGED_HALT_ENTITY_TYPE);
+    if (managed !== undefined) return managed;
+    // R-74-2：同 `request_id` 的 `config.change`/`risk_state` 行可能由其它
+    // `writeRiskChanges` 调用方产生，不属本服务的 applyHalt 重放。认重放会返回
+    // `status:'stop'` 却不落旗标、不切闸门、零新审计（停机 fail-open）。
+    if (this.repository.findAuditEventByRequest(scope, requestId, 'config.change', 'risk_state') !== undefined) {
+      throw this.duplicateIdError(requestId, '请求标识已用于其它风险状态变更');
+    }
+    return undefined;
   }
 
   /**
@@ -1098,10 +1104,11 @@ export class LiveManagedHaltService {
     return typeof toggle === 'string' ? toggle : null;
   }
 
-  private duplicateIdError(requestId: string): TradeError {
-    return new TradeError('trade_duplicate_id', '请求标识已用于不同语义的闸门切换', {
-      request_id: requestId,
-    });
+  private duplicateIdError(
+    requestId: string,
+    message = '请求标识已用于不同语义的闸门切换',
+  ): TradeError {
+    return new TradeError('trade_duplicate_id', message, { request_id: requestId });
   }
 
   /** 同一 `request_id` 重放：返回首次结论与 `event_id`，不再读端口、不再撤单、不写审计。 */
@@ -1113,8 +1120,10 @@ export class LiveManagedHaltService {
     const riskChange = this.repository.findAuditEventByRequest(scope, requestId, 'config.change', 'risk_state');
     const cancelPayload = this.parsePayload(cancel?.payload ?? null);
     const togglePayload = this.parsePayload(toggle?.payload ?? null);
+    const riskPayload = this.parsePayload(riskChange?.payload ?? null);
     const status: ManagedHaltStatus = reject !== undefined ? 'unknown' : 'stop';
-    const trigger = this.triggerFromPayload(togglePayload);
+    const trigger =
+      this.triggerFromPayload(togglePayload) ?? this.triggerFromFlag(riskPayload?.flag);
     return {
       status,
       halt_flags: this.storedFlags(),
@@ -1129,8 +1138,8 @@ export class LiveManagedHaltService {
       protection_orders: 0,
       reason_code: this.recoveryReason(reject?.reason_code),
       audit_event_id:
-        toggle?.event_id ?? reject?.event_id ?? cancel?.event_id ?? riskChange?.event_id ?? '',
-      audit_event_ids: [toggle?.event_id, reject?.event_id, cancel?.event_id, riskChange?.event_id].filter(
+        toggle?.event_id ?? reject?.event_id ?? riskChange?.event_id ?? cancel?.event_id ?? '',
+      audit_event_ids: [riskChange?.event_id, toggle?.event_id, reject?.event_id, cancel?.event_id].filter(
         (eventId): eventId is string => eventId !== undefined,
       ),
       duplicate: true,
@@ -1156,6 +1165,18 @@ export class LiveManagedHaltService {
       trigger === 'manual_estop'
       ? trigger
       : null;
+  }
+
+  /** 无 `host.toggle` 的停机（闸门已 disarmed 时）从旗标审计的 `flag` 还原 trigger。 */
+  private triggerFromFlag(value: unknown): ManagedHaltTrigger | null {
+    switch (value) {
+      case 'daily_stop':
+      case 'weekly_stop':
+      case 'drawdown_stop':
+        return value;
+      default:
+        return null;
+    }
   }
 
   private cancelStatusFromPayload(payload: Record<string, unknown> | null): ManagedCancelStatus | null {

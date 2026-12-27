@@ -38,6 +38,17 @@
 | `kind='manual_resume'` | `trade_duplicate_id` | 重放 | `R-74-1 跨类重放：resume 成功后 applyHalt…` |
 | 不可解析 / 无 kind / 未知 kind | `trade_duplicate_id` | `trade_duplicate_id` | `R-74-1 不可解析 / 无 kind…`（3 子案例） |
 
+## 1.2 R-74-2 外来 `risk_state` 行（ArchBot 裁定自 ReviewBot F1，msg_e44f131c6394）
+
+| 既有同 `request_id` 行 | `applyHalt` | 用例 |
+| :--- | :--- | :--- |
+| `risk.reject`/`managed_halt` 或 `config.change`/`managed_halt` | 重放（原 `replayOutcome`，含旗标+撤单组合） | `R-74-2 本服务旗标+撤单重放…` |
+| 仅 `config.change`/`risk_state`（外来 `writeRiskChanges` 调用方） | `trade_duplicate_id`（零写零 IO、闸门原状） | `R-74-2 外来 risk_state 行…` |
+| 三者皆无 | 正常新请求 | 既有 MH-01/MH-02 等 |
+
+自检：把 `risk_state` 单独恢复为「认重放」的变异后，`R-74-2 外来 risk_state 行…` 转红
+（Missing expected rejection），已复原并全绿。
+
 跨类拒绝断言：`TradeError('trade_duplicate_id', …, { request_id })`、零审计、闸门原状；
 `applyHalt` 另断言端口查询计数为 0（判定先于一切 IO）。既有 MH-02/MH-08 重放用例未改断言。
 
@@ -98,7 +109,7 @@ A  output/issue-74/logs/*.log
 | 门禁 | rc | 关键读数 |
 | :--- | :--- | :--- |
 | `typecheck` | 0 | 无输出 |
-| `test` | 0 | `tests 1208 / pass 1208 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
+| `test` | 0 | `tests 1210 / pass 1210 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
 | `scan:credential` | 0 | 见日志 |
 | `scan:live` | 0 | 见日志 |
 | `scan:safety` | 0 | 见日志 |
@@ -111,7 +122,7 @@ A  output/issue-74/logs/*.log
 | `drill:recovery` | 0 | 见日志 |
 | `build` | 0 | `bundled: dist/preload/preload.js, dist/renderer/renderer.js` |
 
-基线：1177 → 1208（新增 31；R-74-1 修复追加 5 例），未写死。
+基线：1177 → 1210（新增 33 = MH 26 + R-74-1 5 + R-74-2 2），未写死。
 
 ## 6. 未验证 / 已知限制
 
@@ -126,3 +137,5 @@ A  output/issue-74/logs/*.log
 - `resume` 的 `ManagedResumeContext` 未带读时版本号：读完观测到调用 resume 之间发生「不落旗标的急停」
   无法识别；以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）。如需该语义由 ArchBot 出 v1.3 扩上下文。
 - #67 侧跨服务重放不在本票范围。
+- ReviewBot 非阻断项 2（仅记录，本提交不改）：`resume` 对 history 中其它科目的同 `request_id` 不拒绝
+  （只查 `host.toggle`）；当前由 `host.toggle` 分域与实时旗标重评估兜底。
