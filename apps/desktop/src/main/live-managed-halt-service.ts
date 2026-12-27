@@ -346,7 +346,20 @@ export class LiveManagedHaltService {
     if (!Number.isFinite(riskTime(at))) {
       throw new TradeError('trade_invalid_argument', '停机判定时刻不可解析', { field: 'at' });
     }
-    const prior = this.findPriorAudit(input.request_id);
+
+    // 幂等键按 `payload.kind` 分域（R-74-1）：`host.toggle` 与 `resume` 共用
+    // `(request_id, 'host.toggle', 'trading_arm_gate')`，若不看 kind 会跨类冒充
+    // （停机 fail-open / 恢复 fail-open）。判定必须先于急停的零 IO 快返回。
+    const togglePrior = this.findHostTogglePrior(input.request_id);
+    if (togglePrior !== undefined) {
+      const kind = this.hostToggleKind(togglePrior);
+      const toggle = this.hostToggleDirection(togglePrior);
+      if (kind !== 'managed_halt' && !(kind === 'manual_halt' && toggle === 'disengage')) {
+        throw this.duplicateIdError(input.request_id);
+      }
+      return this.replayOutcome(input.request_id);
+    }
+    const prior = this.findManagedPrior(input.request_id);
     if (prior !== undefined) return this.replayOutcome(input.request_id);
 
     // 人工急停且闸门已关闭：changed=false、零新审计（MH-04），不产生任何 IO。
@@ -383,20 +396,23 @@ export class LiveManagedHaltService {
     if (!Number.isFinite(riskTime(at))) {
       throw new TradeError('trade_invalid_argument', '恢复判定时刻不可解析', { field: 'at' });
     }
-    const prior = this.repository.findAuditEventByRequest(
-      this.scope,
-      input.request_id,
-      'host.toggle',
-      ARM_GATE_ENTITY_TYPE,
-    );
-    if (prior !== undefined) {
+    // 幂等键同样按 `payload.kind` 分域（R-74-1）：只有本服务 `manual_resume` 或
+    // #67 `manual_halt`+`reengage` 算重放；`managed_halt`（任何 trigger）与
+    // `manual_halt`+`disengage`、以及无法解析/无 kind 一律拒绝。
+    const togglePrior = this.findHostTogglePrior(input.request_id);
+    if (togglePrior !== undefined) {
+      const kind = this.hostToggleKind(togglePrior);
+      const toggle = this.hostToggleDirection(togglePrior);
+      if (kind !== 'manual_resume' && !(kind === 'manual_halt' && toggle === 'reengage')) {
+        throw this.duplicateIdError(input.request_id);
+      }
       return {
         ok: true,
         changed: false,
         armed: this.options.gate.isArmed,
         reason_code: null,
         watermark: input.occurred_at,
-        audit_event_id: prior.event_id,
+        audit_event_id: togglePrior.event_id,
         duplicate: true,
       };
     }
@@ -1047,14 +1063,45 @@ export class LiveManagedHaltService {
     };
   }
 
-  private findPriorAudit(requestId: string): AuditEventRow | undefined {
+  private findHostTogglePrior(requestId: string): AuditEventRow | undefined {
+    return this.repository.findAuditEventByRequest(
+      this.scope,
+      requestId,
+      'host.toggle',
+      ARM_GATE_ENTITY_TYPE,
+    );
+  }
+
+  /** 同一 `applyHalt` 请求的其余落库行（未知拒绝 / 撤单结果 / 旗标变化）。 */
+  private findManagedPrior(requestId: string): AuditEventRow | undefined {
     const scope = this.scope;
     return (
-      this.repository.findAuditEventByRequest(scope, requestId, 'host.toggle', ARM_GATE_ENTITY_TYPE) ??
       this.repository.findAuditEventByRequest(scope, requestId, 'risk.reject', MANAGED_HALT_ENTITY_TYPE) ??
       this.repository.findAuditEventByRequest(scope, requestId, 'config.change', MANAGED_HALT_ENTITY_TYPE) ??
       this.repository.findAuditEventByRequest(scope, requestId, 'config.change', 'risk_state')
     );
+  }
+
+  /**
+   * 闸门切换审计的语义类别（R-74-1）：只认三个已知 `kind`；无法解析或缺失
+   * 一律 `unknown`，按跨类处理，不得视为重放。
+   */
+  private hostToggleKind(row: AuditEventRow): 'managed_halt' | 'manual_halt' | 'manual_resume' | 'unknown' {
+    const kind = this.parsePayload(row.payload)?.kind;
+    return kind === 'managed_halt' || kind === 'manual_halt' || kind === 'manual_resume'
+      ? kind
+      : 'unknown';
+  }
+
+  private hostToggleDirection(row: AuditEventRow): string | null {
+    const toggle = this.parsePayload(row.payload)?.toggle;
+    return typeof toggle === 'string' ? toggle : null;
+  }
+
+  private duplicateIdError(requestId: string): TradeError {
+    return new TradeError('trade_duplicate_id', '请求标识已用于不同语义的闸门切换', {
+      request_id: requestId,
+    });
   }
 
   /** 同一 `request_id` 重放：返回首次结论与 `event_id`，不再读端口、不再撤单、不写审计。 */

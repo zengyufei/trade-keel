@@ -9,7 +9,7 @@
 | :--- | :--- |
 | 切片基线 | `dd7bc4ed23f68ec671d6a358a2354d8121716608`（tree `4c3047ffd512a982013a0a3c0c8c6f6e24d31f31`） |
 | 契约 | `docs/architecture/issue-74-implementation-contract.md` v1.2（233 行 / 30124 字节 / sha256 `51d33c8778ef0912fcb8a2f9cea94ba93a77a768aefab6f9cd4a8855814583d4`） |
-| 测试基线 | `npm test` 1177（本票新增 26 → 1203） |
+| 测试基线 | `npm test` 1177（本票新增 31 → 1208） |
 
 ## 改动面（仅白名单）
 
@@ -30,7 +30,7 @@
 ### 1. `database` 端口（§6）
 
 - 构造选项新增 `database: TradeTransactionalPort`（`live-managed-halt-service.ts:111`）；
-- 旗标写入调用既有 `writeRiskChanges(this.options.database, …)`（`live-managed-halt-service.ts:578`），
+- 旗标写入调用既有 `writeRiskChanges(this.options.database, …)`（`live-managed-halt-service.ts:594`），
   包在 `repository.writeTransaction` 内，与 `host.toggle` 审计同事务；
 - **未使用** `as unknown as` 读取 `TradeRepository.db` 私有字段，未给 repository 新增方法。
 
@@ -38,10 +38,10 @@
 
 | 字段 | 取值来源 | 赋值点 |
 | :--- | :--- | :--- |
-| `adjusted_equity` | `queryAccountReport` 实体 `total_equity`（`readAccountEquity`，严格十进制） | `live-managed-halt-service.ts:804` |
-| `day.net_pnl` / `week.net_pnl` | `verifyAccountRiskObservation` 校验后的 `net_pnl`（含 `ownership='external'`） | `live-managed-halt-service.ts:808` / `:813` |
-| `locked_r` | `evidence.lockedRisk(scope)`，须为正十进制 | `live-managed-halt-service.ts:802` |
-| `high_water` | `risk_state.high_water`（`riskDecimal` 解析） | `live-managed-halt-service.ts:803` |
+| `adjusted_equity` | `queryAccountReport` 实体 `total_equity`（`readAccountEquity`，严格十进制） | `live-managed-halt-service.ts:820` |
+| `day.net_pnl` / `week.net_pnl` | `verifyAccountRiskObservation` 校验后的 `net_pnl`（含 `ownership='external'`） | `live-managed-halt-service.ts:824` / `:829` |
+| `locked_r` | `evidence.lockedRisk(scope)`，须为正十进制 | `live-managed-halt-service.ts:818` |
+| `high_water` | `risk_state.high_water`（`riskDecimal` 解析） | `live-managed-halt-service.ts:819` |
 
 任一缺失/不可解析 → `assessment = null` → `evidence_available = false` → 决策 `unknown`、
 `disarm`、零撤单、恰一条 `risk.reject`/`managed_halt`。覆盖用例：
@@ -71,12 +71,32 @@
   计数为 0 才 `confirmed`。
 - 保护单只经 `LiveProtectionReadOnlyPort` 读取，`createStaticProtectionPort().stats.write_calls === 0`。
 
+### 5. R-74-1 幂等键分域（ArchBot 裁定 msg_b6293c69aa09）
+
+`applyHalt` 与 `resume` 共用 `(request_id, 'host.toggle', 'trading_arm_gate')` 幂等键，
+原实现不看 `payload.kind`，会把跨类重放互相冒充（停机 fail-open / 恢复 fail-open）。
+现在按 kind 分域，判定先于急停的零 IO 快返回：
+
+| 既有 `host.toggle` 行 `payload` | `applyHalt` 同 request_id | `resume` 同 request_id |
+| :--- | :--- | :--- |
+| `kind='managed_halt'`（任何 trigger） | 重放（`duplicate:true`，零新增审计） | `trade_duplicate_id` |
+| `kind='manual_halt'` + `toggle='disengage'`（#67） | 重放（`status:'stop'`） | `trade_duplicate_id` |
+| `kind='manual_halt'` + `toggle='reengage'`（#67） | `trade_duplicate_id` | 重放 |
+| `kind='manual_resume'` | `trade_duplicate_id` | 重放 |
+| 不可解析 / 无 `kind` / 未知 kind | `trade_duplicate_id` | `trade_duplicate_id` |
+
+- 跨类拒绝：抛既有 `TradeError('trade_duplicate_id', …, { request_id })`，零写、零 IO
+  （不读端口、不切闸门、不写审计）；闸门保持原状。
+- 同一 `applyHalt` 请求的 `risk.reject`/`managed_halt`、`config.change`/`managed_halt`、
+  `config.change`/`risk_state` 重放行为不变（MH-02/MH-08 原断言不变）。
+- 未新增错误码、表、action、端口。
+
 ## 门禁（真实退出码，network-deny 沙箱）
 
 | 门禁 | rc | 日志 |
 | :--- | :--- | :--- |
 | `npm run typecheck` | 0 | `logs/typecheck.log` |
-| `npm test` | 0 | `logs/test.log`（`tests 1203 / pass 1203 / fail 0 / skipped 0`） |
+| `npm test` | 0 | `logs/test.log`（`tests 1208 / pass 1208 / fail 0 / skipped 0`） |
 | `npm run scan:credential` | 0 | `logs/scan_credential.log` |
 | `npm run scan:live` | 0 | `logs/scan_live.log` |
 | `npm run scan:safety` | 0 | `logs/scan_safety.log` |
@@ -93,14 +113,22 @@
 
 ## 已知偏差 / 说明
 
-1. **对账行 payload 无 `kind`**：契约 §7 表写 `{kind:'managed_reconcile', status}`，但
+1. **对账行 payload 无 `kind`**（偏差 1，保留）：契约 §7 表写 `{kind:'managed_reconcile', status}`，
    v1.2 裁定要求复用 #67 `LiveSafetyService.recordReconcile` 既有口径（payload 为
    `{status, reference}`）。实现按裁定复用，未改 #67 文件；MH-07 对账行的 `payload.kind`
-   因此不成立，改为断言其既有字段与无账户明文。
-2. **`risk_state` 行 `entity_id` 沿用既有格式**（`<mode>:<account_id>` 未掩码，来自既有
-   `writeRiskChanges`）。MH-07 的「四列无账户明文」扫描覆盖本票作者的四类托管审计行
+   因此不成立，改为断言其既有字段与无账户明文。§7 表措辞属 v1.2 已知不一致。
+2. **`risk_state` 行 `entity_id` 含账户明文**（偏差 2，裁定要求记为已知限制）：沿用既有
+   `writeRiskChanges` 的 `<mode>:<account_id>` 未掩码格式（本票禁区，禁改既有写入器），
+   另行开票处理。MH-07 的「四列无账户明文」扫描覆盖本票作者的四类托管审计行
    （停机 / 撤单 / 恢复 / 未知拒绝，均为 `<mode>:<account_masked>`）；旗标变化行不纳入
-   该扫描，因为其格式由既有 `writeRiskChanges` 写死且本票禁改。
-3. **Q-74-2**：撤单 `confirmed` 仅在测试替身可写通道成立；真实适配器属 owner 授权后项，本票不建。
-4. 未新增 `TradeError` 稳定码与 `reason_code`；`LATEST_SCHEMA_VERSION` 未变（仍为 7）。
-5. 本票未 push、未开 PR、未合并、未关闭 issue。
+   该扫描。
+3. **人工急停与 #67 闸门切换并行**（偏差 3，裁定要求注明）：人工急停为直接
+   `gate.disarm()`，写 §7 口径 `host.toggle(kind='managed_halt', trigger='manual_estop')`，
+   与 #67 `LiveSafetyService.toggleHalt` 并存；两处 `disarm` 语义等价。
+4. **`resume` 上下文不带读时版本号**（偏差 4，裁定要求记为已知限制）：`ManagedResumeContext`
+   未携带读时版本号；调用方读完观测到调用 `resume` 之间若发生「不落旗标的急停」，本服务
+   无法识别。`resume` 以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）；若 #224
+   需要该语义，由 ArchBot 出 v1.3 扩上下文。
+5. **Q-74-2**：撤单 `confirmed` 仅在测试替身可写通道成立；真实适配器属 owner 授权后项，本票不建。
+6. 未新增 `TradeError` 稳定码与 `reason_code`；`LATEST_SCHEMA_VERSION` 未变（仍为 7）。
+7. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。

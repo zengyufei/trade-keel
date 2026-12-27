@@ -28,6 +28,19 @@
 | MH-10 | 临界区唯一，arm ≤ 1，无双份 `host.toggle` | `MH-10 恢复与停机并发…` |
 | MH-11 | 无新表/迁移、IPC 13 通道、renderer/preload 0 命中 | `MH-11 边界：…`（2 例）、`MH-11 静态守卫…`（2 例） |
 
+## 1.1 R-74-1 幂等键分域（ArchBot 裁定 msg_b6293c69aa09）
+
+| 既有 `host.toggle` payload | `applyHalt` | `resume` | 用例 |
+| :--- | :--- | :--- | :--- |
+| `kind='managed_halt'` | 重放 | `trade_duplicate_id` | `R-74-1 跨类重放：applyHalt 成功后 resume…` |
+| `kind='manual_halt'` + `disengage` | 重放（`status:'stop'`） | `trade_duplicate_id` | `R-74-1 kind 判定：#67 manual_halt(disengage)…` |
+| `kind='manual_halt'` + `reengage` | `trade_duplicate_id` | 重放 | `R-74-1 kind 判定：#67 manual_halt(reengage)…` |
+| `kind='manual_resume'` | `trade_duplicate_id` | 重放 | `R-74-1 跨类重放：resume 成功后 applyHalt…` |
+| 不可解析 / 无 kind / 未知 kind | `trade_duplicate_id` | `trade_duplicate_id` | `R-74-1 不可解析 / 无 kind…`（3 子案例） |
+
+跨类拒绝断言：`TradeError('trade_duplicate_id', …, { request_id })`、零审计、闸门原状；
+`applyHalt` 另断言端口查询计数为 0（判定先于一切 IO）。既有 MH-02/MH-08 重放用例未改断言。
+
 `npm test` 内部同时执行 `scan:ipc`、`scan:storage`、`scan:trade`；外部 13 门禁另含
 `scan:credential/live/safety/compat/health`、`evidence:marker`、三项 drill 与 `build`。
 
@@ -35,11 +48,11 @@
 
 | 字段 | 赋值点 | 缺失 → unknown 用例 |
 | :--- | :--- | :--- |
-| `adjusted_equity` | `src/main/live-managed-halt-service.ts:804` | `MH-01 服务层：halt_inputs…`（`adjusted_equity 不可解析`） |
-| `day.net_pnl` | `src/main/live-managed-halt-service.ts:808` | 同上（`风险观测缺失` / `无持仓无委托`） |
-| `week.net_pnl` | `src/main/live-managed-halt-service.ts:813` | 同上 |
-| `locked_r` | `src/main/live-managed-halt-service.ts:802` | 同上（`lockedRisk 缺失` / `非正`） |
-| `high_water` | `src/main/live-managed-halt-service.ts:803` | 同上（`high_water 不可解析`） |
+| `adjusted_equity` | `src/main/live-managed-halt-service.ts:820` | `MH-01 服务层：halt_inputs…`（`adjusted_equity 不可解析`） |
+| `day.net_pnl` | `src/main/live-managed-halt-service.ts:824` | 同上（`风险观测缺失` / `无持仓无委托`） |
+| `week.net_pnl` | `src/main/live-managed-halt-service.ts:829` | 同上 |
+| `locked_r` | `src/main/live-managed-halt-service.ts:818` | 同上（`lockedRisk 缺失` / `非正`） |
+| `high_water` | `src/main/live-managed-halt-service.ts:819` | 同上（`high_water 不可解析`） |
 
 锚点缺失：`resolveRiskAnchors` 返回 null → 同上（`锚点无法解析`）。
 
@@ -68,7 +81,9 @@ A  output/issue-74/assertion-matrix.md
 A  output/issue-74/logs/*.log
 ```
 
-（提交后以 `git diff --name-status <BASE>..HEAD` 实测为准；除上述白名单外 0 文件。）
+（首提交 `b10d21d`，R-74-1 修复追加提交仅改
+`apps/desktop/src/main/live-managed-halt-service.ts`、测试文件与 `output/issue-74/**`；
+以 `git diff --name-status <BASE>..HEAD` 实测为准；除上述白名单外 0 文件。）
 
 自动化守卫：
 
@@ -83,7 +98,7 @@ A  output/issue-74/logs/*.log
 | 门禁 | rc | 关键读数 |
 | :--- | :--- | :--- |
 | `typecheck` | 0 | 无输出 |
-| `test` | 0 | `tests 1203 / pass 1203 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
+| `test` | 0 | `tests 1208 / pass 1208 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
 | `scan:credential` | 0 | 见日志 |
 | `scan:live` | 0 | 见日志 |
 | `scan:safety` | 0 | 见日志 |
@@ -96,7 +111,7 @@ A  output/issue-74/logs/*.log
 | `drill:recovery` | 0 | 见日志 |
 | `build` | 0 | `bundled: dist/preload/preload.js, dist/renderer/renderer.js` |
 
-基线：1177 → 1203（新增 26），未写死。
+基线：1177 → 1208（新增 31；R-74-1 修复追加 5 例），未写死。
 
 ## 6. 未验证 / 已知限制
 
@@ -104,4 +119,10 @@ A  output/issue-74/logs/*.log
   `confirmed` 仅在替身成立。
 - Electron 实窗口、启停入口/状态机/UI（#224）、断线即停机口径（Q-74-1 / #233）。
 - 契约 §7 对账行 `payload.kind` 与既有 #67 口径不一致，按 v1.2 裁定复用 #67（详见 README §已知偏差）。
-- `risk_state` 旗标行 `entity_id` 沿用既有未掩码格式；MH-07 明文扫描仅覆盖本票作者的四类行。
+- `risk_state` 旗标行 `entity_id` 含账户明文（既有 `writeRiskChanges` 写死、本票禁区），另行开票；
+  MH-07 明文扫描仅覆盖本票作者的四类行。
+- 人工急停为直接 `gate.disarm()`，写 §7 口径 `host.toggle(kind='managed_halt', trigger='manual_estop')`，
+  与 #67 `toggleHalt` 并行，两处 disarm 语义等价。
+- `resume` 的 `ManagedResumeContext` 未带读时版本号：读完观测到调用 resume 之间发生「不落旗标的急停」
+  无法识别；以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）。如需该语义由 ArchBot 出 v1.3 扩上下文。
+- #67 侧跨服务重放不在本票范围。

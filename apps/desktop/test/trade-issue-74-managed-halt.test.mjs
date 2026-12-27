@@ -1319,3 +1319,201 @@ test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package
   });
   assert.equal(status.trim(), '', `禁止路径工作区必须干净：\n${status}`);
 });
+
+// ============================================================ R-74-1 幂等键分域
+
+/** 直接落一条 `host.toggle` 审计行，用于构造 #67 口径的既有行。 */
+function appendHostToggleRow(h, { requestId, payload, before = { armed: true }, after = { armed: false } }) {
+  h.repository.appendAuditEvent(h.scope, {
+    event_id: `host.toggle:${requestId}`,
+    occurred_at: AT,
+    actor: ACTOR,
+    action: 'host.toggle',
+    entity_type: 'trading_arm_gate',
+    entity_id: `${h.scope.mode}:${h.scope.account_id}`,
+    request_id: requestId,
+    before_state: JSON.stringify(before),
+    after_state: JSON.stringify(after),
+    reason_code: null,
+    payload: typeof payload === 'string' ? payload : JSON.stringify(payload),
+  });
+}
+
+test('R-74-1 跨类重放：resume 成功后 applyHalt 同 request_id → trade_duplicate_id，闸门与审计不变', async () => {
+  const h = createService({ armed: false, transport: createCancelTransport({ writable: false }) });
+  const requestId = 'r74-resume-first-1';
+  const resumed = h.service.resume(resumeContext({ request_id: requestId }));
+  assert.equal(resumed.ok, true);
+  assert.equal(h.gate.isArmed, true);
+  const auditCount = audits(h).length;
+
+  await assert.rejects(
+    () =>
+      h.service.applyHalt({
+        actor: ACTOR,
+        request_id: requestId,
+        occurred_at: AT,
+      }),
+    { code: 'trade_duplicate_id' },
+  );
+  assert.equal(h.gate.isArmed, true, '跨类拒绝不得改动闸门');
+  assert.equal(audits(h).length, auditCount, '跨类拒绝零审计');
+  assert.equal(h.state.orderQueries, 0, '跨类拒绝必须在端口读取之前');
+  assert.deepEqual(h.transport.calls, [], '跨类拒绝零撤单');
+});
+
+test('R-74-1 跨类重放：applyHalt 成功后 resume 同 request_id → trade_duplicate_id，闸门与审计不变', async () => {
+  const h = createService({
+    orders: [liveOrder({ entity_id: 'exch_entry_open', client_order_id: 'cli_entry_open' })],
+    positions: [livePosition()],
+    evidence: createEvidence({ netPnl: '-15.00000000' }),
+    transport: createCancelTransport({ writable: false }),
+  });
+  const requestId = 'r74-halt-first-1';
+  const halted = await h.service.applyHalt({
+    actor: ACTOR,
+    request_id: requestId,
+    occurred_at: AT,
+  });
+  assert.equal(halted.status, 'stop');
+  assert.equal(h.gate.isArmed, false);
+  const auditCount = audits(h).length;
+
+  assert.throws(
+    () => h.service.resume(resumeContext({ request_id: requestId })),
+    { code: 'trade_duplicate_id' },
+  );
+  assert.equal(h.gate.isArmed, false, '跨类拒绝不得改动闸门');
+  assert.equal(audits(h).length, auditCount, '跨类拒绝零审计');
+});
+
+test('R-74-1 kind 判定：#67 manual_halt(disengage) 行 → applyHalt 重放、resume 跨类拒绝', async () => {
+  const h = createService({
+    armed: true,
+    orders: [liveOrder()],
+    positions: [livePosition()],
+    evidence: createEvidence({ netPnl: '-15.00000000' }),
+    transport: createCancelTransport({ writable: false }),
+  });
+  const requestId = 'r74-manual-disengage-1';
+  appendHostToggleRow(h, {
+    requestId,
+    payload: { kind: 'manual_halt', toggle: 'disengage' },
+    before: { armed: true },
+    after: { armed: false },
+  });
+  const auditCount = audits(h).length;
+
+  const replay = await h.service.applyHalt({
+    actor: ACTOR,
+    request_id: requestId,
+    occurred_at: AT,
+  });
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.status, 'stop');
+  assert.equal(replay.changed, false);
+  assert.equal(replay.audit_event_id, `host.toggle:${requestId}`);
+  assert.equal(h.gate.isArmed, true, '重放不得改动闸门');
+  assert.equal(audits(h).length, auditCount, '重放零新增审计');
+  assert.equal(h.state.orderQueries, 0, '重放不得读端口');
+
+  assert.throws(
+    () => h.service.resume(resumeContext({ request_id: requestId })),
+    { code: 'trade_duplicate_id' },
+  );
+  assert.equal(h.gate.isArmed, true);
+  assert.equal(audits(h).length, auditCount, '跨类拒绝零审计');
+});
+
+test('R-74-1 kind 判定：#67 manual_halt(reengage) 行 → resume 重放、applyHalt 跨类拒绝', async () => {
+  const h = createService({ armed: true });
+  const requestId = 'r74-manual-reengage-1';
+  appendHostToggleRow(h, {
+    requestId,
+    payload: { kind: 'manual_halt', toggle: 'reengage', reference: 'svc-evidence-ref-9' },
+    before: { armed: false },
+    after: { armed: true },
+  });
+  const auditCount = audits(h).length;
+
+  const replay = h.service.resume(resumeContext({ request_id: requestId }));
+  assert.equal(replay.duplicate, true);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.audit_event_id, `host.toggle:${requestId}`);
+  assert.equal(audits(h).length, auditCount, '重放零新增审计');
+  assert.equal(h.gate.isArmed, true, '重放不得改动闸门');
+
+  await assert.rejects(
+    () =>
+      h.service.applyHalt({
+        actor: ACTOR,
+        request_id: requestId,
+        occurred_at: AT,
+      }),
+    { code: 'trade_duplicate_id' },
+  );
+  assert.equal(h.gate.isArmed, true);
+  assert.equal(audits(h).length, auditCount, '跨类拒绝零审计');
+});
+
+/** 绕过 appendAuditEvent 的 JSON 校验，直接落一条非法 payload 的既有行。 */
+function appendRawHostToggleRow(h, { requestId, payloadText }) {
+  h.driver.run(
+    `INSERT INTO audit_events
+       (mode, account_id, event_id, occurred_at, actor, action, entity_type, entity_id,
+        request_id, before_state, after_state, reason_code, payload)
+     VALUES (?, ?, ?, ?, ?, 'host.toggle', 'trading_arm_gate', ?, ?, ?, ?, NULL, ?)`,
+    [
+      h.scope.mode,
+      h.scope.account_id,
+      `host.toggle:${requestId}`,
+      AT,
+      ACTOR,
+      `${h.scope.mode}:${h.scope.account_id}`,
+      requestId,
+      JSON.stringify({ armed: true }),
+      JSON.stringify({ armed: false }),
+      payloadText,
+    ],
+  );
+}
+
+test('R-74-1 不可解析 / 无 kind：不得认作重放，applyHalt 与 resume 均 trade_duplicate_id', async () => {
+  const payloads = [
+    { raw: 'not-json' },
+    { json: '{}' },
+    { json: JSON.stringify({ kind: 'managed_other' }) },
+  ];
+  for (const [index, payload] of payloads.entries()) {
+    const h = createService({ armed: true });
+    const requestId = `r74-unknown-kind-${index + 1}`;
+    if (payload.raw !== undefined) {
+      appendRawHostToggleRow(h, { requestId, payloadText: payload.raw });
+    } else {
+      appendHostToggleRow(h, { requestId, payload: payload.json });
+    }
+    const auditCount = audits(h).length;
+
+    await assert.rejects(
+      () =>
+        h.service.applyHalt({
+          actor: ACTOR,
+          request_id: requestId,
+          occurred_at: AT,
+        }),
+      { code: 'trade_duplicate_id' },
+      `payload=${payload.raw ?? payload.json}`,
+    );
+    assert.equal(h.gate.isArmed, true);
+    assert.equal(audits(h).length, auditCount, `payload=${payload.raw ?? payload.json}：零审计`);
+
+    assert.throws(
+      () => h.service.resume(resumeContext({ request_id: requestId })),
+      { code: 'trade_duplicate_id' },
+      `payload=${payload.raw ?? payload.json}`,
+    );
+    assert.equal(h.gate.isArmed, true);
+    assert.equal(audits(h).length, auditCount, `payload=${payload.raw ?? payload.json}：零审计`);
+    h.driver.close();
+  }
+});

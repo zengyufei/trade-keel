@@ -38,5 +38,5 @@
 
 ## 结论
 - 五场景全部按契约结论；审计 4 条；业务表 0 → 0；端口无写方法；证据零明文 / 零 canary
-(node:6185) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:20507) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
