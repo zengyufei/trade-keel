@@ -1,17 +1,17 @@
-# gate 11 — 切片 B 白名单 / 禁区核对（代码 + 证据提交，干净树实测）
+# gate 11 — 切片 B 白名单 / 禁区核对（A++ 新基线 + R11 §1.3 徽章 + V-21）
 
-- 基线（切片 A+ 冻结 head）: 793ca567aaefe595c363f497ab22a8ad8f0cf966
-- 基线 tree: e5a7ab16ab69193ec642a3c4a123d711ca9c84d3
-- 实测 HEAD: c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366
-- tree: eb3cc490239a1a681be4a9a5de6f77f50855dee3
-- 提交数（793ca56..实测 HEAD）: 2（feat + docs/evidence）
-- 父链（新→旧）: c6281c0 da82c73|da82c73 793ca56|
+- 基线（A++ 冻结 head）: 9135ad3d553a6c91448056ebb8514468f179c8a0
+- 基线 tree: 49ba8b1821ed996b768573fc1b9a656a15ef1c2c
+- 代码 head（实测）: 52f4316a9e2f5500caa66853d8868648884bcfcb
+- tree: 18e5488089977e9d8ab3e0f3e6a0c357f248efbe
+- 提交数（9135ad3..实测 head）: 4（3 条 rebase 移入 + 1 条 V-21）
+- 父链（新→旧）: 52f4316 388470e|388470e 8ea9d77|8ea9d77 ce08425|ce08425 9135ad3|
 - merge 提交: 0
-- 工作树 git status --porcelain: 干净（0 行）
-- 上游跟踪: origin/zengyufei/trade-keel-66-live-health（远端 tip=793ca56；本地领先 2；本切片未 push）
+- 工作树 git status --porcelain（代码提交后）: 干净（0 行）；本日志与其余证据文件在证据-only 提交内落盘
+- 上游跟踪: 本地分支 `zengyufei/trade-keel-66-slice-b` 未设上游；**未 push**（旧分支 `zengyufei/trade-keel-66-live-health` 保留原 tip `dcc9769`，未推未改）
 - docs/** diff 行数: 0
 
-## 变更文件（逐条白名单判定）
+## 变更文件（逐条白名单判定，相对 9135ad3）
 
 | 判定 | 文件 |
 | --- | --- |
@@ -39,9 +39,10 @@
 
 ## 禁区核对
 
-- 禁区路径 diff 行数: 0
+- 禁区路径（`docs/**`、`contracts/**`、`GLOSSARY.md`、`AGENTS.md`、`package.json`、`scripts/**`、
+  `.env*`、`.github/**`、`apps/desktop/src/main|preload|trade/**`）diff 行数: 0
 - 白名单外文件数: 0
-- renderer 三文件（追加 / 删除）: 299 / 0
+- A++ 提交（9135ad3 / d6d0fec / 134c84c）未被改写（仍为当前分支祖先）
 
 - overall: PASS
-- 说明: 本日志在实测 HEAD 干净树生成；其后提交仅追加本日志更新（仍属 output/issue-66/slice-b/**）。
+- 说明: 十道门禁在代码提交 `52f4316` 之后、证据-only 提交之前实测；本日志在证据-only 提交中落盘。

@@ -1,4 +1,3 @@
-$ npm run scan:health
 
 > trade-keel-desktop@0.1.0 scan:health
 > node scripts/scan-live-health-boundary.mjs

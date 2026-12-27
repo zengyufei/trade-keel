@@ -1,123 +1,59 @@
 {
   "issue": 66,
   "slice": "B",
-  "base": "793ca567aaefe595c363f497ab22a8ad8f0cf966",
-  "code_head": "da82c73c135bb61025988c87d3987c1194730e96",
-  "code_tree": "a96cf87763aa822d697b89b431f1273b71db1702",
+  "contract": "R11",
+  "contract_chain": ["v1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11"],
+  "contract_r11_sha256": "816c7b3c92d1af44ea803892d6bce1798fdf6011c38072d21f584df2d8cf53f0",
+  "design": "v1.3",
+  "design_sha256": "b7df76969875782f7b09405ecbc9386324234d4fd880796828f010641c6ed309",
+  "base": "9135ad3d553a6c91448056ebb8514468f179c8a0",
+  "base_tree": "49ba8b1821ed996b768573fc1b9a656a15ef1c2c",
+  "origin_main": "c240b8abdf8428af3ae09630f84ab080de488679",
+  "rebase_source_branch": "zengyufei/trade-keel-66-live-health",
+  "rebase_source_tip": "dcc9769c4a2b0adeac58d4cdf48abc6bba3a465f",
+  "rebase_source_base": "793ca567aaefe595c363f497ab22a8ad8f0cf966",
+  "rebase_map": [
+    {"old": "da82c73c135bb61025988c87d3987c1194730e96", "new": "ce084254b28cc33b226f610838394d0e5ab84451"},
+    {"old": "c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366", "new": "8ea9d77ed6d507de54338a054469fdbd99b9cbc7"},
+    {"old": "dcc9769c4a2b0adeac58d4cdf48abc6bba3a465f", "new": "388470e6e665794dee2398a3ffd5ed3b04924f1f"}
+  ],
+  "commits": 4,
+  "merges": 0,
+  "code_head": "52f4316a9e2f5500caa66853d8868648884bcfcb",
+  "code_tree": "18e5488089977e9d8ab3e0f3e6a0c357f248efbe",
   "test_counts": {
-    "tests": 1108,
-    "pass": 1108,
+    "tests": 1123,
+    "pass": 1123,
     "fail": 0,
     "skipped": 0,
     "todo": 0,
-    "baseline_aplus": 1069,
-    "slice_b_new": 39
+    "baseline_aplus": 1076,
+    "slice_b_original": 39,
+    "slice_b_v21_new": 8
   },
+  "gates_run_at": "2026-12-27（代码提交 52f4316 之后、证据-only 提交之前）",
   "gates": [
-    {
-      "n": 1,
-      "cmd": "npm run typecheck",
-      "exit": 0,
-      "log": "gate-01-typecheck.txt"
-    },
-    {
-      "n": 2,
-      "cmd": "npm test",
-      "exit": 0,
-      "log": "gate-02-npm-test.txt",
-      "scan_ipc": 0,
-      "scan_storage": 0,
-      "scan_trade": 0
-    },
-    {
-      "n": 3,
-      "cmd": "npm run scan:credential",
-      "exit": 0,
-      "log": "gate-03-scan-credential.txt",
-      "positive_control": "3/3"
-    },
-    {
-      "n": 4,
-      "cmd": "npm run scan:live",
-      "exit": 0,
-      "log": "gate-04-scan-live.txt",
-      "positive_control": 7
-    },
-    {
-      "n": 5,
-      "cmd": "npm run scan:safety",
-      "exit": 0,
-      "log": "gate-05-scan-safety.txt",
-      "positive_classes": 14,
-      "positive_hits": 22
-    },
-    {
-      "n": 6,
-      "cmd": "npm run scan:compat",
-      "exit": 0,
-      "log": "gate-06-scan-compat.txt",
-      "positive_classes": 17,
-      "positive_hits": 23
-    },
-    {
-      "n": 7,
-      "cmd": "npm run scan:health",
-      "exit": 0,
-      "log": "gate-07-scan-health.txt",
-      "renderer_source_files": 16,
-      "renderer_health_files": 1,
-      "violations": 0,
-      "positive_classes": 24,
-      "positive_hits": 29
-    },
-    {
-      "n": 8,
-      "cmd": "npm run evidence:marker",
-      "exit": 0,
-      "log": "gate-08-evidence-marker.txt"
-    },
-    {
-      "n": 9,
-      "cmd": "npm run drill:live-health",
-      "exit": 0,
-      "log": "gate-09-drill-live-health.txt",
-      "scenarios": 10,
-      "table_counts": "0->0"
-    },
-    {
-      "n": 10,
-      "cmd": "npm run build",
-      "exit": 0,
-      "log": "gate-10-build.txt"
-    },
-    {
-      "n": 11,
-      "cmd": "白名单/禁区核对（git）",
-      "exit": 0,
-      "log": "gate-11-whitelist.txt",
-      "outside_whitelist": 0,
-      "forbidden_diff": 0,
-      "merges": 0,
-      "commits": 2,
-      "measured_head": "c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366"
-    },
-    {
-      "n": 12,
-      "cmd": "证据脱敏 + 表计数复核",
-      "exit": 0,
-      "log": "gate-12-redaction-tables.txt",
-      "canary_hits": 0,
-      "credential_hits": 0,
-      "positive_control": 1
-    }
+    {"n": 1, "cmd": "npm run typecheck", "exit": 0, "log": "gate-01-typecheck.txt"},
+    {"n": 2, "cmd": "npm test", "exit": 0, "log": "gate-02-npm-test.txt", "scan_ipc": 0, "scan_storage": 0, "scan_trade": 0},
+    {"n": 3, "cmd": "npm run scan:credential", "exit": 0, "log": "gate-03-scan-credential.txt", "positive_control": "3/3"},
+    {"n": 4, "cmd": "npm run scan:live", "exit": 0, "log": "gate-04-scan-live.txt", "isolation_violations": 0, "positive_control": 7},
+    {"n": 5, "cmd": "npm run scan:safety", "exit": 0, "log": "gate-05-scan-safety.txt", "positive_classes": 14, "positive_hits": 22},
+    {"n": 6, "cmd": "npm run scan:compat", "exit": 0, "log": "gate-06-scan-compat.txt", "positive_classes": 17, "positive_hits": 23},
+    {"n": 7, "cmd": "npm run scan:health", "exit": 0, "log": "gate-07-scan-health.txt", "renderer_source_files": 16, "renderer_health_files": 1, "violations": 0, "positive_classes": 24, "positive_hits": 29},
+    {"n": 8, "cmd": "npm run evidence:marker", "exit": 0, "log": "gate-08-evidence-marker.txt"},
+    {"n": 9, "cmd": "npm run drill:live-health", "exit": 0, "log": "gate-09-drill-live-health.txt", "scenarios": 10, "table_counts": "0->0"},
+    {"n": 10, "cmd": "npm run build", "exit": 0, "log": "gate-10-build.txt"},
+    {"n": 11, "cmd": "白名单/禁区核对（git）", "exit": 0, "log": "gate-11-whitelist.txt", "outside_whitelist": 0, "forbidden_diff": 0, "merges": 0, "commits": 4, "measured_head": "52f4316a9e2f5500caa66853d8868648884bcfcb"},
+    {"n": 12, "cmd": "证据脱敏 + 表计数复核", "exit": 0, "log": "gate-12-redaction-tables.txt", "scanned_files": 59, "canary_hits": 0, "credential_hits": 0, "positive_control": 1}
   ],
   "assertions": {
-    "design": "v1.2 §9",
-    "checks": 51,
-    "numbers": 49,
-    "mapping": "verification.md §3"
+    "design": "设计 v1.3 §9（V-01…V-21、A-01…A-28 含 A-02a/b/c、B-01/B-02）",
+    "checks": 53,
+    "numbers": 51,
+    "mapping": "verification.md §6（V-21 新增映射）",
+    "a28_owner": "BackendBot（领域侧）；界面侧只做 adapter 文案对照与 fail-closed 代理"
   },
-  "result": "pass",
-  "evidence_head": "c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366",
-  "evidence_tree": "eb3cc490239a1a681be4a9a5de6f77f50855dee3"
+  "docs_diff": 0,
+  "whitelist_violations": 0,
+  "result": "pass"
 }

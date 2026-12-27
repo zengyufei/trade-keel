@@ -1,4 +1,3 @@
-$ npm run scan:safety
 
 > trade-keel-desktop@0.1.0 scan:safety
 > node scripts/scan-live-safety-boundary.mjs

@@ -1,4 +1,3 @@
-$ npm run scan:compat
 
 > trade-keel-desktop@0.1.0 scan:compat
 > node scripts/scan-account-mode-compat-boundary.mjs

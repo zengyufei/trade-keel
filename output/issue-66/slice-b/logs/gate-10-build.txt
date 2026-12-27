@@ -1,4 +1,3 @@
-$ npm run build
 
 > trade-keel-desktop@0.1.0 build
 > tsc -p tsconfig.json && node scripts/build-bundles.mjs && mkdir -p dist/renderer && cp src/renderer/index.html src/renderer/renderer.css dist/renderer/
