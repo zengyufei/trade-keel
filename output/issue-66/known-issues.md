@@ -1,6 +1,6 @@
 # #66 已知问题与「本版不做」清单
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。
+契约版本：**v1 + R2 + … + R10 + R11**（冲突处以 R11 为准；R11 未覆盖的旧条款全部有效）。
 
 ## 1. 告警去重边界（R3 §1 追认，口径定稿）
 
@@ -103,5 +103,15 @@ R2 §18.4 的「剩余可保留字符不足 4 位」措辞以 R9 本条为准；
 
 ## 10. 切片 A+ 的其他记录
 
-- **服务层负向刷新（R9 §2）**：N-03 / N-06 / N-08 在 A+ head 重跑，目标文件 sha256 自 `22b22c61…834c` 变为 `8656fe64…00e5d`（切片 A 后服务层文件的当前值），三条均还原一致、`git diff` 为空、复跑 25/25 绿；红集与 ReviewBot 一致。详见 `logs/negative/negative-summary.json`（`head_note = service-layer negatives refreshed on slice A+ head`）。
-- **生产装配已接通**：`index.ts` 传入 `liveHealth` 后，真实应用里 `live:health` 具备真实数据来源；无会话 / 非 live 仍回 `ipc_internal`，不伪造 healthy。界面呈现仍归切片 B。
+- **服务层负向刷新（R9 §2 / A++ 复核）**：N-03 / N-06 / N-08 在 A+ head 首次刷新（`8656fe64…00e5d`），A++ head 因 `source` 字段再次刷新为 `ea16f21e…df95f5`；三条均还原一致、`git diff` 为空、复跑 28/28 绿；红集与 ReviewBot 一致。新增来源校验负向记录见 §11。
+- **生产装配已通；当前数据来源为本地合成 provider（v1 §6 规则 3）；真实只读适配器为后项，接入后视图 `data_source` 由 `'synthetic'` 变为 `'adapter'`**。无会话 / 非 live 仍回 `ipc_internal`，不伪造 healthy。界面呈现（含 R11 §1.3 来源徽章）归切片 B。
+- **视图第 11 字段 `data_source`（R11 §1.1）**：仅 `'synthetic' | 'adapter'`，位于字段末尾；来源只透传 `provider.source`，不按 `name` / 模式 / 配置推断。`green` 只代表该来源链路自身健康。
+
+## 11. R11 更正记录（证据措辞与负向编号）
+
+**更正前后文（`known-issues.md` §10「生产装配已接通」条）**：
+
+- 更正前（A++ 前，错误）：`生产装配已接通：index.ts 传入 liveHealth 后，真实应用里 live:health 具备真实数据来源；无会话 / 非 live 仍回 ipc_internal，不伪造 healthy。`
+- 更正后（R11 §2.2）：`生产装配已通；当前数据来源为本地合成 provider（v1 §6 规则 3）；真实只读适配器为后项，接入后视图 data_source 由 'synthetic' 变为 'adapter'。`
+
+**负向编号冲突说明**：派单要求「新增 N-09」，但既有 R3 负向 **N-09**（移除快照级新鲜度去重，目标 `src/trade/live-health.ts`）编号已被占用。为不覆盖既有证据，本次来源校验负向记录编为 **`N-09R11`**（日志 `logs/negative/N-09R11.log`）；既有 `N-09` 原样保留。

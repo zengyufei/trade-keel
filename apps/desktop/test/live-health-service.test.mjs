@@ -21,6 +21,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { LiveHealthTracker, makeScope } from '../dist/trade/index.js';
+import { TradeError } from '../dist/trade/errors.js';
 import {
   LIVE_HEALTH_PORT_IS_WRITE_FREE,
   LiveHealthService,
@@ -251,4 +252,61 @@ test('事件流容量上限 100：超出丢最旧', async () => {
   }
   const outcome = await service.evaluate('live-health-service-pressure-final');
   assert.equal(outcome.history.length, 100, '事件流容量上限必须是 100');
+});
+
+/* -------------------------------------------------------------------------- */
+/* A-28：数据来源（R11 §1.1–§1.2 / §1.5）                                     */
+/* -------------------------------------------------------------------------- */
+
+function providerWith(properties = {}) {
+  return {
+    name: 'a28-test-provider',
+    writable: false,
+    async readHealthInputs(scope) {
+      return buildConsistentLiveHealthInputs(scope, T1);
+    },
+    ...properties,
+  };
+}
+
+test('A-28 provider 无 source ⇒ LiveHealthService 构造抛 TradeError(trade_invalid_argument)，不猜来源', () => {
+  assert.throws(
+    () => new LiveHealthService({ scope: SCOPE, now: () => T1, provider: providerWith() }),
+    error => {
+      assert.ok(error instanceof TradeError, '必须是 TradeError');
+      assert.equal(error.code, 'trade_invalid_argument');
+      assert.equal(/\bsynthetic\b|\badapter\b/.test(error.message), false, '不得把猜测的来源写进错误');
+      return true;
+    },
+  );
+});
+
+test('A-28 provider source 非法 ⇒ 同抛，错误不含来源原值', () => {
+  for (const source of ['other', 'Synthetic', 'ADAPTER', '']) {
+    assert.throws(
+      () => new LiveHealthService({ scope: SCOPE, now: () => T1, provider: providerWith({ source }) }),
+      error => {
+        assert.ok(error instanceof TradeError, '必须是 TradeError');
+        assert.equal(error.code, 'trade_invalid_argument');
+        assert.equal(source.length > 0 && error.message.includes(source), false, '错误不得回显来源原值');
+        return true;
+      },
+    );
+  }
+});
+
+test('A-28 adapter 对照：来源只透传 provider.source，视图 data_source === adapter', async () => {
+  const service = new LiveHealthService({
+    scope: SCOPE,
+    now: () => T1,
+    provider: providerWith({ source: 'adapter' }),
+  });
+  const view = await service.view('live-health-service-a28-adapter');
+  assert.equal(view.data_source, 'adapter', 'adapter 来源必须原样透传，不按 name / 模式推断');
+
+  const fakeView = await serviceWith({
+    now: () => T1,
+    provider: new FakeLiveHealthSnapshotProvider({ now: () => T1 }),
+  }).view('live-health-service-a28-synthetic');
+  assert.equal(fakeView.data_source, 'synthetic', '本地合成 provider 必须标注 synthetic');
 });

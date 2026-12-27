@@ -399,6 +399,7 @@ test('signal:evidence：会话就绪时原样返回固定样本记录（只读�
 const LIVE_HEALTH_VIEW_FIELDS = [
   'account_masked',
   'alerts',
+  'data_source',
   'evaluated_at',
   'green_safety_allowed',
   'has_reconcile_result',
@@ -421,6 +422,7 @@ function liveHealthViewFixture(overrides = {}) {
     alerts: [],
     new_risk_allowed: false,
     managed: false,
+    data_source: 'synthetic',
     ...overrides,
   };
 }

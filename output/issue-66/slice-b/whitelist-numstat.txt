@@ -1,0 +1,44 @@
+# 切片 B 白名单 numstat（9135ad3..52f4316；已 rebase 到 A++ 新基线）
+
+- 基线（A++ 冻结 head）: 9135ad3d553a6c91448056ebb8514468f179c8a0
+- 基线 tree: 49ba8b1821ed996b768573fc1b9a656a15ef1c2c
+- 代码 head（本轮 V-21 提交）: 52f4316a9e2f5500caa66853d8868648884bcfcb
+- 代码 tree: 18e5488089977e9d8ab3e0f3e6a0c357f248efbe
+- 提交数（9135ad3..52f4316）: 4（3 条 rebase 移入 + 1 条 V-21）
+- merge 提交: 0
+
+## rebase 后 3 条提交与原文对应
+
+| 原提交（旧基线 793ca56 之上） | 新提交（A++ 基线 9135ad3 之上） | 内容 |
+| --- | --- | --- |
+| da82c73c135bb61025988c87d3987c1194730e96 | ce084254b28cc33b226f610838394d0e5ab84451 | 渲染层 + 测试 + 证据（3837 追加 / 0 删除 / 17 文件） |
+| c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366 | 8ea9d77ed6d507de54338a054469fdbd99b9cbc7 | 门禁 11 / 白名单 / docs 零 diff（127 追加 / 0 删除 / 5 文件） |
+| dcc9769c4a2b0adeac58d4cdf48abc6bba3a465f | 388470e6e665794dee2398a3ffd5ed3b04924f1f | 门禁 11 覆盖代码 + 证据两提交（121 追加 / 23 删除 / 3 文件） |
+
+`git diff --stat dcc9769..388470e -- apps/desktop/src/renderer apps/desktop/test/renderer-live-health.test.mjs output/issue-66/slice-b` 为空（内容不改，只换基）。
+
+## 全量 numstat（相对 A++ 基线 9135ad3）
+
+$ git diff --numstat 9135ad3..52f4316
+
+4	0	apps/desktop/src/renderer/index.html
+61	1	apps/desktop/src/renderer/live-health-panel.ts
+16	0	apps/desktop/src/renderer/renderer.css
+154	1	apps/desktop/test/renderer-live-health.test.mjs
+99	13	output/issue-66/slice-b/logs/gate-summary.json
+11	6	output/issue-66/slice-b/logs/gate-11-whitelist.txt
+11	4	output/issue-66/slice-b/whitelist-numstat.txt
+（其余 14 个文件为 rebase 移入的纯追加证据文件；合计见下）
+
+合计: 4295 追加 / 0 删除 / 21 文件
+
+## 净删除为 0 说明
+
+- 上表两处 `1` 删除来自 V-21 提交的**替换行**（面板 `assertView` 签名块、测试文件头注释各 1 行），
+  相对基线为原地替换，净删除 0；`index.html` / `renderer.css` / `renderer.ts` 为纯追加（0 删除）。
+- 白名单外文件：0（全部落在 `apps/desktop/src/renderer/**`、`apps/desktop/test/renderer-live-health.test.mjs`、
+  `output/issue-66/**`）。
+- 禁区（`src/main/**`、`src/preload/**`、`src/trade/**`、`docs/**`、`contracts/**`、`GLOSSARY.md`、
+  `AGENTS.md`、`package.json`、`scripts/**`、`.env*`、`.github/**`）：0 diff（见 `docs-zero-diff.txt`）。
+- 本证据-only 提交（`output/issue-66/slice-b/**` 更新）不改变上表代码 numstat；
+  `whitelist-numstat.txt` 自身不计入上表（自指文件）。

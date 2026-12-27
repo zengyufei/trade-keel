@@ -1,0 +1,48 @@
+# gate 11 — 切片 B 白名单 / 禁区核对（A++ 新基线 + R11 §1.3 徽章 + V-21）
+
+- 基线（A++ 冻结 head）: 9135ad3d553a6c91448056ebb8514468f179c8a0
+- 基线 tree: 49ba8b1821ed996b768573fc1b9a656a15ef1c2c
+- 代码 head（实测）: 52f4316a9e2f5500caa66853d8868648884bcfcb
+- tree: 18e5488089977e9d8ab3e0f3e6a0c357f248efbe
+- 提交数（9135ad3..实测 head）: 4（3 条 rebase 移入 + 1 条 V-21）
+- 父链（新→旧）: 52f4316 388470e|388470e 8ea9d77|8ea9d77 ce08425|ce08425 9135ad3|
+- merge 提交: 0
+- 工作树 git status --porcelain（代码提交后）: 干净（0 行）；本日志与其余证据文件在证据-only 提交内落盘
+- 上游跟踪: 本地分支 `zengyufei/trade-keel-66-slice-b` 未设上游；**未 push**（旧分支 `zengyufei/trade-keel-66-live-health` 保留原 tip `dcc9769`，未推未改）
+- docs/** diff 行数: 0
+
+## 变更文件（逐条白名单判定，相对 9135ad3）
+
+| 判定 | 文件 |
+| --- | --- |
+| OK | apps/desktop/src/renderer/index.html |
+| OK | apps/desktop/src/renderer/live-health-panel.ts |
+| OK | apps/desktop/src/renderer/renderer.css |
+| OK | apps/desktop/src/renderer/renderer.ts |
+| OK | apps/desktop/test/renderer-live-health.test.mjs |
+| OK | output/issue-66/slice-b/docs-zero-diff.txt |
+| OK | output/issue-66/slice-b/logs/gate-01-typecheck.txt |
+| OK | output/issue-66/slice-b/logs/gate-02-npm-test.txt |
+| OK | output/issue-66/slice-b/logs/gate-03-scan-credential.txt |
+| OK | output/issue-66/slice-b/logs/gate-04-scan-live.txt |
+| OK | output/issue-66/slice-b/logs/gate-05-scan-safety.txt |
+| OK | output/issue-66/slice-b/logs/gate-06-scan-compat.txt |
+| OK | output/issue-66/slice-b/logs/gate-07-scan-health.txt |
+| OK | output/issue-66/slice-b/logs/gate-08-evidence-marker.txt |
+| OK | output/issue-66/slice-b/logs/gate-09-drill-live-health.txt |
+| OK | output/issue-66/slice-b/logs/gate-10-build.txt |
+| OK | output/issue-66/slice-b/logs/gate-11-whitelist.txt |
+| OK | output/issue-66/slice-b/logs/gate-12-redaction-tables.txt |
+| OK | output/issue-66/slice-b/logs/gate-summary.json |
+| OK | output/issue-66/slice-b/verification.md |
+| OK | output/issue-66/slice-b/whitelist-numstat.txt |
+
+## 禁区核对
+
+- 禁区路径（`docs/**`、`contracts/**`、`GLOSSARY.md`、`AGENTS.md`、`package.json`、`scripts/**`、
+  `.env*`、`.github/**`、`apps/desktop/src/main|preload|trade/**`）diff 行数: 0
+- 白名单外文件数: 0
+- A++ 提交（9135ad3 / d6d0fec / 134c84c）未被改写（仍为当前分支祖先）
+
+- overall: PASS
+- 说明: 十道门禁在代码提交 `52f4316` 之后、证据-only 提交之前实测；本日志在证据-only 提交中落盘。

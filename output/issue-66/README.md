@@ -4,7 +4,7 @@
 
 它**不是**「实盘托管已就绪」，也**不是**「真实账户健康已验证」：live 只读从不授予新增风险（`new_risk_allowed` 恒 `false`）、不开启托管（`managed` 恒 `false`）、不落任何业务表、不写 `audit_events`；唯一 IPC 变更是**一条只读 `invoke` 通道**（无参数、无订阅推送、无自动轮询）。真实 OKX 只读适配器与真实连接健康信号属后项（需 owner 授权读真实凭证）。
 
-契约版本：**v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9**（冲突处以 R9 为准；R9 未覆盖的旧条款全部有效）。各份实算核对：
+契约版本：**v1 + R2 + … + R10 + R11**（冲突处以 R11 为准；R11 未覆盖的旧条款全部有效）。各份实算核对：
 
 | 版本 | 行数 | 字节 | sha256 |
 | --- | ---: | ---: | --- |
@@ -17,6 +17,8 @@
 | R7 | 113 | 8328 | `dd3eae31ec6a72e5e29dba4695065c1cbba4394e61bcface91b1a7349324a7b9` |
 | R8 | 72 | 4691 | `43eab4d89df18309ed9ac4e0d970b651bce6fdd91c69424d246548726f85280b` |
 | R9 | 105 | 8279 | `2bcf3660a093b2b5de48f6093a64fda3f15c04bbf7704c2d23a1f790df157deb` |
+| R10 | 63 | 5590 | `91d11f8dff3a90149bd44df9f4446198c054d00020d35d8a8a72d150ef5d8f14` |
+| R11 | 84 | 7600 | `816c7b3c92d1af44ea803892d6bce1798fdf6011c38072d21f584df2d8cf53f0` |
 
 ## 本包内容
 
@@ -56,9 +58,9 @@
 | 切片 A 冻结 head | `608f8c9af60e44b90b5425d87706bc65fa8895d8`（tree `c2d018cb74da7b930840bd1ab2eec60cd52a1386`） |
 | 切片 A+ 实现提交 | `b558b5c2a9b98b6fd9639e6767fbe07d28fde9ef`（tree `b62d9603a5710ac37940b33500093245d860de27`；父 = `608f8c9`） |
 | 切片 A+ 证据提交 | `5784dcb376e101f96c27bc5ae0b71ada5b81a7dc`（tree `50f4ab68b8b6792384cd0b84b05c321cefa668e1`；父 = `b558b5c`） |
-| 切片 A+ 门禁记录提交 | 本提交（追加门禁 11–14 日志与 `gate-summary.json`；`git rev-parse HEAD` 即冻结 head） |
-| 父链 | 单亲链：`A+门禁记录` ← `5784dcb` ← `b558b5c` ← `608f8c9` ← `89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
-| 提交数 | 切片 A 7 个（v1 实现 + v1 证据 + R2/R5 实现 + R4/R5 收尾 + 证据包 + 门禁记录 + 冻结同步）；切片 A+ 追加 3 个（实现 + 证据 + 门禁记录） |
+| 切片 A+ 门禁记录提交 / 冻结 head | `793ca567aaefe595c363f497ab22a8ad8f0cf966`（tree `e5a7ab16ab69193ec642a3c4a123d711ca9c84d3`；父 = `5784dcb`） |
+| 父链 | 单亲链：`793ca56` ← `5784dcb` ← `b558b5c` ← `608f8c9` ← `89bef2b` ← `469cb5d` ← `db1e5a6` ← `69765ae` ← `7a4cddd` ← `14eb8a2` ← `827529a` |
+| 提交数 | 切片 A 7 个；切片 A+ 追加 3 个（实现 + 证据 + 门禁记录）；A+A+ 合计 10 提交，已随 PR #230 合入 `origin/main` = `c240b8ab` |
 | merge 提交 | 0 |
 | 推送 | 未推送（分支无上游跟踪，未执行 push / PR / merge） |
 
@@ -67,6 +69,20 @@
 > R6 对本切片（A）的唯一影响是**分支名勘误**：以 `zengyufei/trade-keel-66-live-health` 为准（与本工作区实际分支 `refs/heads/zengyufei/trade-keel-66-live-health` 一致）；R6 的其余条款（设计契约基线、切片 B 断言范围与文案）不改变切片 A 的代码、测试、docs 三处与门禁。
 
 > **R9 新增切片 A+**（在冻结 head `608f8c9` 之上追加提交，不改写切片 A）：只做生产装配（新增 `src/main/live-health-wiring.ts`、`index.ts` 两处追加）与证据刷新（N-03 / N-06 / N-08 在当前服务层 sha256 `8656fe64…` 上复跑、掩码边界写入 `known-issues.md`、契约版本链补到 R9）。R7 / R8 只约束切片 B（设计 v1.1 基线与 M-13 读取中不显示旧值），对切片 A / A+ 无代码影响；R9 §3 明确 docs §10.7 **不改**（既有文字「绝不含明文」已覆盖），docs 三处文本与逐字节比对结论沿用。
+
+## 冻结身份（切片 A++）
+
+| 项 | 值 |
+| --- | --- |
+| 基线 | `c240b8abdf8428af3ae09630f84ab080de488679`（= `origin/main`，PR #230 合入 A+A+ 10 提交；tree `e5a7ab16…84d3`） |
+| 分支 | `zengyufei/trade-keel-66-slice-b`（旧分支 `zengyufei/trade-keel-66-live-health` 不动，仅作本地来源） |
+| A++ 实现提交 | `134c84cc8f902e2f6d88ef6a987ca7fc475ab7dd`（tree `765f22fdb95d31298c6c95a194c340ac3b87f133`；父 = `c240b8ab`） |
+| A++ 证据提交 | `d6d0fec8181944132388189d2f77a48658f2d9ba`（tree `68d7990f92fc9a1b69440a486a1abe4bd5a1e951`；父 = `134c84c`；evidence-only 提交，仅 `output/issue-66/**`） |
+| A++ 门禁记录提交 | 证据提交之后的门禁 11–14 记录提交（`git rev-parse HEAD` 即冻结 head；日志均带 `head_sha = d6d0fec`） |
+| 父链 | 单亲链：`A++门禁记录` ← `A++证据` ← `134c84c` ← `c240b8ab`（首提交父 = `c240b8ab`） |
+| merge / push | 0 merge；未 push |
+
+> **R11 新增切片 A++**：`LiveHealthView` 追加第 11 字段 `data_source`（仅 `synthetic` / `adapter`，位置末尾），来源只透传 `provider.source`；provider 缺省/非法来源在服务构造即 `TradeError(trade_invalid_argument)`，经 wiring 归一 `ipc_internal`；`scope` getter 全异常归一；docs §10.7 仅追加一行；`scan:health` 端口成员白名单仅加 `source`。切片 B 负责来源徽章与 `V-21`。
 
 ## 复跑命令
 
@@ -93,24 +109,25 @@ rm node_modules
 ```sh
 # 门禁 13：六测试文件 + 清单探针 + scan:ipc
 node /tmp/tk66-gates-13-14.mjs
-# 门禁 14：docs 三处逐字节比对（R5 §4.3 + R4 §2.1 / §2.2）
-python3 -I /tmp/tk66-doc-verify.py /tmp/archbot-66-implementation-contract-r5.md \
+# 门禁 14：R4 §2.1/§2.2 逐字节 + R5 §10.7 剥离 R11 授权行后逐字节（R11 §1.5）
+python3 -I /tmp/tk66-doc-verify-r11.py /tmp/archbot-66-implementation-contract-r5.md \
   /tmp/archbot-66-implementation-contract-r4.md \
-  docs/architecture/desktop-ipc-contract.md /tmp/tk66-r5-cmp
+  docs/architecture/desktop-ipc-contract.md /tmp/tk66-r11-cmp
 ```
 
 > 两个脚本的路径与内容属于本次核对工具，不是仓库产物；若脚本丢失，可用 `verification.md` §7 记录的 sha256 与 `logs/gate-14-doc-append.txt` 的完整 diff 复现比对结论。
 
 ## 结论
 
-- 门禁 14 条全部通过（12 条 v1 基线 + R2 通道登记 + R5 文档逐字核对）；切片 A+ 在同一 head 复跑十门禁与门禁 11–14，全部退出码 0 / pass。
-- `npm test` 1069 / 1069 通过、0 失败（v1 1038 → 切片 A 1063 → A+ 1069，本轮 +6 条装配用例）；`trade-time-gate-set-ipc.test.mjs` **未修改**，I-1 / I-7 自然转绿。
+- 门禁 14 条全部通过（12 条 v1 基线 + R2 通道登记 + R5 文档逐字核对）；切片 A+ 与 A++ 均在同一 head 复跑十门禁与门禁 11–14，全部退出码 0 / pass。
+- `npm test` **1076 / 1076** 通过、0 失败（v1 1038 → 切片 A 1063 → A+ 1069 → A++ 1076，本轮 +7 条 A-28 用例）；`trade-time-gate-set-ipc.test.mjs` **未修改**，I-1 / I-7 自然转绿。
 - `live:health` 恰好一条（清单共 13 条、renderer 可调用 12 条）；`IPC_MANIFEST` 末项 == 文档 §3 表末行。
-- A-01…A-17 逐条通过；R3 追加的 A-17 与合成 degraded 用例已落地；A-07 按 R3 为条件式。
+- A-01…A-17 逐条通过；R3 追加的 A-17 与合成 degraded 用例已落地；A-07 按 R3 为条件式；**A-28**（视图 11 字段 + 来源两值 + 缺/非法 source 构造拒绝）通过。
 - 切片 A+ 生产装配：`createLiveHealthPort` 把当前会话命名空间适配为 `LiveHealthViewPort`，真实应用不再恒回 `ipc_internal`；六条装配用例全绿（详见 `verification.md` §9）。
-- N-01…N-09 / MY-01 / MY-02 每条变异都让目标断言变红（R3 三条只命中目标用例）；N-03 / N-06 / N-08 已在 A+ head 的服务层 sha256 `8656fe64…` 上复跑，红/绿集合与 ReviewBot 结论一致，还原后 sha256 前后一致、`git diff` 为空、复跑全绿。
+- 切片 A++：`LiveHealthView` 追加 `data_source`（`synthetic` / `adapter`），来源只透传 `provider.source`；当前生产来源为本地合成 provider，真实适配器为后项。
+- N-01…N-09 / N-09R11 / MY-01 / MY-02 每条变异都让目标断言变红；N-03 / N-06 / N-08 已在 A++ head 的服务层 sha256 `ea16f21e…df95f5` 上复跑，红集不变，还原后 28/28 绿；N-09R11 命中 A-28 两条构造校验。
 - 演练十场景全过：全场景 `new_risk_allowed=false`、`managed=false`；六业务表与 `audit_events` 0 → 0；事件流上限 100 生效。
-- docs 三处逐字节等于契约文本（`row-3` / `row-5` / `section-10.7-v2` 三处 PASS）；docs numstat 37 / 0，其它 `docs/**` 零 diff；切片 A+ 对 `docs/**` **零 diff**。
+- docs 三处逐字节等于契约文本（`row-3` / `row-5` / `section-10.7-v2` 三处 PASS）；切片 A++ 对 docs **仅 §10.7 追加 `data_source` 一行**（+1/−0），其它 `docs/**` 零 diff。
 
 ## 证据等级
 

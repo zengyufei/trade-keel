@@ -38,6 +38,38 @@
         <p id="time-gate-status" class="time-gate__status" role="status" aria-live="polite"></p>
       </section>
 
+      <section
+        class="panel"
+        id="live-health-panel"
+        role="region"
+        aria-labelledby="live-health-heading"
+      >
+        <div class="panel__head">
+          <h2 id="live-health-heading" tabindex="-1">连接与同步健康</h2>
+          <div class="panel__meta">
+            <span id="live-health-mode" class="meta"></span>
+            <span id="live-health-account" class="meta"></span>
+            <button type="button" class="btn btn--ghost" id="live-health-refresh">刷新健康状态</button>
+          </div>
+        </div>
+        <div id="live-health-host" class="health-source" role="note" hidden>
+          <span id="live-health-source" class="badge" data-state="plain"></span>
+          <p id="live-health-source-note" class="health-source__note"></p>
+        </div>
+        <div
+          id="live-health-status"
+          class="health-status"
+          data-tone="idle"
+          role="status"
+          aria-live="polite"
+        ></div>
+        <p id="live-health-meta" class="health-status__meta"></p>
+        <p id="live-health-reconcile" class="health-field"></p>
+        <p id="live-health-alerts-empty" class="health-alerts__empty" hidden></p>
+        <ul id="live-health-alerts" class="health-alerts"></ul>
+        <p id="live-health-note" class="health-note"></p>
+      </section>
+
       <section class="panel" id="signal-evidence-panel" aria-labelledby="signal-evidence-heading">
         <div class="panel__head">
           <h2 id="signal-evidence-heading">策略 B 信号证据（只读）</h2>

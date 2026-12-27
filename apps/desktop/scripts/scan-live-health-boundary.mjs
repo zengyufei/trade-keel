@@ -9,8 +9,7 @@
  *   `src/main/live-health-fixture.ts`；
  * - **UI 边界侧（R2 §6 扩面）**：`src/main/live-health-view.ts`（视图模型 + 掩码）、
  *   `src/preload/host-api.ts`（preload 桥）；
- * - **渲染层（R2 §6 扩面）**：`src/renderer/` 下的全部 `.ts`（切片 B 尚未落地 ⇒ 当前只含既有界面文件，
- *   健康面板文件缺席时本脚本容错并在报告注明「切片 B 落地后需复跑」）。
+ * - **渲染层（R2 §6 扩面）**：`src/renderer/` 下的全部 `.ts`（切片 B 已落地，含健康面板 `live-health-panel.ts`）。
  *
  * 扫描项（v1 §11 + R2 §6）：
  *
@@ -62,11 +61,11 @@ const UI_SOURCE_FILES = ['src/main/live-health-view.ts', 'src/preload/host-api.t
 /** UI 边界侧构建产物。 */
 const UI_BUILD_FILES = ['dist/main/live-health-view.js', 'dist/preload/host-api.js'];
 
-/** 渲染层源文件目录（切片 B 尚未落地，脚本容错）。 */
+/** 渲染层源文件目录（切片 B 已落地；脚本对缺文件容错）。 */
 const RENDERER_SOURCE_DIR = 'src/renderer';
 
 /** 端口接口上允许存在的成员（其余一律判为写方法）。 */
-const PORT_ALLOWED_MEMBERS = new Set(['name', 'writable', 'readHealthInputs']);
+const PORT_ALLOWED_MEMBERS = new Set(['name', 'writable', 'source', 'readHealthInputs']);
 
 function readIfExists(relativePath) {
   const absolute = path.join(projectRoot, relativePath);
@@ -415,7 +414,7 @@ function main() {
     `- scanned ui source files: ${rows.filter(row => row.scope === 'ui' && !row.build).length}`,
     `- scanned ui build files: ${rows.filter(row => row.scope === 'ui' && row.build).length}`,
     `- scanned renderer source files: ${rendererFiles.length}`,
-    `- renderer health files: ${rendererHealthFiles.length}（切片 B 尚未落地 ⇒ 落地后需复跑）`,
+    `- renderer health files: ${rendererHealthFiles.length}（切片 B 已落地：健康面板文件已在渲染层）`,
     `- violation hits: ${totalHits}`,
     `- positive-control classes: ${control.length}`,
     `- positive-control hits: ${controlHits}`,

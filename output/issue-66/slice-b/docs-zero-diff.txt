@@ -1,0 +1,21 @@
+# docs/** 与禁区零 diff 证明（A++ 新基线）
+
+基线: 9135ad3d553a6c91448056ebb8514468f179c8a0（A++ 冻结 head）
+HEAD: 52f4316a9e2f5500caa66853d8868648884bcfcb（代码 + V-21）
+（证据-only 提交仅改 `output/issue-66/slice-b/**`，不影响以下结论）
+
+$ git diff --name-only 9135ad3..HEAD -- docs
+（空 = 0 文件）
+
+$ git rev-parse 9135ad3:docs HEAD:docs
+f10dffc6f8f76396883482f6ff453d378be196ba
+f10dffc6f8f76396883482f6ff453d378be196ba
+
+$ git diff --stat 9135ad3..HEAD -- contracts AGENTS.md GLOSSARY.md .github scripts apps/desktop/package.json apps/desktop/package-lock.json ":(glob)**/.env*"
+（空 = 0 diff）
+
+$ git diff --stat 9135ad3..HEAD -- apps/desktop/src/main apps/desktop/src/preload apps/desktop/src/trade
+（空 = 未改 BackendBot 的 A++ 代码；A++ 提交 9135ad3 / d6d0fec / 134c84c 原样保留）
+
+说明：`docs/architecture/desktop-ipc-contract.md` §10.7 的 `data_source` 行属 BackendBot（R11 §1.4），
+已在基线 `9135ad3` 中；本切片未改动、未追加 docs 内容。

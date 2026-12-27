@@ -76,7 +76,12 @@ export function createLiveHealthPort(options: LiveHealthWiringOptions): LiveHeal
 
   return {
     get scope(): TradeScope {
-      return requireScope();
+      try {
+        return requireScope();
+      } catch {
+        // R11 §2.1：getter 的全部异常（含 currentScope 抛出的 TradeError）一律归一为稳定码。
+        throw internalError();
+      }
     },
 
     async view(requestId: string): Promise<LiveHealthView> {

@@ -1,91 +1,34 @@
-# gate 14 — 文档三处逐字追加核对（R5 §4.3 + R4 §2.1/§2.2，机械提取 + 逐字节比对）
+# gate 14 — 文档逐字追加核对（R5 §10.7 + R4 §3 / §5；R11 §1.5 授权一行）
 
-- 命令: python3 -I /tmp/tk66-doc-verify.py（只读核对，不改文件）
+- 命令: python3 -I /tmp/tk66-doc-verify-r11.py /tmp/archbot-66-implementation-contract-r5.md /tmp/archbot-66-implementation-contract-r4.md docs/architecture/desktop-ipc-contract.md /tmp/tk66-r11-cmp（只读核对，不改文件）
+- 沙箱: sandbox-exec -p '(version 1) (deny network*) (allow default)'
 - 文本来源: R5 §4.3（§10.7，R4 §2.3 已作废）+ R4 §2.1 / §2.2（§3 行 / §5 行）
-- 契约文件: /tmp/archbot-66-implementation-contract-r5.md、/tmp/archbot-66-implementation-contract-r4.md
-- 契约版本: v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9（比对文本来源仍为 R5 §4.3 + R4 §2.1/§2.2；R9 §3 明确 §10.7 不改）
-- R5 = 220 行 / sha256 687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab；R4 = 117 行 / sha256 7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc
-- 复跑: 切片 A+ head（docs/** 相对 608f8c9 零 diff，三处文本自 db1e5a6 起未改）
+- 契约版本: v1 + R2 + R3 + R4 + R5 + R6 + R7 + R8 + R9 + R10 + R11（冲突以 R11 为准）
+- 契约文件: R11 = 84 行 / sha256 816c7b3c92d1af44ea803892d6bce1798fdf6011c38072d21f584df2d8cf53f0；R5 = 220 行 / sha256 687108c59c0c31db193982443e67eb3aa56f4dcb6864a604d19cb50838215dab；R4 = 117 行 / sha256 7af6f0372729eae691db19d910522aa5ed76aed713007dddc6e84b39187f16dc
+- R11 授权: §10.7 末尾追加 data_source 一行；比对时先剥离该行（要求恰好出现一次），其余文本须与 R5 §10.7 逐字节一致；另校验剥离行即 R11 §2.2 / §1.5 原文。R4 §3 行与 §5 行仍逐字节不变。
+- head_sha: d6d0fec8181944132388189d2f77a48658f2d9ba
+- generated_at: 2026-12-27T02:52:37Z
 - 退出码: 0
 
 ```text
 [PASS] row-3: expected=618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6 doc=618050b8ebb43a67139284504b02e38df1d6462ec5389a19f4a0b70d23ce6fb6
-  expected <- /tmp/tk66-r5-cmp/verify-row-3-expected.txt
-  actual   <- /tmp/tk66-r5-cmp/verify-row-3-doc.txt
+  expected <- /tmp/tk66-r11-cmp/r11-verify-row-3-expected.txt
+  actual   <- /tmp/tk66-r11-cmp/r11-verify-row-3-doc.txt
 [PASS] row-5: expected=a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c doc=a81c5d27470413223fff347e17748c54380de6893d30c85603f421b813fe5b5c
-  expected <- /tmp/tk66-r5-cmp/verify-row-5-expected.txt
-  actual   <- /tmp/tk66-r5-cmp/verify-row-5-doc.txt
-[PASS] section-10.7-v2: expected=11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5 doc=11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5
-  expected <- /tmp/tk66-r5-cmp/verify-section-10.7-v2-expected.txt
-  actual   <- /tmp/tk66-r5-cmp/verify-section-10.7-v2-doc.txt
-[信息] docs 唯一改动文件 numstat（新增/删除/文件）: 37	0	docs/architecture/desktop-ipc-contract.md
+  expected <- /tmp/tk66-r11-cmp/r11-verify-row-5-expected.txt
+  actual   <- /tmp/tk66-r11-cmp/r11-verify-row-5-doc.txt
+[PASS] section-10.7-v2(R5文本+R11授权一行): expected=11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5 doc=11ddc4acc30dee1a4ac63e19fd52e0c07afde440f4454dbe71b275f55a0cd2b5
+  expected <- /tmp/tk66-r11-cmp/r11-verify-section-10.7-v2(R5文本+R11授权一行)-expected.txt
+  actual   <- /tmp/tk66-r11-cmp/r11-verify-section-10.7-v2(R5文本+R11授权一行)-doc.txt
+[信息] docs 唯一改动文件 numstat（新增/删除/文件）: 1	0	docs/architecture/desktop-ipc-contract.md
 [PASS] 位置一致: manifest 末位=live:health 文档 §3 末行=live:health
-[信息] live:health 条数/清单总数: 1/13
 overall: PASS
 ```
 
-## docs 三处 diff（相对切片 A 起点 7a4cddd：§3 / §5 取自 R4 §2.1 / §2.2，§10.7 取自 R5 §4.3）
+## 结论
 
-```diff
-diff --git a/docs/architecture/desktop-ipc-contract.md b/docs/architecture/desktop-ipc-contract.md
-index df3491a..ab7ff8b 100644
---- a/docs/architecture/desktop-ipc-contract.md
-+++ b/docs/architecture/desktop-ipc-contract.md
-@@ -39,6 +39,7 @@
- | `trade:position-close` | renderer → main | `invoke` | 恰好一个 `TradePositionCloseRequest`（§10.3） | `{state, message}` | 减仓/平仓；只允许 sandbox，且只针对已登记归属的持仓 |
- | `signal:evidence` | renderer → main | `invoke` | 无 | `SignalEvidenceRecord`（§10.5） | 只读策略 B 信号证据记录（固定样本，由主进程按 `TRADEKEEL_SIGNAL_SAMPLE` 选择）；会话未就绪回 `ipc_internal` |
- | `trade:time-gate-set` | renderer → main | `invoke` | 恰好一个 `TradeTimeGateSetRequest`（§10.6） | `TradeTimeGateSetResult`（§10.6） | 关闭 / 启用时间禁入，写 `config.change` 审计；主进程按 `request_id` 幂等；会话未就绪回 `ipc_internal` |
-+| `live:health` | renderer → main | `invoke` | 无 | `LiveHealthView`（§10.7） | 只读实盘健康快照（模式 / 健康等级 / 告警 / 最后成功对账时间）；无参数，按主进程已绑定命名空间取当前作用域；会话或健康服务未就绪回 `ipc_internal` |
- 
- 约束：
- 
-@@ -74,6 +75,7 @@
- | `trade:position-close` | 恰好一个参数，字段严格等于 `TradePositionCloseRequest` 白名单；`fraction` 是 `(0,1]` 的十进制字符串 | `ipc_bad_args` |
- | `signal:evidence` | 不接受任何参数 | `ipc_bad_args` |
- | `trade:time-gate-set` | 恰好一个参数，字段严格等于 §10.6 `TradeTimeGateSetRequest` 白名单；未知字段 / 类型不符 / `enabled` 非布尔 / 标识非法（`actor`、`request_id` 只接受 `^[A-Za-z0-9_.:-]{1,120}$`）/ `occurred_at` 不可被 `parseTrustedInstant` 解析 | `ipc_bad_args` |
-+| `live:health` | 不接受任何参数（§10.7） | `ipc_bad_args` |
- 
- - 错误不得引用被拒参数的值（避免把凭证或路径带进 UI/日志）。
- - 未注册通道不得被误接到已有 handler；用 fake `ipcMain` 断言「未注册即无 handler」。
-@@ -352,3 +354,38 @@ TradeTimeGateSetResult
- - 错误：边界层 `ipc_forbidden` / `ipc_bad_args` / `ipc_internal`；领域码 `trade_invalid_argument` / `trade_duplicate_id` / `trade_scope_violation` 原码穿透（固定短句，不回显被拒值或命名空间）。
- - 该通道只写本机状态库的 `time_gate_config` 与 `config.change` 审计；不发起网络请求、不读凭证。
- - 关闭后状态以服务端**下一次快照**为准：本通道返回的是审计结果，不携带也不改 `TradeSnapshot.time_gate`。
-+
-+### 10.7 `live:health` 返回字段白名单（#66 / REQ-T7-03）
-+
-+> 契约来源：`docs/adr/0009-desktop-ipc-boundary.md`（Accepted）与 #66 实现契约 v1 + R2 + R3 + R4 + R5。
-+> 通道名唯一事实源是 `src/main/ipc-manifest.ts`；本文、manifest 与测试三处必须同步。
-+> 本通道**只读**：不写任何表、不写 `audit_events`、不新增审计 action、不新增对外原因码与阈值常量。
-+
-+**入参**：不接受任何参数（`args = none`）。主进程按已绑定命名空间（`mode` + `account_id`）取当前作用域；渲染进程不得传 `mode` / `account_id`。
-+
-+**返回白名单 `LiveHealthView`**（精确集合，多一个字段都不行）：
-+
-+```text
-+LiveHealthView
-+  mode                         string（`sandbox` / `demo` / `live`）
-+  account_masked               string（掩码账户标识：保留 `acct_` 前缀与末 4 位，其余以 `*` 等长填充；绝不含明文）
-+  level                        'healthy' | 'degraded' | 'unknown'
-+  green_safety_allowed         boolean（唯一真值来源：`level === 'healthy'`；渲染层不得自行推断）
-+  has_reconcile_result         boolean（是否存在至少一次成功对账记录；false 时强制不显示绿色安全）
-+  last_successful_reconcile_at string | null（ISO 8601 UTC；从未成功对账为 null）
-+  evaluated_at                 string（ISO 8601 UTC）
-+  alerts                       LiveHealthAlertView[]（见下）
-+  new_risk_allowed             false（固定；只读事实，不授予新增风险）
-+  managed                      false（固定；只读事实，不开启托管）
-+
-+LiveHealthAlertView
-+  category                     'connection' | 'freshness' | 'consistency' | 'completeness'
-+  diagnostic                   string（既有 `LiveSyncDiagnostic`，或完整性标签 `rule_checks_not_evaluated`）
-+  occurred_at                  string（ISO 8601 UTC）
-+  detail                       string（固定文案；不含价格、数量、凭证、原始异常文本）
-+  entity_masked                string（脱敏实体标识；无实体时固定 `invalid`）
-+```
-+
-+- **不含**：账户号明文、`request_id`、`unknowns[]` 原始数组、堆栈、路径、凭证。
-+- **错误语义**：只沿用既有稳定码 `ipc_bad_args`（参数非法）与 `ipc_internal`（会话 / 健康服务未就绪，或 `mode` 非 `live`）；**不新增错误码**；`mode` 非 `live` 时**不得**返回伪造的健康结论。
-+- **失败路径**：渲染层拉取失败必须显示「健康未知」并清空绿色安全状态，不得沿用上一次快照。
-```
-
-- 结论: pass
+- §3 末行 / §5 末行: 与 R4 逐字节一致
+- §10.7 剥离 R11 授权行后: 与 R5 逐字节一致（sha256 11ddc4ac…）
+- R11 授权行: 与契约原文一致，docs diff 仅 §10.7 +1/−0
+- 位置一致: manifest 末位与文档 §3 末行均为 live:health
+- overall: PASS
