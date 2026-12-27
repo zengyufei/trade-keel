@@ -24,6 +24,7 @@ import {
 } from './time-gate-contract';
 import { setAttr } from './time-gate-dom';
 import { renderTimeGatePanel } from './time-gate-panel';
+import { renderLiveHealthPanel } from './live-health-panel';
 
 declare global {
   interface Window {
@@ -96,11 +97,18 @@ const orderTimeGateNote = requireElement<HTMLParagraphElement>('order-time-gate-
 const tradeRefresh = requireElement<HTMLButtonElement>('trade-refresh');
 const tradeMessage = requireElement<HTMLParagraphElement>('trade-message');
 
+const liveHealthPanelElement = requireElement<HTMLElement>('live-health-panel');
+const liveHealthRefresh = requireElement<HTMLButtonElement>('live-health-refresh');
+
 /** 最近一次交易快照；模式与账户以它为准（渲染进程不持有自己的会话）。 */
 let currentTrade: TradeSnapshot | null = null;
 let hostApi: TradeKeelHostApi | null = null;
 /** 时间禁入写能力（宿主未提供时按不可用降级，入口禁用并给说明）。 */
 let timeGateWriter: TimeGateWriter | null = null;
+/** 健康面板首载是否已触发（三个触发点：首载 / 点击 / 可见性，无轮询）。 */
+let liveHealthStarted = false;
+/** 健康读取是否在途：读取中忽略重复触发（刷新按钮同时被禁用）。 */
+let liveHealthInFlight = false;
 
 function renderService(service: ServiceSnapshot): HTMLLIElement {
   const item = document.createElement('li');
@@ -392,6 +400,7 @@ function renderTradeSnapshot(snapshot: TradeSnapshot): void {
     : `${snapshot.mode_label}：本阶段仅展示，下单 / 撤单 / 平仓入口不可用。`;
 
   renderTimeGate(snapshot);
+  startLiveHealthOnce();
 }
 
 /**
@@ -451,6 +460,7 @@ async function refreshTradeSnapshot(attempts = 4): Promise<void> {
       },
       writer: timeGateWriter,
     });
+    startLiveHealthOnce();
   }
 }
 
@@ -556,19 +566,147 @@ function loadSignalEvidence(): void {
     });
 }
 
+/* -------------------------------------------------------------------------- */
+/* 连接与同步健康面板接线（#66 / REQ-T7-03 · 切片 B）                          */
+/*                                                                            */
+/* 仅三个触发点：首载（首次交易快照就绪后一次）/ 点击刷新 / 可见性；           */
+/* 无轮询、无订阅推送、无新增通道。`mode` 只取页面上已显示的既有快照模式状态。 */
+/* -------------------------------------------------------------------------- */
+
+/** 失败态读取时刻（C-5：本机时钟，按 UTC 呈现；秒级，交给面板统一标注）。 */
+function currentUtcSecond(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/** 只允许通道的稳定码：`ipc_bad_args` 原样，其余一律归一到 `ipc_internal`。 */
+function healthFailureCode(error: unknown): 'ipc_internal' | 'ipc_bad_args' {
+  return extractTimeGateErrorCode(error) === 'ipc_bad_args' ? 'ipc_bad_args' : 'ipc_internal';
+}
+
+/**
+ * 拉取一次健康视图（只读）。
+ *
+ * - 读取中先渲染 loading（同帧清空旧值、按钮禁用）；在途忽略重复触发。
+ * - 失败进入 M-10 / M-11 / M-12：`mode` 来自当前已显示的既有快照模式。
+ * - 宿主若未提供 `getLiveHealth`（旧替身 / 桥缺失），按固定失败态处理，不伪造 healthy。
+ */
+function loadLiveHealth(): void {
+  const api = hostApi;
+  if (api === null) {
+    return;
+  }
+  if (liveHealthInFlight) {
+    return;
+  }
+  const mode = currentTrade?.mode ?? null;
+  if (typeof api.getLiveHealth !== 'function') {
+    renderLiveHealthPanel({
+      kind: 'failure',
+      code: 'ipc_internal',
+      read_at: currentUtcSecond(),
+      mode,
+    });
+    return;
+  }
+
+  liveHealthInFlight = true;
+  renderLiveHealthPanel({ kind: 'loading' });
+
+  let pending: Promise<Awaited<ReturnType<TradeKeelHostApi['getLiveHealth']>>>;
+  try {
+    pending = api.getLiveHealth();
+  } catch {
+    liveHealthInFlight = false;
+    renderLiveHealthPanel({
+      kind: 'failure',
+      code: 'ipc_internal',
+      read_at: currentUtcSecond(),
+      mode,
+    });
+    return;
+  }
+
+  void pending
+    .then(view => {
+      renderLiveHealthPanel({ kind: 'view', view });
+    })
+    .catch((error: unknown) => {
+      renderLiveHealthPanel({
+        kind: 'failure',
+        code: healthFailureCode(error),
+        read_at: currentUtcSecond(),
+        mode,
+      });
+    })
+    .finally(() => {
+      liveHealthInFlight = false;
+    });
+}
+
+/** 首载：首次交易快照渲染完成（或首次读取最终失败）后只触发一次。 */
+function startLiveHealthOnce(): void {
+  if (liveHealthStarted) {
+    return;
+  }
+  liveHealthStarted = true;
+  loadLiveHealth();
+}
+
+/**
+ * 可见性触发：页面 / 窗口由不可见变可见时再拉一次；有 `IntersectionObserver`
+ * 时同时监听面板再次进入视口。两者都不是轮询，也不订阅任何后端推送。
+ */
+function installLiveHealthVisibilityTrigger(): void {
+  const doc = document as unknown as {
+    addEventListener?: (type: string, listener: () => void) => void;
+    visibilityState?: string;
+  };
+  if (typeof doc.addEventListener === 'function') {
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.visibilityState === 'visible') {
+        loadLiveHealth();
+      }
+    });
+  }
+
+  if (typeof window.IntersectionObserver !== 'function') {
+    return;
+  }
+  let wasVisible = true;
+  const observer = new window.IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && !wasVisible) {
+        wasVisible = true;
+        loadLiveHealth();
+      } else if (!entry.isIntersecting) {
+        wasVisible = false;
+      }
+    }
+  });
+  observer.observe(liveHealthPanelElement);
+}
+
 function bootstrap(): void {
   const api = window.tradeKeelHost;
   if (!api) {
     hostStateNote.textContent = '渲染进程未获得宿主桥（tradeKeelHost 缺失），无法读取宿主状态。';
     setSignalEvidenceStatus('error', '信号记录读取失败：宿主桥缺失');
     renderTimeGatePanel({ loadState: 'error', errorCode: 'ipc_internal', writer: null });
+    renderLiveHealthPanel({
+      kind: 'failure',
+      code: 'ipc_internal',
+      read_at: currentUtcSecond(),
+      mode: null,
+    });
     return;
   }
   hostApi = api;
   timeGateWriter = resolveTimeGateWriter(api);
   renderTimeGatePanel({ loadState: 'loading', writer: timeGateWriter });
+  renderLiveHealthPanel({ kind: 'loading' });
 
   loadSignalEvidence();
+  installLiveHealthVisibilityTrigger();
 
   api.onSnapshot(renderSnapshot);
   void api
@@ -615,6 +753,10 @@ function bootstrap(): void {
 
   tradeRefresh.addEventListener('click', () => {
     void refreshTradeSnapshot();
+  });
+
+  liveHealthRefresh.addEventListener('click', () => {
+    loadLiveHealth();
   });
 
   void refreshTradeSnapshot();

@@ -1,0 +1,22 @@
+# gate 12 — 切片 B 证据脱敏复核
+- 扫描文件数: 54（output/issue-66 全量 + 5 个渲染层/测试文件）
+- 合成凭证 canary 命中: 0（期望 0；值不在日志回显）
+- 凭证形态字面量命中: 0（期望 0）
+- 阳性对照 canary 命中: 1（期望 ≥ 1）
+- 阳性对照凭证字面量命中: 1（期望 ≥ 1）
+- 结论: pass
+
+## 表计数（六业务表 + audit_events；来自 drill:live-health）
+
+| 表 | 演练前 | 演练后 |
+| --- | ---: | ---: |
+| positions | 0 | 0 |
+| orders | 0 | 0 |
+| order_intents | 0 | 0 |
+| fills | 0 | 0 |
+| risk_state | 0 | 0 |
+| trading_accounts | 0 | 0 |
+| audit_events | 0 | 0 |
+
+- 说明: 扫描文件数不含本日志自身（先扫描后落盘）。
+- 结论: pass
