@@ -142,3 +142,19 @@
 | 账户可用余额 | `available_balance` | 当前作用域可用于下单的账户余额，与各桶剩余额度分别检查 | `available`、`day_remaining`、`swing_remaining` | #31、执行契约 §4 |
 | 停机标记 | `halt_flags` | 账户风险停机状态的规范字符串：`none` 或按固定顺序逗号连接的 `daily_stop`、`weekly_stop`、`drawdown_stop` 非空子集；各停机锁独立保留与解除，具体规则见执行契约 §5 | halt_reason、无序/重复的停机码字符串 | #34、执行契约 §5 |
 | 产品授权 | `instrument_authorization` | 某交易作用域对一个基础币和一个产品类别（`spot` / `perp`）新增风险的明确许可；未授权不代表禁止管理已有风险 | 币种白名单、交易品种、产品开关 | #35、执行契约 §8.1 |
+
+---
+
+## 8. 实盘只读健康术语
+
+> **唯一事实源**：`docs/architecture/desktop-ipc-contract.md` §10.7（`live:health` 通道与视图白名单）与 #66 的实现契约（v1 + R2…R11）。本表只固定代码标识与口径，不写实现细节。
+
+| 中文术语 | 英文代码标识（唯一准绳） | 精确业务定义 | 禁止混用的近义词 | 来源（Issue / ADR） |
+| :--- | :--- | :--- | :--- | :--- |
+| 实盘健康等级 | `LiveHealthLevel`（视图字段 `level`） | 实盘只读健康结论的三态：`healthy`（一致且新鲜）、`degraded`（存在部分未知项）、`unknown`（连接/新鲜度/一致性/完整性任一无法确认）；`unknown` **不得**被表述为健康 | 健康状态、ok、状态码 | #66、REQ-T7-03、IPC 契约 §10.7 |
+| 绿色安全 | `green_safety_allowed` | 是否允许显示绿色「安全」的唯一真值（布尔）：缺少成功对账结果或等级非 `healthy` 时一律为假；渲染层不得自行推断 | safe、安全状态、是否可交易 | #66、REQ-T7-03 |
+| 最后成功对账时间 | `last_successful_reconcile_at` | 最近一次成功对账的时刻（ISO 8601 UTC），从未成功过为 `null`；**只代表本次运行内**——不落库、进程重启后不可知，界面须写「本次运行内」口径 | 最后心跳时间、上次同步时间、历史对账时间 | #66、REQ-T7-03 |
+| 是否有成功对账结果 | `has_reconcile_result` | 本次运行内是否至少发生过一次成功对账（布尔）；为假时不得显示绿色「安全」 | 是否已对账、对账标志 | #66、REQ-T7-03 |
+| 健康告警分类 | `LiveHealthAlertView.category` | 告警的四类归属：`connection`（连接类）、`freshness`（新鲜度类）、`consistency`（一致性类）、`completeness`（完整性类）；每条告警须含时刻 | 告警类型、错误类型、reason_code | #66、IPC 契约 §10.7 |
+| 健康数据来源 | `data_source` | 健康数据的来源标记：`synthetic`（本地合成 provider，不联网、不读凭证）或 `adapter`（真实只读交易适配器）；界面必须标注来源，**合成来源下的绿色只代表该来源链路自身健康**，不得表述为真实账户安全 | 数据源类型、provider 名称、实盘标志 | #66、REQ-T7-03 |
+| 账户掩码 | `account_masked` | 账户标识的掩码形态（`acct_` 前缀 + 掩码体）：短标识全掩码，**永不返回明文**，也不得作为可关联主键 | 账户号、账号、account_id | #66、REQ-G-03 |
