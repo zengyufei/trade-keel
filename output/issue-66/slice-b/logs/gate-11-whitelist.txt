@@ -1,14 +1,14 @@
-# gate 11 — 切片 B 白名单 / 禁区核对
+# gate 11 — 切片 B 白名单 / 禁区核对（代码 + 证据提交，干净树实测）
 
 - 基线（切片 A+ 冻结 head）: 793ca567aaefe595c363f497ab22a8ad8f0cf966
 - 基线 tree: e5a7ab16ab69193ec642a3c4a123d711ca9c84d3
-- HEAD: da82c73c135bb61025988c87d3987c1194730e96
-- tree: a96cf87763aa822d697b89b431f1273b71db1702
-- 提交数（793ca56..HEAD）: 1
-- 父链（新→旧）: da82c73 793ca56|
+- 实测 HEAD: c6281c031b5ea7b8a3e166cef7daf5bd8a9c2366
+- tree: eb3cc490239a1a681be4a9a5de6f77f50855dee3
+- 提交数（793ca56..实测 HEAD）: 2（feat + docs/evidence）
+- 父链（新→旧）: c6281c0 da82c73|da82c73 793ca56|
 - merge 提交: 0
 - 工作树 git status --porcelain: 干净（0 行）
-- 上游跟踪: origin/zengyufei/trade-keel-66-live-health（远端 tip=793ca56；本地 HEAD 领先 1；本切片未 push）
+- 上游跟踪: origin/zengyufei/trade-keel-66-live-health（远端 tip=793ca56；本地领先 2；本切片未 push）
 - docs/** diff 行数: 0
 
 ## 变更文件（逐条白名单判定）
@@ -20,6 +20,7 @@
 | OK | apps/desktop/src/renderer/renderer.css |
 | OK | apps/desktop/src/renderer/renderer.ts |
 | OK | apps/desktop/test/renderer-live-health.test.mjs |
+| OK | output/issue-66/slice-b/docs-zero-diff.txt |
 | OK | output/issue-66/slice-b/logs/gate-01-typecheck.txt |
 | OK | output/issue-66/slice-b/logs/gate-02-npm-test.txt |
 | OK | output/issue-66/slice-b/logs/gate-03-scan-credential.txt |
@@ -30,8 +31,11 @@
 | OK | output/issue-66/slice-b/logs/gate-08-evidence-marker.txt |
 | OK | output/issue-66/slice-b/logs/gate-09-drill-live-health.txt |
 | OK | output/issue-66/slice-b/logs/gate-10-build.txt |
+| OK | output/issue-66/slice-b/logs/gate-11-whitelist.txt |
 | OK | output/issue-66/slice-b/logs/gate-12-redaction-tables.txt |
+| OK | output/issue-66/slice-b/logs/gate-summary.json |
 | OK | output/issue-66/slice-b/verification.md |
+| OK | output/issue-66/slice-b/whitelist-numstat.txt |
 
 ## 禁区核对
 
@@ -40,3 +44,4 @@
 - renderer 三文件（追加 / 删除）: 299 / 0
 
 - overall: PASS
+- 说明: 本日志在实测 HEAD 干净树生成；其后提交仅追加本日志更新（仍属 output/issue-66/slice-b/**）。
