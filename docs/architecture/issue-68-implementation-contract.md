@@ -1,11 +1,12 @@
-# #68 实现契约 v1.2 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
+# #68 实现契约 v1.3 —— 崩溃与休眠恢复保持新增风险关闭（REQ-T7-05）
 
-> 状态：**v1.2（已冻结，替代 v1 与 v1.1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
+> 状态：**v1.3（已冻结，替代 v1 与 v1.1 / v1.2）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
 > 基线：`origin/main` = `76e585d2baf7c39aa10dc32f589100b75425b4ba`（#66 收口后），对象 `apps/desktop`（T 系列正式应用）
 > 上游：PMBot #68 准入（`#68 comment 8116624221`）· 前置 #66/#65/#67/#69 均 CLOSED
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.2、v1.3…），不就地编辑本版。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.4、v1.5…），不就地编辑本版。
 > v1.1 相对 v1 的变更：§2 负向断言表述精确化；§8 A-03/A-04 标注各自可证明范围；§12 L-2 挂跟进票 #233；§5 白名单新增 `src/main/trade-session.ts` 一行只读访问器（复用会话既有 `TradeRepository`，不建第二个数据库连接）。实现范围除这一行外不变。
 > v1.2 相对 v1.1 的变更：新增 §5.1 `repository` 访问面复核判据（基线 `76e585d` 实算 38 行 / 4 文件，只判增量、基线命中不判阻断）；实现范围与断言不变。
+> v1.3 相对 v1.2 的变更：§5 / §5.1 / §6 把 `trade-session.ts` 的只读访问器由 `get repository()` 改为 `get recoveryRepository()`。原因：TS 同名字段与 accessor 冲突（`TS2300 Duplicate identifier`），PMBot 在工作区 tsc 探针实测确认；按方案 D 落地——不改私有字段、不绕过 `private`、不加第二数据库连接。实现范围其余与断言 A-01…A-18 / V-01…V-06 不变。
 
 ---
 
@@ -117,7 +118,7 @@
 | `src/main/live-recovery-wiring.ts` | 新增 | 装配：从 `currentScope()` 取 live 会话，按 `${mode}\|${account_id}` 建/缓存 `TradingArmGate`（同 scope 同一实例，scope 变化丢弃旧实例），串联 repository / health invalidate；无会话时返回空操作服务（`handle` 只记日志） |
 | `src/main/live-health-service.ts` | 改（增量） | 新增 `invalidate()`：清 `LiveHealthTracker`（`reset()`）并置「下次读取重新评估」；不改 `view` 输出形状 |
 | `src/main/live-health-wiring.ts` | 改（增量） | 新增 `invalidate()`：丢弃缓存实例（下次读取新建，历史事件流一并重置，属预期） |
-| `src/main/trade-session.ts` | 改（一行） | 只新增只读访问器 `get repository(): TradeRepository`（v1.1 裁定）：复用会话既有 `SqliteDriver` / `TradeRepository`，**不得**在 `index.ts` 另建第二个数据库连接；不改其它逻辑与接口 |
+| `src/main/trade-session.ts` | 改（一行） | 只新增只读访问器 `get recoveryRepository(): TradeRepository { return this.repository; }`（v1.3 裁定）：同名字段与 accessor 在 TS 不成立（TS2300），故访问器**改名**、字段不动；复用会话既有 `SqliteDriver` / `TradeRepository`，**不得**在 `index.ts` 另建第二个数据库连接；不改其它逻辑与接口 |
 | `src/main/index.ts` | 改（接线） | 创建 power 端口、注入 recovery 服务、`subscribe` 一次、`before-quit`/`window-all-closed` 退订 |
 | `test/power-lifecycle-bridge.test.mjs` | 新增 | 端口契约与成对退订 |
 | `test/live-recovery.test.mjs` | 新增 | 领域状态机与判据 |
@@ -153,7 +154,7 @@
 口径（**只判增量，基线命中不判阻断**）：
 1. 基线 38 行 / 4 文件的命中集合**必须保持**：不得删除、不得改写引用形态来规避判据；行号可随本切片改动平移（本切片不触碰前三文件）。
 2. 允许**新增**命中只落在两处：`src/main/live-recovery-service.ts`（经注入的 `repositoryFor` 调 `appendAuditEvent` / `findAuditEventByRequest`、及 `inTransaction()` / `writeTransaction()` 事务判断）与 `src/main/index.ts`（取会话既有 repository 实例并按 `scopeEquals` 校验命名空间）。
-3. `src/main/trade-session.ts` 的新增命中只允许**一行**（`get repository()` 的 `return this.repository;`，该文件合计 19 行）。
+3. `src/main/trade-session.ts` 的新增命中只允许**一行**（`get recoveryRepository()` 的 `return this.repository;`，该文件合计 19 行）；访问器名固定为 `recoveryRepository`，`index.ts` 只用该名访问，不得用类型断言绕过 `private`。被否方案：A 私有字段改名（19 行机械替换）、B 类型断言读私有字段（绕过封装）、C 删 `private` 改公开字段（API 面无用途命名）。
 4. 其它任何文件的新增命中、或新增命中用于读写以外的用途（建第二个 `SqliteDriver` / `TradeRepository`、改 schema、数据迁移、绕过审计）→ **阻断**，停并回契约冲突，不在实现内解释。
 5. 复核命令与实现者自查命令同一口径：`git grep -c '\.repository' HEAD -- apps/desktop/src/main`，按文件计数与上表比对；差异逐条解释。
 6. 既有扫描脚本不得为放行本切片而改动；新 `scan-live-recovery-boundary.mjs` 只扫本切片五个文件（`src/trade/live-recovery.ts`、`src/main/power-lifecycle-bridge.ts`、`src/main/live-recovery-service.ts`、`src/main/live-recovery-wiring.ts`、`scripts/drill-live-recovery.mjs`），不把 `live-health-*` 等既有文件纳入新规则。
@@ -175,7 +176,7 @@ export interface PowerLifecyclePort {
 export interface LiveRecoveryOptions {
   readonly currentScope: () => TradeScope | null;   // 无 live 会话返回 null
   readonly gateFor: (scope: TradeScope) => TradingArmGate;   // 同一 scope 返回同一实例
-  readonly repositoryFor: (scope: TradeScope) => TradeRepository | null;  // 由 index.ts 取当前 TradeSession 的既有 repository（v1.1：经 trade-session 只读访问器，不建第二连接）
+  readonly repositoryFor: (scope: TradeScope) => TradeRepository | null;  // 由 index.ts 取当前 TradeSession 的既有 repository（v1.3：经 trade-session 的 `get recoveryRepository()`，不建第二连接）
   readonly invalidateHealth: () => void;
   readonly log: (message: string) => void;
   readonly now: () => string;
@@ -279,6 +280,6 @@ export interface LiveRecoveryService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.2** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
-- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（262 行 / 26930 字节 / `b879683d…fa3b1`：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）→ v1.2（本版：新增 §5.1 复核判据与基线命中集合 38 行 / 4 文件；实现范围与断言不变）。
-- 版本号规则：v1.1、v1.2… 每次口径变化（裁定、断言、边界、顺序）出一版；实现者遇到未覆盖冲突必须停并回报，不得自行解释。
+- 本文件为 **v1.3** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算，公布后不再编辑；修订出新版本号）。
+- 版本历史：v1（259 行 / 25341 字节 / `f1a57cca…46fe4c`）→ v1.1（262 行 / 26930 字节 / `b879683d…fa3b1`：断言表述与跟进票挂接；白名单新增 `src/main/trade-session.ts` 一行只读访问器，复用既有 repository，不建第二数据库连接）→ v1.2（284 行 / 29462 字节 / `6380e057…0991`：新增 §5.1 复核判据与基线命中集合 38 行 / 4 文件）→ v1.3（本版：同名字段与 accessor 的 TS2300 冲突，访问器改名 `recoveryRepository`，字段不动；实现范围其余与断言不变）。
+- 版本号规则：v1.4、v1.5… 每次口径变化（裁定、断言、边界、顺序）出一版；实现者遇到未覆盖冲突必须停并回报，不得自行解释。
