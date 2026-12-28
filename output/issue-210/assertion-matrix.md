@@ -1,7 +1,7 @@
 # #210 断言矩阵（AUD-01…AUD-13 ↔ 用例 ↔ 票面 AC）
 
 - 唯一测试文件：`apps/desktop/test/trade-issue-210-managed-hosting-audit.test.mjs`
-- 契约：v1.2（sha256 `83fac36a…22f9`）；判据见契约 §5。
+- 契约：v1.3（153 行 / 19692 字节 / sha256 `572c8096…7353`）；判据见契约 §5。
 - 用例名与 `logs/AUD-NN.log` 一一对应；AUD-11 按契约三子例拆为 ①②③。
 
 | 编号 | 用例名 | 契约 §5 判据要点 | 票面 AC（契约 §11） | 日志 |

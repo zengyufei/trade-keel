@@ -6,7 +6,7 @@
 | 契约 | `docs/architecture/issue-210-implementation-contract.md` **v1.3**（2026-12-28） |
 | 契约读数 | 153 行 / 19692 字节 / sha256 `572c809687ad80483768940c203c4817f7591903e4a745ce16f8dc4d847f7353`（实测核对） |
 | 契约合入 | PR #255，merge commit `cedd9e89f9bfa5508e55a0708e216b41b8eee3a4` |
-| BASE | `b3acc3d7d6230f309772f63b9c08da99d3e3b7fe`（开工时 `origin/main`；`git merge-base origin/main HEAD` 同值，且 `b3acc3d…` 是其祖先，rc 0） |
+| BASE | BASE = 开工时 `origin/main`（`b3acc3d`）；冻结时 `M = git merge-base origin/main HEAD` = `cedd9e8`（切片已并入 main）；`b3acc3d` 为 `M` 的祖先（`git merge-base --is-ancestor` rc 0） |
 | 唯一测试文件 | `apps/desktop/test/trade-issue-210-managed-hosting-audit.test.mjs` |
 | 证据目录 | 本目录 |
 

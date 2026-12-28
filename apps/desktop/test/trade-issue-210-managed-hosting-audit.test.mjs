@@ -1,8 +1,8 @@
 /**
  * #210 托管启停审计断言（REQ-T2-14 遗留 G3）验收：AUD-01…AUD-13。
  *
- * 契约：`docs/architecture/issue-210-implementation-contract.md` v1.2
- * （151 行 / 18043 字节 / sha256 `83fac36ac9f5f1ae5f87f9046cd787247ea192a79f0c5a02090da61d986f22f9`）。
+ * 契约：`docs/architecture/issue-210-implementation-contract.md` v1.3
+ * （153 行 / 19692 字节 / sha256 `572c809687ad80483768940c203c4817f7591903e4a745ce16f8dc4d847f7353`）。
  *
  * 全部为本地临时 SQLite + 合成数据 + 测试替身端口：零真实网络、零真实凭证、零真实写。
  * 只从 `../dist/**` 导入（仓库既有约定）；无 `.skip` / `.only`。
