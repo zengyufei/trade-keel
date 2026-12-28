@@ -11,6 +11,8 @@
 | CHR-05 | 成功路径零变化：`config.change`、`host.toggle/managed_hosting`、`host.toggle/trading_arm_gate` 两入口写入后字段与回读一致 | `CHR-05 成功路径零变化：config.change / host.toggle(managed_hosting) / host.toggle(trading_arm_gate) 两入口回读一致` | 3 | pass 1（用例内 3 组） |
 | CHR-06 | 全量回归与门禁读数 | 门禁（非 `node --test` 用例） | — | `npm test` 1288/1288；typecheck/build/scan:* rc 0（`logs/`） |
 
+CHR-01 的 `occurred_at` 子例：其控制字符由 `assertAuditEventRequired` 的 `Date.parse` 先拒（早层，同一错误码与 `detail.field`、零写）；本子例不证明字符规则覆盖该字段，合法 ISO 形态不可能含控制字符。
+
 ## 与变异的对应
 
 | 变异 | CHR-01 | CHR-01b | CHR-02 | CHR-02b | CHR-03 | CHR-04 | CHR-05 |
@@ -18,4 +20,4 @@
 | A：摘两处调用 | 红 | 绿 | 红 | 绿 | 红 | 红 | 绿 |
 | B：只摘强入口 | 红 | 绿 | 绿 | 绿 | 红 | 红 | 绿 |
 
-CHR-01b / CHR-02b / CHR-05 不依赖新规则，故两变异下均绿，证明结构性子例与成功路径独立。CHR-04 未在契约 §8 显式列出，但它同样依赖新规则，因此与 CHR-01/02/03 同步转红。
+CHR-01b / CHR-02b / CHR-05 不依赖新规则，故两变异下均绿，证明结构性子例与成功路径独立。CHR-04 未在契约 §8 显式列出，但它同样依赖新规则，因此与 CHR-01/02/03 同步转红。`occurred_at` 子例在变异 A 下仍由 `Date.parse` 早层拒写（CHR-01 整体转红来自其余 7 字段）。

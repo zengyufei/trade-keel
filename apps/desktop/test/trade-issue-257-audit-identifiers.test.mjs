@@ -110,6 +110,8 @@ test('CHR-01 强入口 8 字段各注入换行 → trade_invalid_argument + deta
   const { driver, repository } = makeDatabase();
   for (const field of CHECKED_FIELDS) {
     const before = countRows(driver);
+    // `occurred_at` 的控制字符由 `assertAuditEventRequired` 的 `Date.parse` 先拒（早层，同一错误码与 `detail.field`、零写）；
+    // 本子例不证明字符规则覆盖该字段，合法 ISO 形态不可能含控制字符。
     assert.throws(
       () => repository.appendAuditEvent(SCOPE, domainEvent({ [field]: `${domainEvent()[field] ?? 'x'}\n` })),
       error => assertFieldError(error, 'trade_invalid_argument', field),
