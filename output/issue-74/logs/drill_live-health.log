@@ -62,5 +62,5 @@
 ## 结论
 - 十个场景全部通过；事件流上限 100 生效；业务表与 audit_events 0 → 0
 - 证据文件对凭证 canary 与凭证形态字面量零命中
-(node:45261) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:39747) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)

@@ -8,8 +8,8 @@
 | 项 | 值 |
 | :--- | :--- |
 | 切片基线 | `dd7bc4ed23f68ec671d6a358a2354d8121716608`（tree `4c3047ffd512a982013a0a3c0c8c6f6e24d31f31`） |
-| 契约 | `docs/architecture/issue-74-implementation-contract.md` v1.2（233 行 / 30124 字节 / sha256 `51d33c8778ef0912fcb8a2f9cea94ba93a77a768aefab6f9cd4a8855814583d4`） |
-| 测试基线 | `npm test` 1177（本票新增 33 → 1210） |
+| 契约 | `docs/architecture/issue-74-implementation-contract.md` v1.3（235 行 / 32363 字节 / sha256 `d28ad279398e8eebede97ee0cc5bee452c2ecdc4e2481040fd303f412fe86b15`）；入档方式：doc-only PR #249，merge commit `3eacba64f4e289347ae4d0f1e15401aa96e32723` 已入 main |
+| 测试基线 | `npm test` 1177（本票新增 33 → 1210；合流 #72（PR #247）后 1236 = 1210 + 26） |
 
 ## 改动面（仅白名单）
 
@@ -26,7 +26,7 @@
 `src/preload`、`apps/desktop/scripts`、`package.json`、`docs/**`、`contracts/**`、既有测试、
 `src/trade/live-safety.ts`、`src/main/live-safety-service.ts`、`src/trade/recovery.ts` 等。
 
-## 关键口径落实（v1.2）
+## 关键口径落实（v1.3）
 
 ### 1. `database` 端口（§6）
 
@@ -100,7 +100,7 @@
 | 门禁 | rc | 日志 |
 | :--- | :--- | :--- |
 | `npm run typecheck` | 0 | `logs/typecheck.log` |
-| `npm test` | 0 | `logs/test.log`（`tests 1210 / pass 1210 / fail 0 / skipped 0`） |
+| `npm test` | 0 | `logs/test.log`（`tests 1236 / pass 1236 / fail 0 / skipped 0`） |
 | `npm run scan:credential` | 0 | `logs/scan_credential.log` |
 | `npm run scan:live` | 0 | `logs/scan_live.log` |
 | `npm run scan:safety` | 0 | `logs/scan_safety.log` |
@@ -118,9 +118,9 @@
 ## 已知偏差 / 说明
 
 1. **对账行 payload 无 `kind`**（偏差 1，保留）：契约 §7 表写 `{kind:'managed_reconcile', status}`，
-   v1.2 裁定要求复用 #67 `LiveSafetyService.recordReconcile` 既有口径（payload 为
+   v1.3 裁定要求复用 #67 `LiveSafetyService.recordReconcile` 既有口径（payload 为
    `{status, reference}`）。实现按裁定复用，未改 #67 文件；MH-07 对账行的 `payload.kind`
-   因此不成立，改为断言其既有字段与无账户明文。§7 表措辞属 v1.2 已知不一致。
+   因此不成立，改为断言其既有字段与无账户明文。§7 表措辞属 v1.3 已知不一致。
 2. **`risk_state` 行 `entity_id` 含账户明文**（偏差 2，裁定要求记为已知限制）：沿用既有
    `writeRiskChanges` 的 `<mode>:<account_id>` 未掩码格式（本票禁区，禁改既有写入器），
    另行开票处理。MH-07 的「四列无账户明文」扫描覆盖本票作者的四类托管审计行
@@ -132,12 +132,12 @@
 4. **`resume` 上下文不带读时版本号**（偏差 4，裁定要求记为已知限制）：`ManagedResumeContext`
    未携带读时版本号；调用方读完观测到调用 `resume` 之间若发生「不落旗标的急停」，本服务
    无法识别。`resume` 以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）；若 #224
-   需要该语义，由 ArchBot 出 v1.3 扩上下文。
+   需要该语义，由 ArchBot 出后续版本扩上下文。
 5. **Q-74-2**：撤单 `confirmed` 仅在测试替身可写通道成立；真实适配器属 owner 授权后项，本票不建。
 6. 未新增 `TradeError` 稳定码与 `reason_code`；`LATEST_SCHEMA_VERSION` 未变（仍为 7）。
 7. **重放返回的已知限制**（R-74-3 记录）：`replayOutcome` 的 `protection_orders` 恒为 0；
    `audit_event_ids` 顺序与首次可能不同（集合与主 `audit_event_id` 相同）。两者不影响状态与幂等；
-   修正 `protection_orders` 需 v1.3 扩展审计 payload。
+   修正 `protection_orders` 需后续版本扩展审计 payload。
 8. **ReviewBot 非阻断项 2（记录，本提交不改）**：`resume` 对 history 中其它科目的同 `request_id`
    不拒绝（只查 `host.toggle`）；当前由 `host.toggle` 分域与实时旗标重评估兜底，后续如需拒绝由 ArchBot 裁定。
 9. 本票未 push、未开 PR、未合并、未关闭 issue；#67 侧跨服务重放不在本票范围。

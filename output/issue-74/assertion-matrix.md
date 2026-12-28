@@ -93,7 +93,7 @@
 | 恢复被拒 | **零审计** | MH-05（5 子案例断言 `audits.length === 0`） |
 | 对账结论 | 仅由 #67 `recordReconcile` 写（一次执行 → 一条） | MH-07（resume 前后 `live_reconcile` 计数恒为 1） |
 
-## 4. 禁止路径 0 diff（实测）
+## 4. 禁止路径 0 diff（实测；下列 `dd7bc4ed..HEAD` 为合流前历史读数，合流后判据见本节末）
 
 ```text
 $ git diff --name-status dd7bc4ed23f68ec671d6a358a2354d8121716608..HEAD
@@ -125,7 +125,7 @@ A  output/issue-74/logs/*.log
 | 门禁 | rc | 关键读数 |
 | :--- | :--- | :--- |
 | `typecheck` | 0 | 无输出 |
-| `test` | 0 | `tests 1210 / pass 1210 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
+| `test` | 0 | `tests 1236 / pass 1236 / fail 0 / skipped 0`；`scan:ipc`/`scan:storage`/`scan:trade` 0 违规 |
 | `scan:credential` | 0 | 见日志 |
 | `scan:live` | 0 | 见日志 |
 | `scan:safety` | 0 | 见日志 |
@@ -138,20 +138,20 @@ A  output/issue-74/logs/*.log
 | `drill:recovery` | 0 | 见日志 |
 | `build` | 0 | `bundled: dist/preload/preload.js, dist/renderer/renderer.js` |
 
-基线：1177 → 1210（新增 33 = MH 26 + R-74-1 5 + R-74-2 2），未写死。
+计数：基线 1177；本票新增 33（MH 26 + R-74-1 5 + R-74-2 2）→ 1210；合流 #72（PR #247）后 1236 = 1210 + 26。
 
 ## 6. 未验证 / 已知限制
 
 - 真实 OKX 写适配器与凭证（Q-74-2）：本票只用 `DisabledExchangeTransport` 与测试替身，
   `confirmed` 仅在替身成立。
 - Electron 实窗口、启停入口/状态机/UI（#224）、断线即停机口径（Q-74-1 / #233）。
-- 契约 §7 对账行 `payload.kind` 与既有 #67 口径不一致，按 v1.2 裁定复用 #67（详见 README §已知偏差）。
+- 契约 §7 对账行 `payload.kind` 与既有 #67 口径不一致，按 v1.3 裁定复用 #67（详见 README §已知偏差）。
 - `risk_state` 旗标行 `entity_id` 含账户明文（既有 `writeRiskChanges` 写死、本票禁区），另行开票；
   MH-07 明文扫描仅覆盖本票作者的四类行。
 - 人工急停为直接 `gate.disarm()`，写 §7 口径 `host.toggle(kind='managed_halt', trigger='manual_estop')`，
   与 #67 `toggleHalt` 并行，两处 disarm 语义等价。
 - `resume` 的 `ManagedResumeContext` 未带读时版本号：读完观测到调用 resume 之间发生「不落旗标的急停」
-  无法识别；以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）。如需该语义由 ArchBot 出 v1.3 扩上下文。
+  无法识别；以实时读 `risk_state` 旗标重评估兜底（非 `none` 即拒绝）。如需该语义由 ArchBot 出后续版本扩上下文。
 - #67 侧跨服务重放不在本票范围。
 - ReviewBot 非阻断项 2（仅记录，本提交不改）：`resume` 对 history 中其它科目的同 `request_id` 不拒绝
   （只查 `host.toggle`）；当前由 `host.toggle` 分域与实时旗标重评估兜底。
