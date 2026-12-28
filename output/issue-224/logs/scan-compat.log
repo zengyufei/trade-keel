@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 scan:compat
+> node scripts/scan-account-mode-compat-boundary.mjs
+
 # account mode compatibility boundary scan
 
 - scanned source files: 3

@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 evidence:marker
+> node scripts/marker-check.mjs
+
 # 合成标记脱敏链路取证
 
 - 标记环境变量名：TK_TEST_SECRET_MARKER

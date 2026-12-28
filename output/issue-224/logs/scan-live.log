@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 scan:live
+> node scripts/scan-live-readonly-boundary.mjs
+
 # live readonly boundary scan
 
 - scanned live files: 6

@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 drill:live-safety
+> node scripts/drill-live-safety.mjs
+
 # drill-live-safety
 
 - scope: live:acct_drill_live

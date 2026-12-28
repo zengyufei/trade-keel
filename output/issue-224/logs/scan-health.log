@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 scan:health
+> node scripts/scan-live-health-boundary.mjs
+
 # live health boundary scan
 
 - scanned domain source files: 3

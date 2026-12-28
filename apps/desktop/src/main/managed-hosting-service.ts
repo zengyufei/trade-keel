@@ -1,5 +1,5 @@
 /**
- * #224 主进程编排：托管启停入口与状态机（契约 v1 §4 B / §6 / §7）。
+ * #224 主进程编排：托管启停入口与状态机（契约 v1.1 §4 B / §6 / §7）。
  *
  * 只做**编排**：零写校验（#72 `validateEnablement` + #71 `resolve()` + 状态判定）→
  * 调既有服务（#72 `consume` / #74 `applyHalt` / #74 `resume`）→ 自写一条状态转换审计 →
@@ -16,6 +16,7 @@
  */
 
 import { TradeError } from '../trade/errors';
+import { ManagedConfigStore, type TradeTransactionalPort } from '../trade/index';
 import {
   isManagedHostingState,
   nextManagedHostingState,
@@ -44,7 +45,6 @@ const ENTITY_TYPE = 'managed_hosting';
 /** 幂等查重与 #72 消费行读取使用的既有科目。 */
 const CONFIG_ACTION = 'config.change';
 const CONFIRMATION_ENTITY_TYPE = 'managed_config_confirmation';
-const CONSUME_KIND = 'managed_confirmation_consume';
 
 /** 领域拒绝原因（不抛、不落 `reason_code`）。 */
 export const MANAGED_HOSTING_REJECTIONS = [
@@ -85,6 +85,8 @@ export interface ManagedOwnerResolver {
 export interface ManagedHostingServiceOptions {
   /** scope 绑定 live：审计读写 + 幂等查重。 */
   readonly repository: TradeRepository;
+  /** 供 `ManagedConfigStore` 直读当前配置（只读；本服务不写 SQL）。 */
+  readonly db: TradeTransactionalPort;
   /** #72：`validateEnablement` / `consume`。 */
   readonly config: ManagedConfigService;
   /** #74：`applyHalt` / `resume`。 */
@@ -192,26 +194,22 @@ export class ManagedHostingService {
       };
     }
 
-    // #72 幂等信号：同 request_id 已消费成功（例如转换行写失败后重试）→ 不可再用。
-    const consumePrior = this.findConsumePrior(input.request_id);
-    if (consumePrior !== undefined && this.payloadKind(consumePrior) === CONSUME_KIND) {
-      return this.enableRejected('managed_confirmation_unavailable');
-    }
-
+    // 校验顺序固定（v1.1 §6）：①配置完整性 → ②二次确认 → ③所有者 → ④状态。
     const at = input.occurred_at;
     const validation = this.options.config.validateEnablement(this.scope, at);
     if (!validation.config_complete) {
       return this.enableRejected('managed_config_incomplete');
     }
     if (!validation.confirmation_valid) {
-      // 已启用后的再次启用：确认已被当前启用消费 → 不可用（EN-07）；其余无效原因按 #72 原样拒绝。
-      if (validation.confirmation_reason === 'consumed' && this.hostingState === 'enabled') {
-        return this.enableRejected('managed_confirmation_unavailable');
-      }
-      return this.enableRejected('managed_confirmation_invalid');
+      // `consumed` 与 #72 `consume` 同因（任何状态一致）；其余无效原因按 #72 原样拒绝。
+      return this.enableRejected(
+        validation.confirmation_reason === 'consumed'
+          ? 'managed_confirmation_unavailable'
+          : 'managed_confirmation_invalid',
+      );
     }
 
-    // #71 唯一判定：只调用并比较，不自建第二套规则。
+    // #71 唯一判定：只调用并比较，不自建第二套规则；配置经 `ManagedConfigStore.read()` 直读。
     const owner = this.options.owner.resolve();
     const strategy = this.currentConfigStrategy();
     if (owner === 'none' || strategy === null || owner !== strategy) {
@@ -538,19 +536,13 @@ export class ManagedHostingService {
   // ---------------------------------------------------------- 只读辅助
 
   /**
-   * 当前配置的 `strategy`：取最近一条 `managed_config` 审计的 `after_state.strategy`。
+   * 当前配置的 `strategy`：经 `ManagedConfigStore.read()` 直读（只读，不写 SQL）。
    *
-   * #72 未暴露配置只读 getter，且本票禁改 #72；配置写入与审计同事务落库，
-   * 故该值即当前配置值。读不到按 `null` 处理（fail-closed → `managed_owner_conflict`）。
+   * 缺行按 `null` 处理（fail-closed → `managed_owner_conflict`）。
    */
   private currentConfigStrategy(): string | null {
-    const events = this.repository.listAuditEvents(this.scope, {
-      entity_type: 'managed_config',
-      limit: 1000,
-    });
-    const last = events[events.length - 1];
-    if (last === undefined) return null;
-    return stringOrNull(parseJsonObject(last.after_state)?.strategy);
+    const record = new ManagedConfigStore(this.options.db, this.scope).read();
+    return record?.strategy ?? null;
   }
 
   private recoveryReason(value: string | null): RecoveryGateReasonCode | null {

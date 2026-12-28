@@ -12,12 +12,12 @@
 | ST-05 | 纯函数零 IO、只 import 同目录相对模块 | `ST-05`：源码 import 规格全部 `./`；禁词（node/storage/main/electron/Date/timer/fetch）0 命中；无对象构造 |
 | ST-06 | 状态只以常量集合取值 | `ST-06`：转换表 from/to ∈ 常量集合；源码状态字面量均来自常量 |
 | EN-01 | 配置缺任一字段 → incomplete，`missing` 只含字段名，零写 | `EN-01`：strategy/whitelist/budget/leverage/on_disconnect 五案例；均零写、consume 0 次 |
-| EN-02 | 确认缺失/过期/digest 不一致/已消费/已撤销 → invalid，零写 | `EN-02`：五案例逐一；`tableCounts` 前后相等、consume 调用数不变 |
+| EN-02 | 确认缺失/过期/digest 不一致/已撤销 → invalid；已消费 → unavailable（任何状态一致），零写 | `EN-02`：五案例逐一按 v1.1 期望（`consumed` → `managed_confirmation_unavailable`，其余 → `managed_confirmation_invalid`）；`tableCounts` 前后相等、consume 调用数不变 |
 | EN-03 | `resolve()='none'` 或与配置 strategy 不一致 → owner conflict，零写 | `EN-03`：owner=none 与 strategy_b vs owner_a 两案例；零写 |
-| EN-04 | 状态非 disabled（四种）→ state conflict，不调 consume，零写 | `EN-04`：enabled/stopped/estop/pending_recovery 四案例；均带新确认，consume 计数不变 |
+| EN-04 | 状态非 disabled（四种）且确认有效 → state conflict，不调 consume，零写 | `EN-04`：enabled/stopped/estop/pending_recovery 四案例；先 `confirm()` 保证确认有效，consume 计数不变，先命中④状态 |
 | EN-05 | 成功：consume 先于转换行、恰 2 行、enabled、闸门 disarmed、两 event_id | `EN-05`：审计 +2；rowid 断言 consume < toggle；`gate.isArmed=false`；event_id 两值非空 |
 | EN-06 | 同 request 重放 duplicate；kind 不符 duplicate_id | `EN-06`：重放零新增、consume 1 次；`disable` 复用 request → `trade_duplicate_id`、状态/行数不变 |
-| EN-07 | 成功后新 request 再启用 → confirmation unavailable，零写 | `EN-07`：状态 enabled + 已消费确认 → `managed_confirmation_unavailable`，零写 |
+| EN-07 | 已消费（任意状态、任意 request_id）→ unavailable；enabled + 有效确认 → state conflict，零写 | `EN-07`：成功启用后新 request → `managed_confirmation_unavailable`；再 `confirm()` 后新 request → `managed_hosting_state_conflict`；两段均零写、不调 consume |
 | EN-08 | consume 审计失败 → 回滚、抛错、disabled、0 行；同 request 重试成功 | `EN-08`：注入 append 失败一次；`consumed_at` 仍 null、审计 0 新增；重试 +2 行 |
 | EN-09 | 转换行审计失败（consume 已成功）→ 抛错、disabled；同 request → unavailable | `EN-09`：注入 managed_hosting append 失败；consume 行 1、转换 0；重试 0 新增 |
 | EN-10 | 所有拒绝路径业务表/审计行数不变 | `EN-10`：六类拒绝（配置/确认/owner/状态×2/resume）；`tableCounts`（含 WHITELIST/确认/订单）前后相等 |
@@ -33,7 +33,7 @@
 | AU-01 | 只用 host.toggle/managed_hosting/5 kind；无新 action/表、schema 不变 | `AU-01`：全生命周期审计行逐条；5 kind 集合相等；`LATEST_SCHEMA_VERSION=8`、`MIGRATIONS=8`；源文件无建表/迁移字样 |
 | AU-02 | entity_id 脱敏；无 account 明文/凭证键名/绝对路径 | `AU-02`：逐行扫描 entity_id/before/after/payload；账户明文、`apiKey`/`secretKey`/`passphrase`/`SYNTHETIC_ONLY`、`/` 均 0 命中 |
 | AU-03 | IPC 13 通道、无托管通道；renderer/preload 0 命中；main 无 arm 调用 | `AU-03`：通道数/命名；两目录文本扫描；`src/main` `.arm(` 计数 0；renderer/preload 相对 merge-base 0 diff；live 视图断言文件未改 |
-| AU-04 | BASE 为 merge-base 祖先；§9 禁止路径 0 diff、工作区干净 | `AU-04`：`merge-base --is-ancestor 09fd3a9 M` 通过；§9 全部路径 `git diff` 与 `git status --porcelain` 为空 |
+| AU-04 | 基线为 merge-base 祖先；§9 禁止路径 0 diff、工作区干净 | `AU-04`：`merge-base --is-ancestor 3764469 M` 通过；§9 全部路径 `git diff M..HEAD` 与 `git status --porcelain` 为空 |
 | AU-05 | audit-hooks 转换表与代码常量一一对应 | `AU-05`：文档表行数 = 5 = `MANAGED_HOSTING_AUDIT_KINDS` 长度；kind 集合相等；声明不新增 action/不写新表/schema 不变；另列 #74 行 |
 
 负向用例覆盖：EN-01/02/03/04/07/09、HL-06/08、ST-03/04、AU-03、EN-10（零写）均已在上表用例内。

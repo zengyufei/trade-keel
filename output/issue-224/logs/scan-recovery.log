@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 scan:recovery
+> node scripts/scan-live-recovery-boundary.mjs
+
 # live recovery boundary scan
 
 - scanned source files: 5

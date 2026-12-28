@@ -49,7 +49,7 @@ import {
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_ROOT = path.join(PROJECT_ROOT, 'src');
-const CONTRACT_BASE = '09fd3a989be12ee323b7dc292d00899341587974';
+const CONTRACT_BASE = '3764469cbde8ad9ab1b91b575f718715b4aa31c3';
 
 /** 配置写入/确认时刻（上海 2026-12-27 08:00）。 */
 const CONFIG_NOW = '2026-12-27T00:00:00.000Z';
@@ -370,6 +370,7 @@ function createHarness(options = {}) {
   const hostingRepository = options.hostingRepository ?? repository;
   const hosting = new ManagedHostingService({
     repository: hostingRepository,
+    db: driver,
     config,
     halt: haltFacade,
     owner,
@@ -655,10 +656,11 @@ test('EN-01 配置缺任一字段 → managed_config_incomplete，missing 只含
   }
 });
 
-test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → managed_confirmation_invalid，零写', () => {
+test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → invalid 或 unavailable，零写', () => {
   const cases = [
     {
       name: '缺失',
+      expected: 'managed_confirmation_invalid',
       setup: h => {
         h.writeConfig();
         h.driver.run(`DELETE FROM managed_config_confirmation WHERE mode = ? AND account_id = ?`, [h.scope.mode, h.scope.account_id]);
@@ -666,12 +668,14 @@ test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → managed
     },
     {
       name: '过期',
+      expected: 'managed_confirmation_invalid',
       setup: h => {
         h.writeConfig('strategy_a', '2026-12-27T01:00:00Z');
       },
     },
     {
       name: 'digest 不一致',
+      expected: 'managed_confirmation_invalid',
       setup: h => {
         h.writeConfig();
         h.driver.run(`UPDATE managed_config SET leverage = '2' WHERE mode = ? AND account_id = ?`, [h.scope.mode, h.scope.account_id]);
@@ -679,6 +683,7 @@ test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → managed
     },
     {
       name: '已消费',
+      expected: 'managed_confirmation_unavailable',
       setup: h => {
         h.writeConfig();
         const consumed = h.config.consume({ actor: ACTOR, request_id: 'en-02-direct-consume', occurred_at: CONFIG_NOW });
@@ -687,6 +692,7 @@ test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → managed
     },
     {
       name: '已撤销',
+      expected: 'managed_confirmation_invalid',
       setup: h => {
         h.writeConfig();
         h.config.revoke({ actor: ACTOR, request_id: 'en-02-revoke', occurred_at: CONFIG_NOW });
@@ -700,7 +706,7 @@ test('EN-02 确认缺失/过期/digest 不一致/已消费/已撤销 → managed
     const consumeBefore = h.consumeCalls;
     const outcome = h.hosting.enable(h.ctx(`en-02-${index + 1}`));
     assert.equal(outcome.ok, false, entry.name);
-    assert.equal(outcome.reason, 'managed_confirmation_invalid', entry.name);
+    assert.equal(outcome.reason, entry.expected, entry.name);
     assert.equal(h.consumeCalls, consumeBefore, `${entry.name}：拒绝不得调 consume`);
     assert.deepEqual(h.tableCounts(), before, `${entry.name}：零写`);
     h.driver.close();
@@ -736,7 +742,7 @@ test('EN-03 resolve()=none 或与配置 strategy 不一致 → managed_owner_con
   }
 });
 
-test('EN-04 状态非 disabled（四种）→ managed_hosting_state_conflict，不调 consume，零写', async () => {
+test('EN-04 状态非 disabled（四种）且确认有效 → managed_hosting_state_conflict，不调 consume，零写', async () => {
   const cases = [
     {
       name: 'enabled',
@@ -849,7 +855,7 @@ test('EN-06 同 request_id 重放 duplicate=true 零新增；kind 不符抛 trad
   assert.deepEqual(h.tableCounts(), before, '跨类拒绝零写');
 });
 
-test('EN-07 成功后新 request_id 再启用（确认已消费）→ managed_confirmation_unavailable，零写', () => {
+test('EN-07 确认已消费（任意状态、任意 request_id）→ unavailable；enabled + 有效确认 → state_conflict', () => {
   const h = createHarness();
   h.writeConfig();
   assert.equal(h.hosting.enable(h.ctx('en-07-first')).ok, true);
@@ -862,6 +868,17 @@ test('EN-07 成功后新 request_id 再启用（确认已消费）→ managed_co
   assert.equal(outcome.state, 'enabled');
   assert.equal(h.consumeCalls, consumeBefore, '拒绝不得调 consume');
   assert.deepEqual(h.tableCounts(), before, '零写');
+
+  // 有效确认 + enabled：先命中④状态（与 EN-04 同因）。
+  h.confirm();
+  const validBefore = h.tableCounts();
+  const validConsumeBefore = h.consumeCalls;
+  const valid = h.hosting.enable(h.ctx('en-07-third'));
+  assert.equal(valid.ok, false);
+  assert.equal(valid.reason, 'managed_hosting_state_conflict');
+  assert.equal(valid.state, 'enabled');
+  assert.equal(h.consumeCalls, validConsumeBefore, '状态冲突不得调 consume');
+  assert.deepEqual(h.tableCounts(), validBefore, '状态冲突零写');
 });
 
 test('EN-08 注入 consume 审计失败 → 回滚、抛错、状态 disabled、0 行；同 request 重试成功', () => {
@@ -886,6 +903,7 @@ test('EN-08 注入 consume 审计失败 → 回滚、抛错、状态 disabled、
   });
   const hosting = new ManagedHostingService({
     repository: h.repository,
+    db: h.driver,
     config: flakyConfig,
     halt: h.haltFacade,
     owner: h.owner,
@@ -930,6 +948,7 @@ test('EN-09 注入转换行审计失败（consume 已成功）→ 抛错、状�
   });
   const hosting = new ManagedHostingService({
     repository: flakyHostingRepository,
+    db: h.driver,
     config: h.config,
     halt: h.haltFacade,
     owner: h.owner,
@@ -1439,6 +1458,7 @@ test('HL-09 #74 注入异常 → 状态不变、抛错、本服务 0 行；同 r
   });
   const secondHosting = new ManagedHostingService({
     repository: flakyRepository,
+    db: second.driver,
     config: second.config,
     halt: second.haltFacade,
     owner: second.owner,

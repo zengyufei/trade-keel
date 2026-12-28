@@ -1,3 +1,7 @@
+
+> trade-keel-desktop@0.1.0 scan:safety
+> node scripts/scan-live-safety-boundary.mjs
+
 # live safety boundary scan
 
 - scanned source files: 3

@@ -1,6 +1,6 @@
 # #224 审计挂点清单（供 #210 消费）
 
-> 契约：`docs/architecture/issue-224-implementation-contract.md` v1 §7。
+> 契约：`docs/architecture/issue-224-implementation-contract.md` v1.1 §7。
 > 本票**不新增 action、不写新表、不改迁移**：只复用既有 `host.toggle` action 与既有六值 action 集合，
 > `entity_type` 只新增取值 `managed_hosting`，`payload.kind` 只用下面 5 个常量。
 > `LATEST_SCHEMA_VERSION` 保持 8（#72 后基线），本票零迁移。
