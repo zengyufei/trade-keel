@@ -756,3 +756,19 @@ export {
   type ManagedHaltStatus,
   type ManagedHaltTrigger,
 } from './managed-halt';
+
+// #224：托管启停五态状态机与转换表（纯函数）。
+export {
+  MANAGED_HOSTING_AUDIT_KINDS,
+  MANAGED_HOSTING_EVENTS,
+  MANAGED_HOSTING_STATES,
+  MANAGED_HOSTING_STATE_CONFLICT,
+  MANAGED_HOSTING_TRANSITIONS,
+  isManagedHostingEvent,
+  isManagedHostingState,
+  nextManagedHostingState,
+  type ManagedHostingAuditKind,
+  type ManagedHostingEvent,
+  type ManagedHostingState,
+  type ManagedHostingTransition,
+} from './managed-hosting';
