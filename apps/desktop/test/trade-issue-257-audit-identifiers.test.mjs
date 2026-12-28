@@ -166,6 +166,7 @@ test('CHR-02 弱入口 8 字段各注入换行 → storage_invalid_argument + de
 test('CHR-02b 弱入口 account_id 含换行 → storage_invalid_argument + 仅 account_id_length + 零写', () => {
   const { driver, store } = makeDatabase();
   const before = countRows(driver);
+  // account_id 含换行：弱入口 `assertAccountId` 早层即拒，进不到本规则。
   assert.throws(
     () => store.appendAuditEvent(storageEvent({ account_id: 'acct_issue257\n' })),
     error => {

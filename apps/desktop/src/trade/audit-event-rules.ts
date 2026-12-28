@@ -96,12 +96,6 @@ export function assertAuditEventIdentifiers(
   }
 }
 
-/** 单个受检标识：字段名（与 `audit_events` 表列名一致）+ 待检值。 */
-export interface AuditIdentifierEntry {
-  readonly field: string;
-  readonly value: string | null | undefined;
-}
-
 /**
  * 标识字符校验：C0 控制字符与 DEL 一律拒写（#257 · Q-210-5 · 甲方）。
  *
