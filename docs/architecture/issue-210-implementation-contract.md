@@ -1,11 +1,11 @@
-# #210 实现契约 v1.2：托管启停审计（REQ-T2-14 遗留 G3）
+# #210 实现契约 v1.3：托管启停审计（REQ-T2-14 遗留 G3）
 
 | 项 | 值 |
 |---|---|
 | 票 | trade-keel #210（Milestone T8，`ready-for-agent`） |
 | 需求 | REQ-T2-14 遗留 G3；功能归属 FN-11.2 审计日志 |
 | 前置 | #224（已合入 main，PR #252 → `097b5c5`）；口径对齐 #74 |
-| 版本 | **v1.2（2026-12-28）**，替代 v1.1（sha256 `90e9b805…d262`，作废）与 v1（sha256 `210ca418…a35e`，作废） |
+| 版本 | **v1.3（2026-12-28）**，替代 v1.2（sha256 `83fac36a…f22f9`，作废）、v1.1（`90e9b805…d262`，作废）、v1（`210ca418…a35e`，作废） |
 | 范围裁定 | PMBot 2026-12-28：**收缩**为「补校验 + 补断言 + 证据包 + 文档更正」（#210 comment 8138886660） |
 | 入口形态 | 沿用 owner 对 #224 的裁定**乙**：主进程服务入口 + 状态机，零 IPC/UI；不新增审计查询面 |
 | 分流 | 实现 = BackendBot（非界面）；复核 = ReviewBot；合入 = PMBot 按流程提请 owner 授权 |
@@ -17,6 +17,7 @@
 | v1 | 首版 | 差距核定 |
 | v1.1 | ① AUD-08 与 §4 的「payload 键白名单」按实现改正：写入口只校验 `payload.request_id_kind`，其它键放行；② AUD-03 删 `watermark`（halt 行不写它），挪到 AUD-04 的 settled 行；③ AUD-10 改两段：另建绑定另一作用域的实例查询为空，原实例传别的作用域抛 `trade_scope_violation`；④ AUD-11 按 #74 实际行字段（`trading_arm_gate`、`{armed}`、`risk.reject` 的 unknown 行）改写；⑤ 补 `docs/architecture/t2-execution-contract.md:283/:286` 的更正与「合入不关闭 #39」声明 | PMBot 核对回执 msg_0b2e8c737747（4 阻断 + 1 缺失） |
 | v1.2 | ⑥ AUD-02 按实现改正：`disable`/`estop` 行 `after` **仅** `{"state":<to>}`，行级 `reason_code` 为 `null`，`halt_status` 与 `cancelled_count/kept_count/pending_count` 只在 `payload`（`haltLike` 不传 `haltStatus/reasonCode` extras）；⑦ AUD-11③ #74 `unknownRow` 字段写实（`managed_halt` / `risk.reject` / 两个状态 `null` / `unknown_state_reconcile_required` / kind `managed_halt_unknown`） | PMBot 核对回执 msg_5c523257a83b（1 阻断 + 1 建议） |
+| v1.3 | ⑧ §3 证据路径改仓库根 `output/issue-210/**`（v1.2 的 `apps/desktop/` 前缀为笔误）；⑨ AUD-07 按可达路径写实：控制字符只在服务入口 `assertContext` 拦 `request_id`/`actor`，写入口 `assertSafeAuditIdentifier` 只拦凭证形态；新增 Q-210-5 记录该差异 | BackendBot 回交 msg_1eafa4ae9e76（AUD-07 实测分歧）+ 我复核 `storage/driver.ts:143-147`、`managed-hosting-service.ts:39` |
 
 ## 1. 结论摘要（三句话）
 
@@ -40,7 +41,7 @@
 
 实现切片只此两处：
 1. **新增** `apps/desktop/test/trade-issue-210-managed-hosting-audit.test.mjs`（唯一测试文件；用例 `AUD-01`…`AUD-13`，与 §5 一一对应）。
-2. **新增** `apps/desktop/output/issue-210/**`（README、assertion-matrix、audit-field-matrix、logs）。
+2. **新增** `output/issue-210/**`（仓库根；`apps/desktop/output` 不存在，#72/#74/#224 证据同址）（README、assertion-matrix、audit-field-matrix、logs）。
 
 doc-only 分支（本契约所在分支）另有且仅有：
 3. `docs/architecture/issue-210-implementation-contract.md`（本文件）。
@@ -71,7 +72,7 @@ doc-only 分支（本契约所在分支）另有且仅有：
 - **写入口没有 payload 键白名单**。`assertAuditEventPayloadKeys` 只判 `payload.request_id_kind` 一个键的取值；其它键一律放行，缺该键也放行。`payload.kind` 为 5 值是 **#224 写入方义务**，由 AUD-05 观测覆盖，不是写入口校验。
 - `watermark` 只在 `settled` 行出现（`writeTransitionRow` 仅当 `extras.watermark` 显式传入才写，唯一传它的是 resume 路径 `:369-370`，值 `outcome.watermark`）；halt 行只有 `halt_status`/`reason_code` 与 payload 计数。
 
-标识安全：`event_id / entity_id / request_id / actor / occurred_at / action / entity_type` 均过 `assertSafeAuditIdentifier`（`audit-event-rules.ts:87`，`repository.ts:292` 调用）。本票不新增错误码；错误语义沿用 `trade_invalid_argument`（领域层）与 `storage_invalid_argument`（弱入口），只断言其可辨识性（`field` 必填）。
+标识安全：`event_id / entity_id / request_id / actor / occurred_at / action / entity_type` 均过 `assertSafeAuditIdentifier`（`audit-event-rules.ts:87`，`repository.ts:292` 调用）。**该校验只拦凭证形态**（`storage/driver.ts:143-147`：`redact` 后不等即拒），**不拦换行/控制字符**；控制字符拦截发生在服务入口（`ManagedHostingService.assertContext`，`/^[A-Za-z0-9_.:@-]{1,128}$/`，只约束 `request_id` 与 `actor`）。`entity_id` 由服务派生（`assertTradingMode` + `ACCOUNT_ID_PATTERN` 的 `account_id` 掩码），调用方不可注入。本票不新增错误码；错误语义沿用 `trade_invalid_argument`（领域层）与 `storage_invalid_argument`（弱入口），只断言其可辨识性（`field` 必填）。
 
 ## 5. 断言清单（13 条，测试文件内唯一编号）
 
@@ -83,7 +84,7 @@ doc-only 分支（本契约所在分支）另有且仅有：
 | AUD-04 | `resume` 写 `managed_hosting_settled`，`from∈{stopped,estop,pending_recovery} → disabled`，不回 `enabled`；`after.watermark` 与 `payload.watermark` 同值且等于 #74 `outcome.watermark` | 三起点各一行 + watermark |
 | AUD-05 | 五 kind 实际出现值集合 = `MANAGED_HOSTING_AUDIT_KINDS`（5 值），无第六种；`action` 仅 `host.toggle`，`entity_type` 仅 `managed_hosting` | 集合相等（观测口径，不是写入口校验） |
 | AUD-06 | 缺字段明确失败：分别缺 `actor`、缺 `after_state`、`before_state` 未提供、`occurred_at` 不可解析、`event_id` 空串直调 `appendAuditEvent` → `trade_invalid_argument` 且 `details.field` 命中对应字段；`audit_events` 行数前后相等 | 五子例 + 零写 |
-| AUD-07 | 标识安全：`request_id`/`entity_id` 含换行或控制字符 → 拒绝（`trade_invalid_argument`），零写 | 至少两子例 |
+| AUD-07 | 标识安全（按**可达路径**，v1.3 写实）：服务入口 `assertContext`（`managed-hosting-service.ts:39`）拒绝含换行/NUL 的 `request_id` 与 `actor`（`trade_invalid_argument`，零写）；`entity_id` 由服务派生、调用方不可注入。写入口 `assertSafeAuditIdentifier` 只拦凭证形态、不拦控制字符——直调写入口带控制字符会被接受，记为 **Q-210-5**，不属本票 | 服务入口两子例 + 直调行为记录 |
 | AUD-08 | `payload.request_id_kind` 非法值（如 `'unknown_kind'`）→ 拒写 `trade_invalid_argument`，`field='payload.request_id_kind'`，零写；**同时断言**：payload 含其它自定义键（如 `foo`）与缺该键两种输入**均被放行**（写入口无键白名单） | 一拒一放，防未来误加白名单 |
 | AUD-09 | 按 `request_id` 检索重放：`findAuditEventByRequest` 命中行与写入行逐字段一致；`listAuditEvents({request_id})` 同集；同 `request_id` 重放返回同一 `event_id` 且状态不变（#224 幂等） | 三面一致 |
 | AUD-10 | 隔离两段：① 同一 driver 另建绑定 `(另一 mode 或另一 account_id)` 的仓储/存储实例 → `findAuditEventByRequest` 返回 `undefined`、`listAuditEvents` 为空；② 原实例传入另一个 scope → 抛 `trade_scope_violation`（`repository.ts:232-233`） | 空结果 + 抛错各断言 |
@@ -112,7 +113,7 @@ doc-only 分支（本契约所在分支）另有且仅有：
 
 | 文件 | 内容 |
 |---|---|
-| `README.md` | 契约引用（v1.2 行数/字节/sha256/合入 commit）、BASE 行（开工时 `origin/main`）、结论、复跑命令 |
+| `README.md` | 契约引用（v1.3 行数/字节/sha256/合入 commit）、BASE 行（`b3acc3d`）、结论、复跑命令 |
 | `assertion-matrix.md` | 13 行，`AUD-01`…`AUD-13` ↔ 用例名 ↔ 票面 AC |
 | `audit-field-matrix.md` | 五入口 × 字段实测表（含 #74 并存行） |
 | `logs/*.log` | `npm-test.log`（全量，期望 1266+13）、单文件日志、`typecheck.log`、`build.log`、`scan:ipc/storage/trade` |
@@ -128,7 +129,7 @@ doc-only 分支（本契约所在分支）另有且仅有：
 ## 10. 顺序与分流
 
 1. #224 清理 PR 先合（BackendBot，基线 `097b5c5`）。
-2. 本契约 v1.2 doc-only PR（我，分支 `zengyufei/trade-keel-210-contract-v1`）→ PMBot 核身份后提审。
+2. 本契约 v1.3 doc-only PR（我，分支 `zengyufei/trade-keel-210-contract-v13`）→ PMBot 核身份后提审。
 3. 实现切片 = BackendBot：唯一测试文件 + `output/issue-210/**`；回交 head/tree/父链/提交数/各门禁读数。
 4. 复核 = ReviewBot：按 §5 十三条 + 变异，至少证明 AUD-06 在 `assertAuditEventRequired` 被摘除时打红、AUD-09 在幂等锚点被关时打红、AUD-03 的 watermark 负向断言在实现误加 watermark 时打红。
 5. 合入 = PMBot（clone 复跑 → 实现 PR → owner 授权 → merge commit）。
@@ -149,3 +150,4 @@ doc-only 分支（本契约所在分支）另有且仅有：
 - **Q-210-2（已定，本契约 §6）**：不改共享审计写入口（取乙）。
 - **Q-210-3（继承 #224）**：异步入口 in-flight 串行语义未定，触发点＝生产入口装配 PR 提审前；与本票无交集（本票零入口接线）。
 - **Q-210-4（新增，待 owner）**：#39 整体收口（G1–G7 全项）的验收口径与关闭时点，owner item 322；本票只交 G3。
+- **Q-210-5（新增，v1.3）**：审计**写入口**不拒绝换行/控制字符（`assertSafeAuditIdentifier` 只拦凭证形态）；控制字符只在托管服务入口被 `assertContext` 拦下（`request_id`/`actor`），`entity_id` 不可注入。是否要求写入口统一拦控制字符属产品改动（影响 20+ 写点），另开票评估；本票不覆盖。
