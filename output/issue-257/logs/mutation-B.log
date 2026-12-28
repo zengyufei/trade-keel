@@ -1,0 +1,77 @@
+(node:63130) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✖ CHR-01 强入口 8 字段各注入换行 → trade_invalid_argument + detail.field 命中 + 零写 (8.68025ms)
+✔ CHR-01b 强入口 account_id 含换行在 makeScope 期被拒 → trade_invalid_account_id + 仅 account_id_length + 零写 (5.662958ms)
+✔ CHR-02 弱入口 8 字段各注入换行 → storage_invalid_argument + detail.field 命中 + 零写 (4.303209ms)
+✔ CHR-02b 弱入口 account_id 含换行 → storage_invalid_argument + 仅 account_id_length + 零写 (4.134583ms)
+✖ CHR-03 边界：U+0000 / U+001F / U+007F 打红；空格与中文放行且回读原值 (3.454375ms)
+✖ CHR-04 判定顺序：控制字符先于凭证形态；纯凭证形态仍 storage_sensitive_value_rejected (5.172584ms)
+✔ CHR-05 成功路径零变化：config.change / host.toggle(managed_hosting) / host.toggle(trading_arm_gate) 两入口回读一致 (5.036375ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 4
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 164.489958
+
+✖ failing tests:
+
+test at test/trade-issue-257-audit-identifiers.test.mjs:109:1
+✖ CHR-01 强入口 8 字段各注入换行 → trade_invalid_argument + detail.field 命中 + 零写 (8.68025ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: 强入口字段 event_id 含换行必须拒写
+      at TestContext.<anonymous> (file://<repo>/apps/desktop/test/trade-issue-257-audit-identifiers.test.mjs:113:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at test/trade-issue-257-audit-identifiers.test.mjs:183:1
+✖ CHR-03 边界：U+0000 / U+001F / U+007F 打红；空格与中文放行且回读原值 (3.454375ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception: 强入口 actor 含 U+0000 必须拒写
+      at TestContext.<anonymous> (file://<repo>/apps/desktop/test/trade-issue-257-audit-identifiers.test.mjs:197:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at test/trade-issue-257-audit-identifiers.test.mjs:241:1
+✖ CHR-04 判定顺序：控制字符先于凭证形态；纯凭证形态仍 storage_sensitive_value_rejected (5.172584ms)
+  AssertionError [ERR_ASSERTION]: 错误码应为 trade_invalid_argument，实际 storage_sensitive_value_rejected
+  + actual - expected
+  
+  + 'storage_sensitive_value_rejected'
+  - 'trade_invalid_argument'
+  
+      at assertFieldError (file://<repo>/apps/desktop/test/trade-issue-257-audit-identifiers.test.mjs:102:10)
+      at Object.<anonymous> (file://<repo>/apps/desktop/test/trade-issue-257-audit-identifiers.test.mjs:258:14)
+      at expectedException (node:assert:578:17)
+      at expectsError (node:assert:703:21)
+      at strict.throws (node:assert:759:3)
+      at TestContext.<anonymous> (file://<repo>/apps/desktop/test/trade-issue-257-audit-identifiers.test.mjs:256:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'storage_sensitive_value_rejected',
+    expected: 'trade_invalid_argument',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
