@@ -1,9 +1,10 @@
-# #224 实现契约 v1 —— 托管启停入口与状态机（REQ-T8-02 / REQ-T8-04 / REQ-T8-05 业务入口）
+# #224 实现契约 v1.1 —— 托管启停入口与状态机（REQ-T8-02 / REQ-T8-04 / REQ-T8-05 业务入口）
 
-> 状态：**v1（定稿）** · 作者：ArchBot（系统架构） · 日期：2026-12-28
-> 核对基线：`origin/main` = `c0eea96912f798045bca0f066b98305c399ff309`（#74 合入后；#71/#72/#74 全 CLOSED）· 对象 `apps/desktop`
+> 状态：**v1.1（定稿，替代 v1）** · 作者：ArchBot（系统架构） · 日期：2026-12-28
+> 核对基线：`origin/main` = `09fd3a989be12ee323b7dc292d00899341587974`（v1 入档后；#71/#72/#74 全 CLOSED）· 对象 `apps/desktop`
 > 上游：PMBot #224 准入（`#224 comment 8135603963`）· owner 2026-12-28 入口形态裁定 = **乙（主进程服务入口 + 状态机，零 IPC/UI）**（item 381 event `e5274`）· 前置 #71 / #72 / #74 / #68 / #39 均已落地
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.1、v1.2…），不就地编辑本版。
+> v1.1 相对 v1 的变更（**消除实现回交中暴露的三处口径与现状不符**）：①启用前置的「配置 strategy」改为经 `ManagedConfigStore.read()` **直读当前配置行**（不读审计窗口；`listAuditEvents` 上限 1000 会滑窗误拒）；②DI 中 `owner` 改为结构端口 `ManagedOwnerResolver`、并新增 `db`（#71 静态守卫禁止 `src` 内出现 `auto_open_owner` / `AutoOpenOwnerStore` 字面量，契约原文的类名依赖不可落地）；③写死启用校验顺序与「确认已消费」的拒绝原因——**consumed 一律 `managed_confirmation_unavailable`**（与 #72 `consume` 同因），EN-02 / EN-07 措辞随之修正，避免两断言互斥。其余口径、断言编号与计数不变。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.2、v1.3…），不就地编辑本版。
 
 ---
 
@@ -44,6 +45,9 @@
 | F-8 | #72 `consume` 幂等：同 `request_id` 已有消费行 → `ok:false` 且零新增审计；审计写失败整事务回滚 | `src/main/managed-config-service.ts:466-497` |
 | F-9 | `LiveHaltControl.propose/commit`；`isReconcileSuccess(health)` 是恢复唯一健康判据 | `src/trade/live-safety.ts:211,258`；`src/main/live-managed-halt-service.ts:422` |
 | F-10 | 测试一律 `import '../dist/...'`，全量门禁含 `build`（`npm test` = build + node --test + 三扫描） | `test/trade-issue-74-managed-halt.test.mjs:14-25`；`package.json:9-11` |
+| F-11 | `ManagedConfigStore.read()` 返回**当前配置行**（含 `strategy`），缺行返回 `null`；类已由 `trade/index.ts` 导出 | `src/trade/managed-config-store.ts:84-102`；`src/trade/index.ts:743` |
+| F-12 | #71 静态守卫：`src` 目录内**任何文件**出现整词 `auto_open_owner` 或 `AutoOpenOwnerStore` 即违约（`src/main/**` 零引用是既有冻结约束） | `test/trade-issue-71-*.test.mjs:332-336`（token 定义与全 src 扫描） |
+| F-13 | #72 单一真值源守卫：`src` 内提到 `managed_config` / `managed_config_confirmation` 且**同一行含 SQL 关键字**即违约（仅 store 与 migrations 豁免）；只调用 store API 不触守卫 | `test/trade-issue-72-*.test.mjs:714-742` |
 
 ---
 
@@ -74,7 +78,7 @@
 `enable` 在**零写校验阶段**（`#72 validateEnablement` + `#71 resolve()` + 状态判定）逐项判定，任一不满足即拒绝、零写：
 1. `config_complete === true`（七字段完整，`missing` 只给字段名）；缺 → `managed_config_incomplete`。
 2. `confirmation_valid === true`（未过期、未消费、digest 与当前配置一致；原因沿用 #72 `confirmation_reason` 五值）；否 → `managed_confirmation_invalid`。
-3. `AutoOpenOwnerStore.resolve()` 与当前配置 `strategy` 一致且 ≠ `'none'`；否则 → `managed_owner_conflict`。**不另建第二套判定**。
+3. 所有者判定：`owner.resolve()` 与**当前配置 strategy** 一致且 ≠ `'none'`；否则 → `managed_owner_conflict`。**不另建第二套判定**。当前配置经 `new ManagedConfigStore(db, scope).read()` 直读（只读，不经 `listAuditEvents` 窗口；缺行亦按冲突拒绝，fail-closed）。
 4. 当前状态必须 `disabled`；否则 → `managed_hosting_state_conflict`。
 校验全部通过后才进入写段：`#72 consume`（原子消费，写消费审计）→ 本服务转换行 → 置 `enabled`。
 
@@ -86,15 +90,23 @@
 - 编排：`apps/desktop/src/main/managed-hosting-service.ts`。
 
 ```ts
+/** #71 唯一所有者判定端口（结构类型；不引用其类名/表名，见 F-12）。 */
+export interface ManagedOwnerResolver {
+  resolve(): 'none' | 'strategy_a' | 'strategy_b';
+}
+
 export interface ManagedHostingServiceOptions {
   readonly repository: TradeRepository;      // 审计读写 + 来源；scope 绑定 live
+  readonly db: TradeTransactionalPort;       // 供 ManagedConfigStore 直读当前配置（只读）
   readonly config: ManagedConfigService;     // #72：validateEnablement / consume
   readonly halt: LiveManagedHaltService;     // #74：applyHalt / resume
-  readonly owner: AutoOpenOwnerStore;        // #71：resolve()
+  readonly owner: ManagedOwnerResolver;      // #71 的 resolve()，装配层传真实 store
   readonly gate: TradingArmGate;             // 只读 isArmed；本票不 arm
   readonly now: () => string;                // 事件时刻，测试注入
 }
 ```
+
+`db` 只用于构造 `ManagedConfigStore`（`read()` 取 `strategy`），本服务**不写任何 SQL、不直读 `managed_config` 表名**（F-13 守卫）。
 
 测试直接构造服务（`import '../dist/...'`，本地临时 SQLite + 测试替身端口），不经 IPC；生产装配留给后续接线票（与 #72/#74 现状一致：三服务当前均零生产构造）。
 
@@ -164,8 +176,8 @@ export class ManagedHostingService {
 ```
 
 - `ManagedHostingContext` = `{actor, request_id, occurred_at}`，形态校验同 #72/#74（`^[A-Za-z0-9_.:@-]{1,128}$`；时刻可解析）；非法 → 抛 `trade_invalid_argument`（零写）。
-- 领域拒绝**不抛**，返回 `ok:false` + 本地 `reason` + 当前 `state`（不落 `reason_code`）：
-  - `managed_config_incomplete`、`managed_confirmation_invalid`、`managed_owner_conflict`、`managed_hosting_state_conflict`、`managed_confirmation_unavailable`。
+- 领域拒绝**不抛**，返回 `ok:false` + 本地 `reason` + 当前 `state`（不落 `reason_code`）。
+- **启用校验顺序固定（v1.1）**：①配置完整性 → ②二次确认（`consumed` → `managed_confirmation_unavailable`；`missing/expired/digest_mismatch/revoked` → `managed_confirmation_invalid`）→ ③所有者 → ④状态（非 `disabled` → `managed_hosting_state_conflict`）。先命中者为准；同一失败条件在任何状态下给同一原因。
 - 本服务只按自己的锚点判重放（`managed_hosting` 科目）：同 `request_id` 命中但 `payload.kind` 与本次意图不符 → 抛 `trade_duplicate_id`（不做跨类冒充，沿用 #74 R-74-1 纪律）。`disable/estop/halt` 与 #74 链路共用同一 `request_id` 是设计内（#74 自写 `trading_arm_gate` 行），**不**因该科目已存在而拒绝。
 - 审计写失败 → 异常上抛；**状态不变**（不得半条记录半次切换）。已发生时序例外见 §7.3。
 - `enable` 成功形状：`{ok:true, state:'enabled', audit_event_id, confirmation_audit_event_id, duplicate}`；`duplicate=true` 表示同 `request_id` 重放，未产生新行。
@@ -218,12 +230,12 @@ export class ManagedHostingService {
 | 编号 | 断言 | 观察 |
 | :--- | :--- | :--- |
 | EN-01 | 配置缺 strategy/whitelist/budget/leverage/on_disconnect 任一 → `managed_config_incomplete`，`missing` 只含字段名；零写 | 结果 + 行数 |
-| EN-02 | 确认缺失 / 过期 / digest 不一致 / 已消费 / 已撤销 → `managed_confirmation_invalid`；零写 | 结果 + 行数 |
+| EN-02 | 确认缺失 / 过期 / digest 不一致 / 已撤销 → `managed_confirmation_invalid`；**已消费** → `managed_confirmation_unavailable`（与 #72 `consume` 同因，任何状态一致）；零写 | 结果 + 行数 |
 | EN-03 | `resolve()='none'` 或与配置 `strategy` 不一致 → `managed_owner_conflict`；零写 | 结果 |
-| EN-04 | 状态非 `disabled`（四种）→ `managed_hosting_state_conflict`；不调用 `consume`；零写 | 结果 + 调用计数 |
+| EN-04 | 状态非 `disabled`（四种）且确认有效 → `managed_hosting_state_conflict`；不调用 `consume`；零写 | 结果 + 调用计数 |
 | EN-05 | 成功：`consume` 先于转换行；恰 2 行（consume 1 + 转换 1）；状态 `enabled`；闸门仍 `armed=false`；返回两 event_id | 审计行 + gate |
 | EN-06 | 同 `request_id` 重放 → `duplicate=true`、零新增行、状态不变；不同意图（kind 不符）→ `trade_duplicate_id` | 行数 |
-| EN-07 | 成功后新 `request_id` 再启用（确认已消费）→ `managed_confirmation_unavailable`；零写 | 结果 |
+| EN-07 | 确认已消费（任意状态、任意 `request_id`）→ `managed_confirmation_unavailable`；成功启用后（`enabled`）再启用且确认**有效** → `managed_hosting_state_conflict`（EN-04 同因）；零写 | 结果 |
 | EN-08 | 注入 consume 审计失败 → 事务回滚、异常抛出、状态 `disabled`、0 行；同 `request_id` 重试成功（回滚已清除） | 注入 |
 | EN-09 | 注入转换行审计失败（consume 已成功）→ 异常、状态 `disabled`；同 `request_id` 再调得 `managed_confirmation_unavailable`（记录恢复路径：新确认 + 新 request_id） | 注入 |
 | EN-10 | 所有拒绝路径业务表与审计行数前后不变（快照对比，含 WHITELIST/确认行） | 行数 |
@@ -314,11 +326,12 @@ export class ManagedHostingService {
 - **Q-224-2（已决，A2）**：启用不 arm。决定人：ArchBot；依据 owner 边界 3 + #68 A-04 + #71 live 无入场装配；适用范围：本票全部启用/停用路径；若 owner 反悔须新版本并补恢复前置。替代旧结论：无（本票首次裁定）。
 - **Q-224-3（已决）**：`resume` 成功 → `disabled`（不自动回 `enabled`）。依据 PMBot 准入验收 4 与 #74 口径；`stopped` 下欲再启用必须「resume 成功 → enable（新确认）」两步。
 - **Q-224-4（风险，报备）**：`enable` 四项前置不含对账/保护证据（A2 下不 arm，故不构成风险）；若将来启用即 arm，须先补前置，否则绕过 #68 闭环。
+- **Q-224-5（已决，v1.1）**：v1 的 EN-02（consumed→invalid）与 EN-07（consumed→unavailable）对同一可观察给出两种原因，属契约缺陷；v1.1 写死「consumed → `managed_confirmation_unavailable`，任何状态一致」，并固定校验顺序。决定人：ArchBot；依据 #72 既有原因：`ManagedConsumeUnavailableReason='managed_confirmation_unavailable'`（`src/main/managed-config-service.ts:55`）与 `consume` 的「原子消费（供 #224 启用）」注释（同文件 `:433`）。替代旧结论：EN-02 的「已消费→invalid」、v1 未固定顺序的口径。
 
 ---
 
 ## §14 版本与冻结
 
-- 本文件为 **v1** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
-- 版本历史：v1（本版：五态状态机 + 五入口服务 + 审计挂点 + 30 条断言；裁定 A1 不落库 / A2 启用不 arm / A3 共用 #74 停机口径 / A4 四项前置与所有者冲突判据；白名单与 #76/#210 边界）。
-- 版本号规则：v1.1、v1.2… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
+- 本文件为 **v1.1** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
+- 版本历史：v1（五态状态机 + 五入口服务 + 审计挂点 + 30 条断言；裁定 A1 不落库 / A2 启用不 arm / A3 共用 #74 停机口径 / A4 四项前置与所有者冲突判据；白名单与 #76/#210 边界）→ v1.1（本版：A4 的 strategy 改读 `ManagedConfigStore.read()`；DI 增加 `db`、`owner` 改结构端口 `ManagedOwnerResolver`；固定启用校验顺序并写死 consumed 原因 `managed_confirmation_unavailable`；EN-02/04/07 措辞修正；其余不变）。
+- 版本号规则：v1.2、v1.3… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
