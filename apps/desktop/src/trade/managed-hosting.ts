@@ -1,5 +1,5 @@
 /**
- * 托管启停状态机（#224 / 契约 v1 §5，**领域纯函数**，零 IO）。
+ * 托管启停状态机（#224 / 契约 v1.1 §5，**领域纯函数**，零 IO）。
  *
  * 五态唯一真值即本模块的 {@link MANAGED_HOSTING_TRANSITIONS}：9 个允许组合、
  * 其余组合一律 `managed_hosting_state_conflict`。状态不落库、无定时器、无自动转换；

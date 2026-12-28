@@ -1,8 +1,8 @@
 /**
  * #224 / REQ-T8-02 / REQ-T8-04 / REQ-T8-05 验收：托管启停入口与状态机。
  *
- * 契约：`docs/architecture/issue-224-implementation-contract.md` v1
- * （sha256 `647a519ce42e63af9662490def7120f6600f983f05910ca5d46fb3b7a9fc8eec`）。
+ * 契约：`docs/architecture/issue-224-implementation-contract.md` v1.1
+ * （sha256 `f966325fef635332e6f168ad3798fd44e0141d2f34b56cd3ae8c1c70a1058637`）。
  *
  * 覆盖 ST-01…ST-06、EN-01…EN-10、HL-01…HL-09、AU-01…AU-05 共 30 条断言。
  * 全部为本地临时 SQLite + 合成数据 + 测试替身端口：零真实网络、零真实凭证、零真实写。
@@ -31,19 +31,20 @@ import {
 import {
   AutoOpenOwnerStore,
   LiveHaltControl,
+  MANAGED_HOSTING_AUDIT_KINDS,
+  MANAGED_HOSTING_EVENTS,
+  MANAGED_HOSTING_STATES,
   TradeRepository,
   TradingArmGate,
   createStaticProtectionPort,
+  isManagedHostingEvent,
+  isManagedHostingState,
   makeScope,
 } from '../dist/trade/index.js';
 import { DisabledExchangeTransport } from '../dist/trade/transport.js';
 import {
-  MANAGED_HOSTING_AUDIT_KINDS,
-  MANAGED_HOSTING_EVENTS,
-  MANAGED_HOSTING_STATES,
   MANAGED_HOSTING_STATE_CONFLICT,
   MANAGED_HOSTING_TRANSITIONS,
-  isManagedHostingState,
   nextManagedHostingState,
 } from '../dist/trade/managed-hosting.js';
 
@@ -613,19 +614,26 @@ test('ST-06 状态只以常量集合取值（无自造字符串）', () => {
   const source = fs.readFileSync(path.join(SRC_ROOT, 'trade', 'managed-hosting.ts'), 'utf8');
   assert.match(source, /export const MANAGED_HOSTING_STATES = \[/);
   for (const transition of MANAGED_HOSTING_TRANSITIONS) {
-    assert.ok(MANAGED_HOSTING_STATES.includes(transition.from), transition.from);
-    assert.ok(MANAGED_HOSTING_STATES.includes(transition.to), transition.to);
-    assert.ok(MANAGED_HOSTING_EVENTS.includes(transition.event), transition.event);
-  }
-  // 除常量集合定义处外，源码里出现状态字面量的位置必须都属于转换表。
-  const stateLiterals = [...source.matchAll(/'([a-z_]+)'/g)].map(match => match[1]);
-  for (const literal of stateLiterals) {
-    if (!MANAGED_HOSTING_STATES.includes(literal)) continue;
+    assert.equal(isManagedHostingState(transition.from), true, `from 必须取自状态常量：${transition.from}`);
+    assert.equal(isManagedHostingState(transition.to), true, `to 必须取自状态常量：${transition.to}`);
+    assert.equal(isManagedHostingEvent(transition.event), true, `event 必须取自事件常量：${transition.event}`);
+    if (transition.kind === null) {
+      assert.equal(transition.event, 'halt_none', '只有无写的 halt_none 允许没有审计 kind');
+      continue;
+    }
     assert.ok(
-      source.includes(`'${literal}'`),
-      `状态字面量只能来自常量集合：${literal}`,
+      MANAGED_HOSTING_AUDIT_KINDS.includes(transition.kind),
+      `kind 必须取自审计常量集合：${transition.kind}`,
     );
   }
+  assert.equal(MANAGED_HOSTING_AUDIT_KINDS.length, 5);
+  assert.equal(new Set(MANAGED_HOSTING_AUDIT_KINDS).size, 5, '审计 kind 必须两两去重');
+  for (const kind of MANAGED_HOSTING_AUDIT_KINDS) {
+    assert.match(kind, /^managed_hosting_/);
+  }
+  // 判别函数对集合外取值必须为假：常量集合之外的值不能冒充状态或事件。
+  assert.equal(isManagedHostingState('no_such_state'), false);
+  assert.equal(isManagedHostingEvent('no_such_event'), false);
 });
 
 // ============================================================ EN 启用
