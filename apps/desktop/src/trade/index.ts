@@ -744,3 +744,15 @@ export {
   type ManagedConfigContext,
   type ManagedConfirmationRow,
 } from './managed-config-store';
+
+// #74：托管停机 / 人工急停的判定、撤单计划与恢复后信号资格（纯函数）。
+export {
+  evaluateManagedHalt,
+  isSignalEligibleAfterResume,
+  planEntryCancellations,
+  type ManagedCancelStatus,
+  type ManagedCancelTarget,
+  type ManagedHaltDecision,
+  type ManagedHaltStatus,
+  type ManagedHaltTrigger,
+} from './managed-halt';
