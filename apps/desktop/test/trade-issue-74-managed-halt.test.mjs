@@ -1321,7 +1321,11 @@ test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package
       '--name-only',
       `${mergeBase}..HEAD`,
       '--',
-      'src/storage',
+      // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
+      'src/storage/database.ts',
+      'src/storage/driver.ts',
+      'src/storage/migrations.ts',
+      'src/storage/migrator.ts',
       'src/renderer',
       'src/preload',
       'scripts',
@@ -1331,10 +1335,24 @@ test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package
   );
   assert.equal(output.trim(), '', `禁止路径必须 0 diff：\n${output}`);
 
-  const status = execFileSync('git', ['status', '--porcelain', '--', 'src/storage', 'src/renderer', 'src/preload', 'scripts', 'package.json'], {
-    cwd: projectRoot,
-    encoding: 'utf8',
-  });
+  const status = execFileSync(
+    'git',
+    [
+      'status',
+      '--porcelain',
+      '--',
+      // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
+      'src/storage/database.ts',
+      'src/storage/driver.ts',
+      'src/storage/migrations.ts',
+      'src/storage/migrator.ts',
+      'src/renderer',
+      'src/preload',
+      'scripts',
+      'package.json',
+    ],
+    { cwd: projectRoot, encoding: 'utf8' },
+  );
   assert.equal(status.trim(), '', `禁止路径工作区必须干净：\n${status}`);
 });
 

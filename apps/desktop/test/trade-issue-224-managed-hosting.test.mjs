@@ -1645,7 +1645,11 @@ test('AU-04 边界 diff：BASE 为 merge-base 祖先，§9 禁止路径 0 diff �
   );
 
   const forbidden = [
-    'apps/desktop/src/storage',
+    // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
+    'apps/desktop/src/storage/database.ts',
+    'apps/desktop/src/storage/driver.ts',
+    'apps/desktop/src/storage/migrations.ts',
+    'apps/desktop/src/storage/migrator.ts',
     'apps/desktop/src/renderer',
     'apps/desktop/src/preload',
     'apps/desktop/scripts',
