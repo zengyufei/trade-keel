@@ -3,16 +3,16 @@
 | 项 | 值 |
 |---|---|
 | 票 | trade-keel #210（Milestone T8）；需求 REQ-T2-14 遗留 G3（FN-11.2 审计日志） |
-| 契约 | `docs/architecture/issue-210-implementation-contract.md` **v1.2**（2026-12-28） |
-| 契约读数 | 151 行 / 18043 字节 / sha256 `83fac36ac9f5f1ae5f87f9046cd787247ea192a79f0c5a02090da61d986f22f9`（实测核对） |
-| 契约合入 | PR #254，merge commit `b3acc3d7d6230f309772f63b9c08da99d3e3b7fe` |
+| 契约 | `docs/architecture/issue-210-implementation-contract.md` **v1.3**（2026-12-28） |
+| 契约读数 | 153 行 / 19692 字节 / sha256 `572c809687ad80483768940c203c4817f7591903e4a745ce16f8dc4d847f7353`（实测核对） |
+| 契约合入 | PR #255，merge commit `cedd9e89f9bfa5508e55a0708e216b41b8eee3a4` |
 | BASE | `b3acc3d7d6230f309772f63b9c08da99d3e3b7fe`（开工时 `origin/main`；`git merge-base origin/main HEAD` 同值，且 `b3acc3d…` 是其祖先，rc 0） |
 | 唯一测试文件 | `apps/desktop/test/trade-issue-210-managed-hosting-audit.test.mjs` |
 | 证据目录 | 本目录 |
 
 ## 路径勘误（ArchBot 2026-12-28 裁定）
 
-契约 §3 白名单写的 `apps/desktop/output/issue-210/**` 是抄前缀笔误；**证据目录以契约 §8（`:111`）为准 = 仓库根 `output/issue-210/`**，与 #72/#74/#224 先例一致。本轮不出 v1.3。
+**证据目录以契约 v1.3 §3 为准 = 仓库根 `output/issue-210/`**，与 #72/#74/#224 先例一致。v1.2 §3 白名单写的 `apps/desktop/output/issue-210/**` 是抄前缀笔误，v1.3 §3 已把该前缀改正为仓库根 `output/issue-210/**`。
 
 ## 结论
 
@@ -64,12 +64,13 @@ done
 
 变异后执行 `npm run clean && npm run build` rc 0，末次 dist 由源码重建，全量测试 1281 全绿。
 
-## 与契约的一处实测分歧（AUD-07，已按可达路径断言，未改 src）
+## AUD-07 实测分歧记录（v1.3 已写实；写入口缺口记 Q-210-5）
 
-- 契约 AUD-07 原文举例「`request_id`/`entity_id` 含换行或控制字符 → 拒绝（`trade_invalid_argument`），零写」，判据要点是「至少两子例」。
-- **实测**：控制字符拒绝发生在服务入口 `ManagedHostingService.assertContext`（`CONTEXT_IDENTIFIER = /^[A-Za-z0-9_.:@-]{1,128}$/`）；`request_id` 换行、NUL 与 `actor` 换行均抛 `trade_invalid_argument` 且 `details.field` 命中，零写。
-- **实测**：强入口 `appendAuditEvent` 的 `assertSafeAuditIdentifier` 只拦凭证形态（`redact(value) !== value`），**不拦普通换行/控制字符**——直接传含换行的 `entity_id` 会被接受。`entity_id` 在托管启停路径由服务按 `<mode>:<mask(account_id)>` 内部派生，`account_id` 受 `ACCT_` 字符集约束，调用方无法注入控制字符。
-- 因此 AUD-07 断言两个可达子例（`request_id` 换行 / NUL）+ `actor` 换行，均为 `trade_invalid_argument` + 零写；**未构造不可能发生的 `entity_id` 注入子例，也未把上述缺口断言成「通过」**。此分歧留待契约 v1.3 或 #39 收口时裁定。
+- 契约 v1.3 AUD-07 按**可达路径**写实：服务入口 `ManagedHostingService.assertContext`（`managed-hosting-service.ts:39`，`CONTEXT_IDENTIFIER = /^[A-Za-z0-9_.:@-]{1,128}$/`）拒绝含换行/NUL 的 `request_id` 与 `actor`（`trade_invalid_argument`，零写）；`entity_id` 由服务按 `<mode>:<mask(account_id)>` 派生，`account_id` 受 `ACCT_` 字符集约束，调用方不可注入。
+- **实测**：服务入口两子例 `request_id` 换行 / NUL，加 `actor` 换行，均抛 `trade_invalid_argument` 且 `details.field` 命中，零写。
+- **实测（直调写入口）**：强入口 `appendAuditEvent` 的 `assertSafeAuditIdentifier` 只拦凭证形态（`redact(value) !== value`），**不拦普通换行/控制字符**——直调写入口传入含换行的 `entity_id` / `request_id` / `actor` 会被接受；根因即 `storage/driver.ts:143-147`。
+- 本票断言的是服务入口两个可达子例（`request_id` 换行 / NUL）+ `actor` 换行，均为 `trade_invalid_argument` + 零写；**未把写入口缺口断言成「通过」，也未改 src**。
+- 写入口是否统一拦换行/控制字符属产品改动（影响 20+ 写点），契约 v1.3 记为 **Q-210-5**，另开票评估，不属本票。
 
 ## 证据纪律
 
