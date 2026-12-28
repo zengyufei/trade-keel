@@ -12,6 +12,7 @@
 
 import { redact, redactFields } from '../host/redact';
 import {
+  assertAuditEventIdentifierChars,
   assertAuditEventIdentifiers,
   assertAuditEventPayloadKeys,
   assertAuditEventRequired,
@@ -308,6 +309,23 @@ export class LocalStore {
     assertAuditEventRequired(input, (message: string, field: string): never => {
       throw new StorageError('storage_invalid_argument', message, { field });
     });
+    // 控制字符拒写（#257 · Q-210-5 · 甲方）：先于凭证形态判定，命中带 `field`。
+    assertAuditEventIdentifierChars(
+      [
+        { field: 'account_id', value: input.account_id },
+        { field: 'event_id', value: input.event_id },
+        { field: 'occurred_at', value: input.occurred_at },
+        { field: 'actor', value: input.actor },
+        { field: 'action', value: input.action },
+        { field: 'entity_type', value: input.entity_type },
+        { field: 'entity_id', value: input.entity_id },
+        { field: 'request_id', value: input.request_id },
+        { field: 'reason_code', value: input.reason_code ?? null },
+      ],
+      (message: string, field: string): never => {
+        throw new StorageError('storage_invalid_argument', message, { field });
+      },
+    );
     assertAuditEventIdentifiers(
       [input.account_id, input.event_id, input.occurred_at, input.actor, input.action,
         input.entity_type, input.entity_id, input.request_id, input.reason_code ?? null],

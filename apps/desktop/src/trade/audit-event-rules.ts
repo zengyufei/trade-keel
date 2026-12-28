@@ -96,6 +96,41 @@ export function assertAuditEventIdentifiers(
   }
 }
 
+/** 单个受检标识：字段名（与 `audit_events` 表列名一致）+ 待检值。 */
+export interface AuditIdentifierEntry {
+  readonly field: string;
+  readonly value: string | null | undefined;
+}
+
+/**
+ * 标识字符校验：C0 控制字符与 DEL 一律拒写（#257 · Q-210-5 · 甲方）。
+ *
+ * 只拒绝两类字符，保持判定可预测：
+ *
+ * - C0 控制字符：U+0000 – U+001F（含 `\t`、`\n`、`\r`）；
+ * - DEL：U+007F。
+ *
+ * 放行：空格（U+0020）、非 ASCII（含中文）及其余 U+0080 以上可打印字符。
+ * `null` / `undefined` / 非字符串跳过（与 `assertAuditEventIdentifiers` 现状一致）。
+ * 命中即按注入的 `fail` 抛错并终止——不落半条记录。
+ */
+export function assertAuditEventIdentifierChars(
+  entries: readonly { readonly field: string; readonly value: string | null | undefined }[],
+  fail: AuditEventFail,
+): void {
+  for (const { field, value } of entries) {
+    if (typeof value !== 'string') {
+      continue;
+    }
+    for (let index = 0; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code <= 0x1f || code === 0x7f) {
+        return fail(`审计标识字段 ${field} 含控制字符`, field);
+      }
+    }
+  }
+}
+
 /**
  * `request_id_kind` 的合法取值集合（#39 · G6）。
  *
