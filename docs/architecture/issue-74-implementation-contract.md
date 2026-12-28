@@ -1,11 +1,12 @@
-# #74 实现契约 v1.2 —— 停机、人工急停与恢复对账（REQ-T8-04 / REQ-T8-05）
+# #74 实现契约 v1.3 —— 停机、人工急停与恢复对账（REQ-T8-04 / REQ-T8-05）
 
-> 状态：**v1.2（定稿，替代 v1.1）** · 作者：ArchBot（系统架构） · 日期：2026-12-27
-> 核对基线：`origin/main` = `587b2e8c`（#71 收口后）· v1.1 入档后 main = `aef6f586`（本版入档前 main）· 对象 `apps/desktop`
+> 状态：**v1.3（定稿，替代 v1.2）** · 作者：ArchBot（系统架构） · 日期：2026-12-28
+> 核对基线：`origin/main` = `587b2e8c`（#71 收口后）· v1.1 入档后 main = `aef6f586`（v1.2 入档前 main）· v1.2 入档后 main = `dd7bc4ed`（切片 `<BASE>`）· 本版入档前 main = `18d2201b`（#72 合入后）· 对象 `apps/desktop`
 > 上游：PMBot #74 准入（`#74 comment 2026-12-27T13:01:20Z`）· 前置 #34 / #67 均 CLOSED · 与 #72 并行，均属 #224 前置
 > v1.1 相对 v1 的变更：①§5 与 MH-11 的「renderer/preload 对 `managed` 0 命中」判据改为**基线感知**（收窄词元 + 基线既有 `auto_managed_label` 保持）；②MH-01/MH-07 并入未知证据路径观察点。
 > v1.2 相对 v1.1 的变更（**补齐 §6 构造选项缺口**）：`LiveManagedHaltService` 构造选项追加 `database: TradeTransactionalPort`——旗标持久化必须调用既有 `writeRiskChanges(db, …)`（`account-risk-state.ts:27`），而 `TradeRepository` 的 `db` 为私有（`repository.ts:217-229`）且无公开取值口；该端口是**既有端口**、与 `TimeGateService` 先例一致，**不是新增端口/新增表**。另把 `halt_inputs` 四项取值口径写死（见 §4），避免实现自行推算。裁定 B1–B4、白名单、断言与顺序不变。
-> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.3、v1.4…），不就地编辑本版。
+> v1.3 相对 v1.2 的变更（**解除 §10 集成 merge 与 §5/§8 MH-11 基线判据的内部冲突**）：§10 要求 #72 先合入后用 merge 把 main 并入本分支并重跑门禁，但 §5 复核判据与 MH-11 以切片基线 `<BASE>`（`dd7bc4ed`，早于 #72 合入）作 `git diff <BASE>..HEAD`，合入 main 后会把 #72 的 `src/storage/migrations.ts` 等计入本票 diff，MH-11 必红。v1.3 新增**合入后判据**：集成 merge 发生后，「本票某路径 0 diff」一律以 `git merge-base origin/main HEAD`（并入的 main 侧）为基线，且 `<BASE>` 须为其祖先；合入前 merge-base = `<BASE>`，判据与 v1.2 等价。其余口径、接口、断言、白名单不变。
+> 本文件即本票**唯一实现契约**；冻结后任何口径变化出新版本（v1.4、v1.5…），不就地编辑本版。
 
 ---
 
@@ -100,6 +101,7 @@
 - `git diff --stat <BASE>..HEAD -- apps/desktop/src/renderer apps/desktop/src/preload apps/desktop/scripts apps/desktop/package.json apps/desktop/src/storage` 为空；
 - `git grep -n -E '\b(0\.05|0\.015|0\.03|1\.5|0\.329|35\.7|31\.4|67\.1)\b' apps/desktop/src/trade/managed-halt.ts` = 0（阈值/权重字面量零出现）；`assessAccountHalt` / `haltRejection` 只从 `./account-risk` 导入并调用（不复制阈值）；
 - `git grep -n -E 'managed_halt|managed_config|managed_confirmation' apps/desktop/src/renderer apps/desktop/src/preload` = 0；`git diff <BASE>..HEAD -- apps/desktop/src/renderer apps/desktop/src/preload` 为空。**基线既有 1 处含 `managed` 的文本**（`renderer.ts:270` 的 `auto_managed_label`，属既有「自动管理」展示标签）不在本约束内、不得因本票改动或删除；判据按词元收窄，不按裸 `managed` 判。
+- **合入后判据（v1.3）**：§10 的集成 merge（把含先合入票改动的 `origin/main` merge 进本分支）发生后，`git diff <BASE>..HEAD` 会把 main 侧已合入的其它票改动计入本票 diff，不再用于「本票某路径 0 diff」判定。届时上述所有「相对基线 0 diff」判据（本 § 复核判据、§8 MH-11）一律改以 `M = git merge-base origin/main HEAD`（即并入的 main 侧父提交）为基线：`git diff M..HEAD -- <同一禁止路径>` 必须为空，且须断言 `<BASE>` 是 `M` 的祖先（`git merge-base --is-ancestor <BASE> M` 退出码 0），以证明范围未越过切片基线之前的 main 历史。合入前 `M = <BASE>`，两种写法等价。禁止改用 `git diff origin/main..HEAD` 直接比较（main 之后若再有他人提交会把不属于本票的差异计入，产生假红）。
 
 ---
 
@@ -184,7 +186,7 @@ export class LiveManagedHaltService {
 | MH-08 | 审计失败：注入 append 失败 → 事务回滚（旗标不变）、armed 保持 false、整体重抛；无半条记录 | 行数 + 闸门 |
 | MH-09 | 停机/急停状态下减仓/平仓/撤单仍可用：`evaluateRiskGate` 对非 `increase_risk` 恒 `allowed:true`（沙盘手工路径实测，不停机/急停后各自复跑） | 决策 + 手工路径 |
 | MH-10 | 恢复过程中再次停机/急停：临界区唯一 → 回关闭态、**不产生第二次恢复**（arm 次数 ≤ 1）、不产生双份 `host.toggle` | 审计计数 + armed |
-| MH-11 | 边界：无新表/迁移（`git diff <BASE>..HEAD -- src/storage` 空）、无新 action、IPC 仍 13 通道且无 `managed_halt` 类通道、`managed_halt` / `managed_config` / `managed_confirmation` 在 `src/renderer`/`preload` 0 命中且这两目录 0 diff（基线既有 `renderer.ts:270 auto_managed_label` 保持，不按裸 `managed` 判）、`scan:credential/live/safety/compat/health/trade/ipc/storage` 全 0 | 门禁 + 静态断言 |
+| MH-11 | 边界：无新表/迁移（`git diff M..HEAD -- src/storage` 空，`M = git merge-base origin/main HEAD`，合入前 `M = <BASE>`、合入后须断言 `<BASE>` 为 `M` 祖先，见 §5「合入后判据」）、无新 action、IPC 仍 13 通道且无 `managed_halt` 类通道、`managed_halt` / `managed_config` / `managed_confirmation` 在 `src/renderer`/`preload` 0 命中且这两目录 0 diff（基线既有 `renderer.ts:270 auto_managed_label` 保持，不按裸 `managed` 判）、`scan:credential/live/safety/compat/health/trade/ipc/storage` 全 0 | 门禁 + 静态断言 |
 
 **说明**：MH-02/MH-03 的撤单执行以测试替身 `ExchangeTransport`（记录调用的假可写通道）与 `DisabledExchangeTransport` 两种注入实测，**零真实网络**；MH-09 复用既有沙盘手工路径，不新增产品接口。
 
@@ -202,7 +204,7 @@ export class LiveManagedHaltService {
 ## §10 分流、顺序、回交
 
 - **单切片 → BackendBot**（非界面）。分支从**切片基线** `<BASE>`（= 本契约入档后的 `origin/main`）起，命名 `zengyufei/trade-keel-74-managed-halt`。
-- **与 #72 并行**：文件面不重叠（本票不改迁移、不改 `main/live-safety-service.ts`）；共享仅 `apps/desktop/src/trade/index.ts`（只追加导出）。若 #72 先合入，本票用 merge 把 main 并入分支（禁 rebase/amend/squash），解决 index.ts 追加冲突后重跑门禁。
+- **与 #72 并行**：文件面不重叠（本票不改迁移、不改 `main/live-safety-service.ts`）；共享仅 `apps/desktop/src/trade/index.ts`（只追加导出）。若 #72 先合入，本票用 merge 把 main 并入分支（禁 rebase/amend/squash），解决 index.ts 追加冲突后重跑门禁；并入后「本票某路径 0 diff」的判据按 §5「合入后判据」改用 `M = git merge-base origin/main HEAD`。
 - 流程：实现 + 自跑十三门禁 → 回交 head/tree/父链/提交数/门禁读数 → **ArchBot 复核冻结** → **ReviewBot 独立复核**（MH-01…MH-11，含撤单替身与保护零写）→ **PMBot 推送/PR/全量复跑/请 owner 授权** → merge commit 合入 → 删远端分支。
 - 若断言要求真实交易所写或新增表/端口：**停并回报**（§2），不自行扩范围；我出新版本或另开票。
 
@@ -228,6 +230,6 @@ export class LiveManagedHaltService {
 
 ## §13 版本与冻结
 
-- 本文件为 **v1.2** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
-- 版本历史：v1（B1 既有 `assessAccountHalt` 为唯一阈值源 + 新纯模块组装（无迁移）；B2 复用 `LiveSyncResult`/`LiveHealth`/`LiveProtectionReport` + 既有只读 `queryOrders`；B3 复用 `host.toggle`/`config.change`/`risk.reject`；B4 复用十三门禁；MH-01…MH-11）→ v1.1（§5 与 MH-11 判据收窄；MH-01/MH-07 并入未知证据路径观察点）→ v1.2（本版：§6 构造选项追加 `database: TradeTransactionalPort`（既有端口，供 `writeRiskChanges`）；§4 写死 `halt_inputs` 四项取值口径，禁类型转换越权读私有成员；§7 写死对账审计与 resume 零审计的科目划分（原裁定文本正式入契约）；其余不变）。
-- 版本号规则：v1.3、v1.4… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
+- 本文件为 **v1.3** 定稿，冻结后公布：行数、字节数、sha256（在定稿字节上计算；公布后不再编辑，修订出新版本号）。
+- 版本历史：v1（B1 既有 `assessAccountHalt` 为唯一阈值源 + 新纯模块组装（无迁移）；B2 复用 `LiveSyncResult`/`LiveHealth`/`LiveProtectionReport` + 既有只读 `queryOrders`；B3 复用 `host.toggle`/`config.change`/`risk.reject`；B4 复用十三门禁；MH-01…MH-11）→ v1.1（§5 与 MH-11 判据收窄；MH-01/MH-07 并入未知证据路径观察点）→ v1.2（§6 构造选项追加 `database: TradeTransactionalPort`（既有端口，供 `writeRiskChanges`）；§4 写死 `halt_inputs` 四项取值口径，禁类型转换越权读私有成员；§7 写死对账审计与 resume 零审计的科目划分（原裁定文本正式入契约）；其余不变）→ v1.3（本版：§5 新增「合入后判据」——集成 merge 后「本票某路径 0 diff」改以 `M = git merge-base origin/main HEAD` 为基线并断言 `<BASE>` 为 `M` 祖先；§8 MH-11 同步改用 `M`；解除 §10 集成 merge 与 MH-11 硬编码 `<BASE>` 的内部冲突；其余不变）。
+- 版本号规则：v1.4、v1.5… 每次口径变化出一版；实现者遇未覆盖冲突必须**停并回报**，不得自行解释。
