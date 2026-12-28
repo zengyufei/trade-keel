@@ -1,0 +1,11 @@
+(node:87425) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-12 零新增面：schema 8 / 迁移 8 / IPC 13 / src-main 零 arm / kind 仍 5 值 (2.008291ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 68.192625

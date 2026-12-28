@@ -1,0 +1,11 @@
+(node:87355) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-06 缺字段明确失败：五子例均 trade_invalid_argument，details.field 命中，审计零写 (7.079666ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 76.852333

@@ -1,0 +1,11 @@
+(node:87324) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-04 resume：三起点均落 settled 到 disabled（不回 enabled），after/payload watermark 同值且等于 #74 outcome.watermark (25.004083ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 92.496584

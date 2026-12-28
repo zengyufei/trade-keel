@@ -1,0 +1,11 @@
+(node:87300) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-02 disable/estop：after 仅 {state:<to>}，行级 reason_code=null，halt_status 与计数只在 payload (14.788875ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 83.535708

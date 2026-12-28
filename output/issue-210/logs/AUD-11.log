@@ -1,0 +1,13 @@
+(node:87410) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-11 ① disable 后 #74 闸门行与本服务行并存：同 request_id、event_id 不同、字段各按本义 (11.96675ms)
+✔ AUD-11 ② resume 后 #74 resumeRow 与本服务 settled 并存：armed false→true 对应 stopped→disabled (7.1965ms)
+✔ AUD-11 ③ halt unknown 后 #74 unknownRow 与本服务 pending_recovery 行并存且同 request_id (6.819792ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103.996375

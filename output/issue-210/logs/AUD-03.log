@@ -1,0 +1,11 @@
+(node:87312) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ AUD-03 halt(assess)：stop/unknown 各一行，after 含 halt_status/reason_code，after 与 payload 均不含 watermark (16.841417ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 86.22925
