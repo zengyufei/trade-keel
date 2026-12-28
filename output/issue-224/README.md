@@ -50,8 +50,8 @@ tests 1266 / pass 1266 / fail 0 / skipped 0 / rc 0
 上一轮（v1，`6e89b79`）全量同样为 1266 条；本返工未增删用例（30 条不变），仅改判定与读取路径。
 三条扫描（`scan:ipc` / `scan:storage` / `scan:trade`）均 0 违规。
 
-十二门禁（`sandbox-exec -p '(version 1) (deny network*) (allow default)' npm run <s>`；
-`npm test` 为同一沙箱内普通执行，含 build + 全量 + 三条扫描）：
+十三项门禁（含 `npm test`；均在同一沙箱
+`sandbox-exec -p '(version 1) (deny network*) (allow default)'` 内执行，`npm test` 含 build + 全量 + 三条扫描）：
 
 | 门禁 | rc | 日志 |
 | :--- | :--- | :--- |
