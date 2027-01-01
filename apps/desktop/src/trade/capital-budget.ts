@@ -906,6 +906,58 @@ export class CapitalBudgetBook {
   history(): readonly BudgetRecomputeRecord[] {
     return this.records.slice();
   }
+
+  /**
+   * 同作用域、同状态的深拷贝（#261 A2）。
+   *
+   * 供预算配置入口在候选副本上预演 `configure`：审计写失败时原账本零触碰。
+   * 只复制当前状态与重算留痕，不改公式、不改校验口径、零 IO、不读时钟；
+   * `Decimal` 不可变直接复用，占用账本逐条重新登记，留痕 / 已消费账本行 /
+   * `lastRecord` 使用独立副本，副本与原账本后续操作互不影响。
+   */
+  clone(): CapitalBudgetBook {
+    const copy = new CapitalBudgetBook(this.scope, {
+      initial_capital: this.initialCapital.toString(),
+      reserve_ratio: this.reserveRatio.toString(),
+      available_balance_source: this.availableBalanceSource,
+    });
+    copy.realizedPnl = this.realizedPnl;
+    copy.netDeposit = this.netDeposit;
+    copy.netWithdrawal = this.netWithdrawal;
+    copy.externalAvailableBalance = this.externalAvailableBalance;
+    for (const commitment of this.occupancyLedger.list()) {
+      copy.occupancyLedger.commit({
+        commitment_id: commitment.commitment_id,
+        bucket: commitment.bucket,
+        source: commitment.source,
+        reference_id: commitment.reference_id,
+        amount: commitment.amount.toString(),
+      });
+    }
+    copy.recomputeReason = this.recomputeReason;
+    copy.recomputedAt = this.recomputedAt;
+    for (const entry of this.records) {
+      copy.records.push({
+        scope: copy.scope,
+        actor: entry.actor,
+        occurred_at: entry.occurred_at,
+        request_id: entry.request_id,
+        recompute_reason: entry.recompute_reason,
+        reason_detail: entry.reason_detail,
+        audit_action: entry.audit_action,
+        ledger_reference: entry.ledger_reference,
+        before_state: { ...entry.before_state },
+        after_state: { ...entry.after_state },
+        changes: entry.changes.map(change => ({ ...change })),
+      });
+    }
+    const lastIndex = this.lastRecord === null ? -1 : this.records.indexOf(this.lastRecord);
+    copy.lastRecord = lastIndex >= 0 ? (copy.records[lastIndex] ?? null) : null;
+    for (const entryId of this.appliedLedgerEntries) {
+      copy.appliedLedgerEntries.add(entryId);
+    }
+    return copy;
+  }
 }
 
 /** 可用性判定（只查对应预算桶的余量 + 账户可用余额）。 */

@@ -1,0 +1,42 @@
+
+> trade-keel-desktop@0.1.0 drill:recovery
+> node scripts/drill-live-recovery.mjs
+
+# drill-live-recovery
+
+- scope: 实盘/acct#19
+- 驱动: fake_power_lifecycle（无网络、无真实凭证、无交易写接口）
+
+## 1. suspend
+- armed: true → false；disarm 先于审计（违规 0）
+- 审计: 1 条 host.toggle（before armed=true → after armed=false）
+
+## 2. resume
+- armed 保持 false；只写 1 条 config.change/live_reconcile
+- 健康持有者失效：has_reconcile_result=false
+
+## 3. 重复事件
+- 同秒重放 resume×2 + suspend×1 ⇒ 审计 2 → 2
+
+## 4. 唤醒后 evaluate 失败
+- level=unknown；green_safety_allowed=false；has_reconcile_result=false；armed=false
+
+## 5. 恢复中途再 suspend
+- evaluate 成功但 armed 仍 false；再次 suspend 后仍 false
+
+## 退订与释放
+- listenerCount: 1 → 0；重复退订无损失；dispose 幂等；退订后事件零落库
+
+## 审计与脱敏
+- audit_events: 4（host.toggle 1 + config.change 3）
+- payload/before/after 与日志：账户号明文 0、凭证 canary 0
+- 审计抛错注入：仍 disarm、无异常原文外泄（阳性对照命中 ≥1）
+
+## 零写接口与表计数
+- 端口成员: name, writable, subscribe, emit, listenerCount（无写方法）
+- 业务表: 0 → 0；audit_events: 0 → 4
+
+## 结论
+- 五场景全部按契约结论；审计 4 条；业务表 0 → 0；端口无写方法；证据零明文 / 零 canary
+(node:74023) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
