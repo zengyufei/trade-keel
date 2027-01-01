@@ -41,6 +41,10 @@ import { maskLiveAccountId } from '../dist/main/live-health-view.js';
 import { DEFAULT_REPLAY_INSTRUMENT, withReplayDatabase } from './replay-helpers.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// #74 历史合入点（PR #248 merge）与其第一父（合入前 main），非当前主分支 OID：
+// 切片边界是历史事实，判据钉在合入时的净变更上，不引用当前主分支，不随主分支漂移。
+const ISSUE_MERGE = 'c0eea96912f798045bca0f066b98305c399ff309';
+const ISSUE_MERGE_PARENT = '3eacba64f4e289347ae4d0f1e15401aa96e32723';
 
 /** 上海 2026-12-27 10:00（周日）；日锚点 2026-12-27、周锚点 2026-12-21。 */
 const AT = '2026-12-27T02:00:00Z';
@@ -1296,30 +1300,19 @@ test('MH-11 边界：IPC 仍 13 通道且无托管停机通道，renderer/preloa
 });
 
 test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package.json 相对基线 0 diff', () => {
-  const base = 'dd7bc4ed23f68ec671d6a358a2354d8121716608';
-  // 契约 v1.3 §5 合入后判据：以 merge-base(origin/main, HEAD) 为基线
-  let mergeBase;
+  // 活跃性断言：#74 合入点必须仍在 HEAD 历史上，不得静默失效。
   try {
-    mergeBase = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
-      cwd: projectRoot,
-      encoding: 'utf8',
-    }).trim();
+    execFileSync('git', ['merge-base', '--is-ancestor', ISSUE_MERGE, 'HEAD'], { cwd: projectRoot });
   } catch (error) {
-    throw new Error('无法解析 origin/main 的 merge-base；请先执行 git fetch origin', {
-      cause: error,
-    });
+    throw new Error(`#74 合入点须为 HEAD 祖先：${ISSUE_MERGE}`, { cause: error });
   }
-  assert.notEqual(mergeBase, '', 'merge-base(origin/main, HEAD) 不得为空');
-
-  // 切片基线必须是 merge-base 的祖先：改动范围未越过切片基线。
-  execFileSync('git', ['merge-base', '--is-ancestor', base, mergeBase], { cwd: projectRoot });
 
   const output = execFileSync(
     'git',
     [
       'diff',
       '--name-only',
-      `${mergeBase}..HEAD`,
+      `${ISSUE_MERGE_PARENT}..${ISSUE_MERGE}`,
       '--',
       // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
       'src/storage/database.ts',
@@ -1334,26 +1327,6 @@ test('MH-11 边界：无新表/迁移，storage/renderer/preload/scripts/package
     { cwd: projectRoot, encoding: 'utf8' },
   );
   assert.equal(output.trim(), '', `禁止路径必须 0 diff：\n${output}`);
-
-  const status = execFileSync(
-    'git',
-    [
-      'status',
-      '--porcelain',
-      '--',
-      // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
-      'src/storage/database.ts',
-      'src/storage/driver.ts',
-      'src/storage/migrations.ts',
-      'src/storage/migrator.ts',
-      'src/renderer',
-      'src/preload',
-      'scripts',
-      'package.json',
-    ],
-    { cwd: projectRoot, encoding: 'utf8' },
-  );
-  assert.equal(status.trim(), '', `禁止路径工作区必须干净：\n${status}`);
 });
 
 // ============================================================ R-74-1 幂等键分域
