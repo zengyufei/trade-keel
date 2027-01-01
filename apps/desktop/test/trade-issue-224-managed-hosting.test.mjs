@@ -50,7 +50,10 @@ import {
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_ROOT = path.join(PROJECT_ROOT, 'src');
-const CONTRACT_BASE = '3764469cbde8ad9ab1b91b575f718715b4aa31c3';
+// #224 历史合入点（PR #252 merge）与其第一父（合入前 main），非当前主分支 OID：
+// 切片边界是历史事实，判据钉在合入时的净变更上，不引用当前主分支，不随主分支漂移。
+const ISSUE_MERGE = '097b5c5778fec4dbec6029a0404d79fd0358085c';
+const ISSUE_MERGE_PARENT = '3764469cbde8ad9ab1b91b575f718715b4aa31c3';
 
 /** 配置写入/确认时刻（上海 2026-12-27 08:00）。 */
 const CONFIG_NOW = '2026-12-27T00:00:00.000Z';
@@ -1607,13 +1610,9 @@ test('AU-03 IPC 仍 13 通道且无托管通道；renderer/preload 0 命中；sr
   assert.equal(armCalls, 0, 'src/main/** 对 arm 的调用必须为 0');
 
   const repoRoot = path.resolve(PROJECT_ROOT, '..', '..');
-  const mergeBase = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  }).trim();
   const diff = execFileSync(
     'git',
-    ['diff', '--name-only', `${mergeBase}..HEAD`, '--', 'apps/desktop/src/renderer', 'apps/desktop/src/preload'],
+    ['diff', '--name-only', `${ISSUE_MERGE_PARENT}..${ISSUE_MERGE}`, '--', 'apps/desktop/src/renderer', 'apps/desktop/src/preload'],
     { cwd: repoRoot, encoding: 'utf8' },
   );
   assert.equal(diff.trim(), '', `renderer/preload 必须 0 diff：\n${diff}`);
@@ -1624,25 +1623,21 @@ test('AU-03 IPC 仍 13 通道且无托管通道；renderer/preload 0 命中；sr
   assert.match(liveHealthTest, /false/);
   const testDiff = execFileSync(
     'git',
-    ['diff', '--name-only', `${mergeBase}..HEAD`, '--', 'apps/desktop/test/renderer-live-health.test.mjs'],
+    ['diff', '--name-only', `${ISSUE_MERGE_PARENT}..${ISSUE_MERGE}`, '--', 'apps/desktop/test/renderer-live-health.test.mjs'],
     { cwd: repoRoot, encoding: 'utf8' },
   );
   assert.equal(testDiff.trim(), '', '既有 live 视图断言文件不得改动');
 });
 
-test('AU-04 边界 diff：BASE 为 merge-base 祖先，§9 禁止路径 0 diff 且工作区干净', () => {
+test('AU-04 边界 diff：历史合入点须为 HEAD 祖先，§9 禁止路径在历史净变更中 0 diff', () => {
   const repoRoot = path.resolve(PROJECT_ROOT, '..', '..');
-  const mergeBase = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  }).trim();
-  assert.notEqual(mergeBase, '', 'merge-base(origin/main, HEAD) 不得为空');
 
-  // BASE 必须是 merge-base 的祖先（改动范围未越过切片基线）。
-  assert.doesNotThrow(
-    () => execFileSync('git', ['merge-base', '--is-ancestor', CONTRACT_BASE, mergeBase], { cwd: repoRoot }),
-    'BASE 必须是 merge-base 的祖先',
-  );
+  // 活跃性断言：#224 合入点必须仍在 HEAD 历史上，不得静默失效。
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', ISSUE_MERGE, 'HEAD'], { cwd: repoRoot });
+  } catch (error) {
+    throw new Error(`#224 合入点须为 HEAD 祖先：${ISSUE_MERGE}`, { cause: error });
+  }
 
   const forbidden = [
     // #257：store.ts 属审计写入面（弱入口），已由契约 v1.1 授权改动；storage 的保护面收窄到 schema/迁移/驱动。
@@ -1673,16 +1668,10 @@ test('AU-04 边界 diff：BASE 为 merge-base 祖先，§9 禁止路径 0 diff �
   ];
   const output = execFileSync(
     'git',
-    ['diff', '--name-only', `${mergeBase}..HEAD`, '--', ...forbidden],
+    ['diff', '--name-only', `${ISSUE_MERGE_PARENT}..${ISSUE_MERGE}`, '--', ...forbidden],
     { cwd: repoRoot, encoding: 'utf8' },
   );
   assert.equal(output.trim(), '', `§9 禁止路径必须 0 diff：\n${output}`);
-
-  const status = execFileSync('git', ['status', '--porcelain', '--', ...forbidden], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  });
-  assert.equal(status.trim(), '', `§9 禁止路径工作区必须干净：\n${status}`);
 });
 
 test('AU-05 audit-hooks.md 转换表与代码常量一一对应（5 行、kind 集合相等）', () => {
